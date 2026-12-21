@@ -1,0 +1,6 @@
+LIBRARY IERebornBHO
+EXPORTS
+    DllCanUnloadNow
+    DllGetClassObject
+    DllRegisterServer
+    DllUnregisterServer

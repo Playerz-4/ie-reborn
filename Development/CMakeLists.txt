@@ -53,11 +53,13 @@ add_library(IERebornBHO SHARED
   src/ierb_atl.h
   src/ierb_common.h
   src/ierb_guids.h
+  src/ierb_guids.cpp
   src/ierb_module.cpp
   src/ierb_bho.h
   src/ierb_bho.cpp
   src/ierb_command.h
   src/ierb_command.cpp
+  src/ierb_bho.def
 )
 set_target_properties(IERebornBHO PROPERTIES
   OUTPUT_NAME "IERebornBHO"
