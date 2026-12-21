@@ -1,4 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
+
+# CMake 3.21+ policy compatibility (GitHub runners may use newer CMake).
+if(POLICY CMP0219)
+  cmake_policy(SET CMP0219 NEW)
+endif()
+
 project(IEReborn LANGUAGES CXX)
 
 if(NOT CEF_ROOT)
@@ -34,7 +40,13 @@ endif()
 set(CEF_TARGET_OUT_DIR "${IERB_OUT_DIR}")
 
 add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
-ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
+
+# Normalize Windows backslashes before passing paths to CEF macros.
+file(TO_CMAKE_PATH "${CEF_LIB_DEBUG}" CEF_LIB_DEBUG_FWD)
+file(TO_CMAKE_PATH "${CEF_LIB_RELEASE}" CEF_LIB_RELEASE_FWD)
+file(TO_CMAKE_PATH "${CEF_BINARY_DIR}" CEF_BINARY_DIR_FWD)
+file(TO_CMAKE_PATH "${CEF_RESOURCE_DIR}" CEF_RESOURCE_DIR_FWD)
+ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG_FWD}" "${CEF_LIB_RELEASE_FWD}")
 
 # BHO: lives inside iexplore.exe and owns the overlay container window.
 add_library(IERebornBHO SHARED
@@ -89,11 +101,11 @@ target_link_libraries(IERebornBrowser
 )
 
 COPY_SINGLE_FILE(IERebornBrowser
-  "${CEF_BINARY_DIR}/bootstrap.exe"
+  "${CEF_BINARY_DIR_FWD}/bootstrap.exe"
   "${IERB_OUT_DIR}/IERebornBrowser.exe"
 )
-COPY_FILES("IERebornBrowser" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${IERB_OUT_DIR}")
-COPY_FILES("IERebornBrowser" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${IERB_OUT_DIR}")
+COPY_FILES("IERebornBrowser" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR_FWD}" "${IERB_OUT_DIR}")
+COPY_FILES("IERebornBrowser" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR_FWD}" "${IERB_OUT_DIR}")
 
 if(USE_SANDBOX)
   SET_LPAC_ACLS("IERebornBrowser")
