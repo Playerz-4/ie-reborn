@@ -1,0 +1,22 @@
+# Build outputs
+Development/build/
+Development/backups/
+build/
+artifact/
+
+# Large CEF distributions (downloaded locally / by CI)
+Development/cef/full64/
+Development/cef/full86/
+Development/cef/x64/
+Development/cef/x86/
+Development/cef/cef64/
+Development/cef/cef32/
+*.tar.xz
+*.tar.bz2
+
+# Local profile/runtime data
+*.log
+
+# OS junk
+Thumbs.db
+.DS_Store

@@ -1,0 +1,82 @@
+name: Build IE Reborn
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Development/src/**'
+      - 'Development/CMakeLists.txt'
+      - 'Development/scripts/**'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+        include:
+          - arch: x64
+            cmake_arch: x64
+            cef_platform: windows64
+            cef_dir: cef64
+          - arch: x86
+            cmake_arch: Win32
+            cef_platform: windows32
+            cef_dir: cef32
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download CEF standard distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '156.0.35+gee5e2fa+chromium-156.0.8078.149'
+          $platform = '${{ matrix.cef_platform }}'
+          $name = "cef_binary_${version}_${platform}"
+          $url = "https://cef-builds.spotifycdn.com/${name}.tar.xz"
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile cef.tar.xz -UseBasicParsing
+          7z x cef.tar.xz -y | Out-Null
+          7z x cef.tar -y | Out-Null
+          New-Item -ItemType Directory -Force Development/cef | Out-Null
+          Move-Item $name "Development/cef/${{ matrix.cef_dir }}"
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $cefRoot = Resolve-Path "Development/cef/${{ matrix.cef_dir }}"
+          cmake -S Development -B "build/${{ matrix.arch }}" -A "${{ matrix.cmake_arch }}" "-DCEF_ROOT=$cefRoot" -DUSE_SANDBOX=ON
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake --build "build/${{ matrix.arch }}" --config Release --target IERebornBHO IERebornBrowser
+
+      - name: Stage
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = "build/${{ matrix.arch }}/Release"
+          $stage = "artifact/${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $patterns = @('*.dll','*.exe','*.pak','*.bin','*.dat','*.json')
+          foreach ($p in $patterns) {
+            Get-ChildItem $out -File -Filter $p -ErrorAction SilentlyContinue | Copy-Item -Destination $stage -Force
+          }
+          if (Test-Path "$out/locales") {
+            Copy-Item "$out/locales" "$stage/locales" -Recurse -Force
+          }
+          foreach ($required in @('IERebornBHO.dll','IERebornBrowser.dll','IERebornBrowser.exe','libcef.dll')) {
+            if (-not (Test-Path (Join-Path $stage $required))) { throw "Missing $required" }
+          }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IEReborn-${{ matrix.arch }}
+          path: artifact/${{ matrix.arch }}
+          if-no-files-found: error
