@@ -18,7 +18,6 @@ public:
     DECLARE_NOT_AGGREGATABLE(CIERebornBHO)
     BEGIN_COM_MAP(CIERebornBHO)
         COM_INTERFACE_ENTRY(IObjectWithSite)
-        COM_INTERFACE_ENTRY(IDispatch)
     END_COM_MAP()
 
     BEGIN_SINK_MAP(CIERebornBHO)

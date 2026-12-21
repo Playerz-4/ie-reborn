@@ -26,7 +26,7 @@ void CIERebornBHO::FinalRelease() {
 
 STDMETHODIMP CIERebornBHO::SetSite(IUnknown* site) {
     if (site) {
-        m_browser = site;
+        m_browser = CComQIPtr<IWebBrowser2>(site);
         if (m_browser) {
             HRESULT hr = DispEventAdvise(m_browser);
             if (SUCCEEDED(hr)) m_sinkCookie = 1;
