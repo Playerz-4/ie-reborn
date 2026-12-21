@@ -55,12 +55,12 @@ void ConfigureSettings(CefSettings& settings) {
     settings.multi_threaded_message_loop = 0;
     settings.windowless_rendering_enabled = 0;
     settings.command_line_args_disabled = 0;
-    settings.root_cache_path = profiles;
-    settings.cache_path = profile;
+    CefString(&settings.root_cache_path) = profiles;
+    CefString(&settings.cache_path) = profile;
     settings.persist_session_cookies = 1;
-    settings.resources_dir_path = dir;
-    settings.locales_dir_path = dir + L"\\locales";
-    settings.log_file = root + L"\\cef.log";
+    CefString(&settings.resources_dir_path) = dir;
+    CefString(&settings.locales_dir_path) = dir + L"\\locales";
+    CefString(&settings.log_file) = root + L"\\cef.log";
     settings.log_severity = LOGSEVERITY_WARNING;
 }
 

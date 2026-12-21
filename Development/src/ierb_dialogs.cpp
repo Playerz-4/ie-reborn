@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <vector>
 #include <shlobj.h>
+#include <shellapi.h>
 #include <commdlg.h>
 
 namespace ierb::dialogs {
