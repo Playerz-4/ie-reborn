@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Themes</title>
+<style>
+body{font:12px 'Segoe UI',Tahoma,sans-serif;margin:0;background:#fff}
+h1{font-size:18px;font-weight:normal;margin:12px 20px}
+.bar{background:#f0f0f0;border-bottom:1px solid #d0d0d0;padding:6px 20px}
+button{font:11px 'Segoe UI';border:1px solid #8a8a8a;background:#f8f8f8;padding:3px 9px;margin-right:5px}
+.card{border:1px solid #ccc;margin:10px 20px;padding:10px;display:inline-block;width:210px;vertical-align:top}
+.card h2{font-size:13px;margin:0 0 6px}.sw{height:18px;margin:2px 0;border:1px solid #aaa}
+.small{color:#666;font-size:11px}
+</style></head><body>
+<h1>Browser Themes</h1>
+<div class="bar">
+ <button onclick="host('installTheme')">Install Chrome theme (CRX/ZIP)…</button>
+ <button onclick="host('preview')">Preview selected</button>
+ <button onclick="host('apply')">Apply selected</button>
+ <button onclick="host('remove')">Remove selected</button>
+ <button onclick="host('reset')">Restore classic IE11</button>
+</div>
+<div id="list"></div>
+<script>
+function host(m,p){window.chrome.webview.postMessage({message:m,param:p||null});}
+var sel=null;
+function render(items){
+ var h='';
+ items.forEach(function(t,i){
+  var c=t.colors||{};
+  h+='<div class="card" onclick="sel='+i+'"><h2>'+esc(t.name)+'</h2><div class="small">'+esc(t.description||t.author||'')+'</div>'+
+   '<div class="sw" style="background:'+(c.toolbar||'#f0f0f0')+'"></div>'+
+   '<div class="sw" style="background:'+(c.tabActive||'#f0f0f0')+'"></div>'+
+   '<div class="sw" style="background:'+(c.addressBar||'#fff')+'"></div></div>';
+ });
+ document.getElementById('list').innerHTML=h||'<div style="padding:20px;color:#666">No themes installed.</div>';
+}
+function esc(s){return String(s||'').replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});}
+window.chrome.webview.addEventListener('message',function(e){if(e.data&&e.data.themes)render(e.data.themes);});
+</script></body></html>

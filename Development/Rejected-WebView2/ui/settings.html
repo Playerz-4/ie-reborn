@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Internet Explorer Reborn Settings</title>
+<style>
+body{font:12px 'Segoe UI',Tahoma,sans-serif;margin:0;background:#fff}
+h1{font-size:18px;font-weight:normal;margin:12px 20px;padding-bottom:6px;border-bottom:2px solid #0078d7}
+fieldset{border:1px solid #ccc;margin:12px 20px;padding:10px}legend{font-weight:600}
+label{display:inline-block;width:170px}input[type=text]{width:330px}
+button{font:11px 'Segoe UI';border:1px solid #8a8a8a;background:#f8f8f8;padding:3px 9px;margin:3px 4px 3px 0}
+.note{color:#666;font-size:11px;margin-top:8px}
+</style></head><body>
+<h1>Internet Explorer Reborn — Settings</h1>
+<fieldset><legend>Appearance &amp; home page</legend>
+ <label>Home page</label><input id="home" type="text"><br>
+ <label>Default search URL ({0} = query)</label><input id="search" type="text"><br>
+ <button onclick="save()">Save</button>
+ <button onclick="host('openThemes')">Manage themes</button>
+ <div class="note">Classic IE11 is the default theme. Theme changes affect this browser frame.</div>
+</fieldset>
+<fieldset><legend>Downloads &amp; privacy</legend>
+ <label>Downloads folder</label><input id="dl" type="text"><br>
+ <label><input id="ask" type="checkbox"> Ask where to save each file</label><br>
+ <button onclick="save()">Save</button>
+ <button onclick="host('clearDownloads')">Clear download history</button>
+ <button onclick="host('clearBrowsingData')">Delete browsing data</button>
+ <div class="note">Downloads are never executed automatically. Chromium sandbox remains enabled.</div>
+</fieldset>
+<fieldset><legend>Profiles, extensions &amp; developer tools</legend>
+ <button onclick="host('addons')">Manage add-ons</button>
+ <button onclick="host('profile')">Profile information</button>
+ <button onclick="host('newProfile')">Create local profile</button>
+ <button onclick="host('switchProfile')">Switch profile</button>
+ <button onclick="host('devtools')">Open DevTools</button>
+ <div class="note">Profiles are isolated Chromium user data folders. No account credentials are stored by IE Reborn.</div>
+</fieldset>
+<script>
+function host(m,p){window.chrome.webview.postMessage({message:m,param:p||null});}
+function save(){host('saveSettings',{home:home.value,search:search.value,dl:dl.value,ask:ask.checked});}
+window.chrome.webview.addEventListener('message',function(e){
+ var s=e.data&&e.data.settings;if(!s)return;
+ home.value=s.homepage||'';search.value=s.searchUrl||'';dl.value=s.downloadsPath||'';ask.checked=!!s.askWhereToSave;
+});
+</script></body></html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Downloads</title>
+<style>
+body{font:12px 'Segoe UI',Tahoma,sans-serif;margin:0;background:#fff;color:#000}
+h1{font-size:18px;font-weight:normal;margin:12px 20px 8px}
+.bar{background:#f0f0f0;border-bottom:1px solid #d0d0d0;padding:6px 20px}
+button{font:11px 'Segoe UI';border:1px solid #8a8a8a;background:#f8f8f8;padding:3px 9px;margin-right:5px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #e5e5e5}
+th{background:#f7f7f7;font-weight:600}
+.prog{width:120px;height:12px;border:1px solid #aaa;background:#fff;display:inline-block;vertical-align:middle}
+.prog i{display:block;height:100%;background:#0078d7}
+.empty{padding:30px;color:#666}
+</style></head><body>
+<h1>Downloads</h1>
+<div class="bar">
+ <button onclick="host('openSelected')">Open</button>
+ <button onclick="host('openFolder')">Open folder</button>
+ <button onclick="host('pauseSelected')">Pause</button>
+ <button onclick="host('resumeSelected')">Resume</button>
+ <button onclick="host('cancelSelected')">Cancel</button>
+ <button onclick="host('retrySelected')">Retry</button>
+ <button onclick="host('removeSelected')">Remove</button>
+ <button onclick="host('clearAll')">Clear list</button>
+</div>
+<div id="list"></div>
+<script>
+function host(m,p){window.chrome.webview.postMessage({message:m,param:p||null});}
+function render(items){
+ if(!items.length){document.getElementById('list').innerHTML='<div class="empty">No downloads.</div>';return;}
+ var h='<table><tr><th>Name</th><th>Type</th><th>Size</th><th>Date</th><th>Status</th><th>Progress</th><th>Location</th></tr>';
+ items.forEach(function(d,i){
+  var pct=d.total>0?Math.round(d.received*100/d.total):0;
+  h+='<tr onclick="sel='+i+'" style="cursor:default"><td>'+esc(d.name)+'</td><td>'+esc(d.type)+'</td><td>'+fmt(d.total)+'</td><td>'+esc(d.date)+'</td><td>'+esc(d.status)+'</td><td><span class="prog"><i style="width:'+pct+'%"></i></span> '+pct+'%</td><td>'+esc(d.path)+'</td></tr>';
+ });
+ document.getElementById('list').innerHTML=h+'</table>';
+}
+var sel=-1;
+function esc(s){return String(s||'').replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});}
+function fmt(b){if(!b)return '—';if(b<1024)return b+' B';if(b<1048576)return Math.round(b/1024)+' KB';return (b/1048576).toFixed(1)+' MB';}
+window.chrome.webview.addEventListener('message',function(e){if(e.data&&e.data.downloads)render(e.data.downloads);});
+</script></body></html>

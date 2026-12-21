@@ -1,0 +1,86 @@
+#pragma once
+#include <windows.h>
+#include <map>
+#include <string>
+#include "include/cef_app.h"
+#include "include/cef_client.h"
+#include "include/cef_life_span_handler.h"
+#include "include/cef_load_handler.h"
+#include "include/cef_display_handler.h"
+#include "include/cef_download_handler.h"
+#include "include/cef_keyboard_handler.h"
+#include "ierb_common.h"
+
+HWND CreateHostMessageWindow(HWND container);
+void SetHostContainer(HWND container);
+
+class IERebornApp : public CefApp, public CefBrowserProcessHandler {
+public:
+    IERebornApp();
+
+    CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override;
+    void OnBeforeCommandLineProcessing(const CefString& process_type,
+                                       CefRefPtr<CefCommandLine> command_line) override;
+
+private:
+    IMPLEMENT_REFCOUNTING(IERebornApp);
+};
+
+class IERebornClient :
+    public CefClient,
+    public CefLifeSpanHandler,
+    public CefLoadHandler,
+    public CefDisplayHandler,
+    public CefDownloadHandler,
+    public CefKeyboardHandler
+{
+public:
+    explicit IERebornClient(HWND container);
+
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+    CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+    CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
+    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+    void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading,
+                              bool canGoBack, bool canGoForward) override;
+    void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                     ErrorCode errorCode, const CefString& errorText,
+                     const CefString& failedUrl) override;
+
+    void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+
+    bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,
+                          CefRefPtr<CefDownloadItem> download_item,
+                          const CefString& suggested_name,
+                          CefRefPtr<CefBeforeDownloadCallback> callback) override;
+    void OnDownloadUpdated(CefRefPtr<CefBrowser> browser,
+                           CefRefPtr<CefDownloadItem> download_item,
+                           CefRefPtr<CefDownloadItemCallback> callback) override;
+
+    bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
+                       CefEventHandle os_event, bool* is_keyboard_shortcut) override;
+
+    void CreateBrowser(HWND parent, const std::wstring& url);
+    void Navigate(const std::wstring& url);
+    void Resize(int width, int height);
+    void SetFocus();
+    void Command(const std::wstring& command);
+    void ControlDownload(uint32_t id, const std::wstring& action);
+    void Close();
+
+private:
+    void WriteDownloadRecord(CefRefPtr<CefDownloadItem> item, const std::wstring& state);
+    void ShowDevTools();
+
+    HWND m_container;
+    CefRefPtr<CefBrowser> m_browser;
+    std::wstring m_currentUrl;
+    std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> m_downloads;
+
+    IMPLEMENT_REFCOUNTING(IERebornClient);
+};

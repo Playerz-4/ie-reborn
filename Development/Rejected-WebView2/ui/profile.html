@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Profile</title>
+<style>body{font:12px 'Segoe UI';margin:24px}h1{font-size:18px;font-weight:normal}table td{padding:4px 12px 4px 0}</style>
+</head><body>
+<h1>Profile information</h1>
+<table id="t"></table>
+<p class="note" style="color:#666">IE Reborn never extracts passwords or authentication tokens.</p>
+<script>
+window.chrome.webview.addEventListener('message',function(e){
+ var p=e.data&&e.data.profile;if(!p)return;
+ document.getElementById('t').innerHTML='<tr><td>Display name</td><td>'+esc(p.displayName)+'</td></tr>'+
+ '<tr><td>Account</td><td>'+esc(p.accountName)+'</td></tr><tr><td>Type</td><td>'+esc(p.type)+'</td></tr>'+
+ '<tr><td>Source</td><td>'+esc(p.source)+'</td></tr><tr><td>Local browser profile</td><td>'+esc(p.browserProfile)+'</td></tr>';
+});
+function esc(s){return String(s||'').replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]});}
+</script></body></html>

@@ -14,6 +14,14 @@ Development/cef/cef32/
 *.tar.xz
 *.tar.bz2
 
+# Rejected prototype binaries/packages (source kept, extracted package not)
+Development/Rejected-WebView2/webview2_pkg/
+Development/Rejected-WebView2/webview2.zip
+Development/Rejected-WebView2/webview2.nupkg
+
+# Extracted original IE reference (can be reproduced from ie11.zip)
+Original/ie11/
+
 # Local profile/runtime data
 *.log
 
