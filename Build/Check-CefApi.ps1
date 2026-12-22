@@ -4,11 +4,19 @@
     the API surface the project uses.
 
 .DESCRIPTION
-    A CEF upgrade can silently remove or rename an entry point.  This script
-    reads the headers of the downloaded distribution and checks that every
-    Chromium class and method the browser code calls is present.  It turns a
-    "the build broke with a confusing compiler error" situation into a clear
-    "the pinned Chromium revision does not provide X" message.
+    A Chromium upgrade can silently remove or rename an entry point.  This
+    script reads the headers of the downloaded distribution and checks that
+
+      * every header the project includes exists, and
+      * every Chromium class and method the project calls is declared
+        somewhere in the SDK.
+
+    The location of a declaration is not checked, because the Chromium
+    headers move declarations between files between releases.  What matters
+    is that the API exists.
+
+    It turns a "the build broke with a confusing compiler error" situation
+    into a clear "the pinned Chromium revision does not provide X" message.
 #>
 [CmdletBinding()]
 param(
@@ -29,50 +37,123 @@ if (-not (Test-Path $include)) {
     throw "The Chromium distribution '$CefRoot' does not contain an 'include' directory."
 }
 
-# Each entry is "header relative to include" -> "symbols that must appear".
-$checks = [ordered]@{
-    'cef_app.h'                     = @('class CefApp', 'CefBrowserProcessHandler')
-    'cef_client.h'                  = @('class CefClient')
-    'cef_browser.h'                 = @('class CefBrowser')
-    'cef_frame.h'                   = @('class CefFrame')
-    'cef_life_span_handler.h'       = @('OnAfterCreated', 'OnBeforeClose')
-    'cef_load_handler.h'            = @('OnLoadingStateChange', 'OnLoadError', 'OnTitleChange')
-    'cef_display_handler.h'         = @('class CefDisplayHandler')
-    'cef_download_handler.h'        = @('OnBeforeDownload', 'OnDownloadUpdated', 'CefDownloadItemCallback')
-    'cef_keyboard_handler.h'        = @('OnPreKeyEvent')
-    'cef_request_handler.h'         = @('OnBeforeBrowse')
-    'cef_window_info.h'             = @('SetAsChild')
-    'cef_settings.h'                = @('root_cache_path', 'cache_path', 'no_sandbox')
-    'cef_command_line.h'            = @('AppendSwitch', 'AppendSwitchWithValue')
-    'cef_version_info.h'            = @('CEF_VERSION')
-    'cef_sandbox_win.h'             = @('cef_sandbox_win_t')
-    'wrapper/cef_library_loader.h'  = @('CefScopedLibraryLoader')
-    'base/cef_logging.h'            = @('LOGSEVERITY_WARNING')
+$headers = @(Get-ChildItem -Path $include -Recurse -Filter '*.h' -File)
+Write-Host "Scanning $($headers.Count) Chromium headers"
+
+# Index every header once, then look the symbols up in the index.
+$index = @{}
+foreach ($header in $headers) {
+    $index[$header.FullName] = Get-Content $header.FullName -Raw
+}
+
+function Find-Symbol([string]$Symbol) {
+    foreach ($entry in $index.GetEnumerator()) {
+        if ($entry.Value -match [regex]::Escape($Symbol)) { return $entry.Key }
+    }
+    return $null
 }
 
 $missing = New-Object System.Collections.Generic.List[string]
 
-foreach ($header in $checks.Keys) {
-    $path = Join-Path $include $header
-    if (-not (Test-Path $path)) {
-        $missing.Add("header '$header' is missing")
-        continue
-    }
-    $text = Get-Content $path -Raw
-    foreach ($symbol in $checks[$header]) {
-        if ($text -notmatch [regex]::Escape($symbol)) {
-            $missing.Add("'$symbol' is not declared in '$header'")
-        }
+# ---------------------------------------------------------------------------
+# 1. The headers the project includes must exist.
+# ---------------------------------------------------------------------------
+$requiredHeaders = @(
+    'include/cef_app.h',
+    'include/cef_client.h',
+    'include/cef_browser.h',
+    'include/cef_frame.h',
+    'include/cef_life_span_handler.h',
+    'include/cef_load_handler.h',
+    'include/cef_display_handler.h',
+    'include/cef_download_handler.h',
+    'include/cef_keyboard_handler.h',
+    'include/cef_request_handler.h',
+    'include/cef_command_line.h',
+    'include/cef_version_info.h',
+    'include/cef_sandbox_win.h',
+    'include/base/cef_logging.h',
+    'include/wrapper/cef_library_loader.h'
+)
+foreach ($relative in $requiredHeaders) {
+    $path = Join-Path $CefRoot $relative
+    if (Test-Path $path) {
+        Write-Host "  [ok]   $relative"
+    } else {
+        $missing.Add("header '$relative' is missing")
     }
 }
 
-# The bootstrap executable and the runtime library must exist as well.
-foreach ($binary in @('Release/bootstrap.exe', 'Debug/bootstrap.exe')) {
-    if (Test-Path (Join-Path $CefRoot $binary)) { break }
+# ---------------------------------------------------------------------------
+# 2. Every Chromium symbol the project calls must be declared somewhere.
+# ---------------------------------------------------------------------------
+$symbols = @(
+    'CefApp',
+    'CefBrowserProcessHandler',
+    'CefClient',
+    'CefBrowser',
+    'CefFrame',
+    'CefRequest',
+    'CefDownloadItem',
+    'CefDownloadItemCallback',
+    'CefBeforeDownloadCallback',
+    'CefSettings',
+    'CefWindowInfo',
+    'CefString',
+    'CefMainArgs',
+    'CefExecuteProcess',
+    'CefInitialize',
+    'CefRunMessageLoop',
+    'CefShutdown',
+    'CefScopedLibraryLoader',
+    'OnAfterCreated',
+    'OnBeforeClose',
+    'OnLoadingStateChange',
+    'OnLoadError',
+    'OnTitleChange',
+    'OnBeforeDownload',
+    'OnDownloadUpdated',
+    'OnPreKeyEvent',
+    'OnBeforeBrowse',
+    'SetAsChild',
+    'no_sandbox',
+    'root_cache_path',
+    'cache_path',
+    'AppendSwitch',
+    'AppendSwitchWithValue',
+    'CEF_BOOTSTRAP_EXPORT',
+    'cef_sandbox_win_t',
+    'LOGSEVERITY_WARNING',
+    'CEF_API_VERSION_LAST'
+)
+foreach ($symbol in $symbols) {
+    $found = Find-Symbol -Symbol $symbol
+    if ($found) {
+        $relative = $found.Substring($CefRoot.Length + 1).Replace('\', '/')
+        Write-Host "  [ok]   $symbol -> $relative"
+    } else {
+        $missing.Add("the symbol '$symbol' is not declared anywhere in the Chromium SDK")
+    }
 }
-if (-not (Test-Path (Join-Path $CefRoot 'Release/bootstrap.exe')) -and
-    -not (Test-Path (Join-Path $CefRoot 'Debug/bootstrap.exe'))) {
+
+# ---------------------------------------------------------------------------
+# 3. The runtime library and the bootstrap executable must exist.
+# ---------------------------------------------------------------------------
+$libcef = Get-ChildItem -Path $CefRoot -Recurse -Filter 'libcef.dll' -File -ErrorAction SilentlyContinue |
+          Select-Object -First 1
+if (-not $libcef) {
+    $missing.Add("'libcef.dll' is missing from the distribution")
+} else {
+    Write-Host "  [ok]   libcef.dll -> $($libcef.FullName)"
+    Write-Host "         version $($libcef.VersionInfo.FileVersion)"
+}
+
+$bootstrap = Get-ChildItem -Path $CefRoot -Recurse -Filter 'bootstrap.exe' -File -ErrorAction SilentlyContinue |
+             Select-Object -First 1
+if (-not $bootstrap) {
     $missing.Add("'bootstrap.exe' is missing from the distribution")
+} else {
+    Write-Host "  [ok]   bootstrap.exe -> $($bootstrap.FullName)"
 }
 
 if ($missing.Count -gt 0) {
@@ -84,5 +165,5 @@ if ($missing.Count -gt 0) {
     exit 1
 }
 
-Write-Host "Chromium API surface check passed ($($checks.Count) headers verified)."
+Write-Host "Chromium API surface check passed ($($requiredHeaders.Count) headers, $($symbols.Count) symbols)."
 exit 0
