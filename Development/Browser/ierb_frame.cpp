@@ -366,6 +366,11 @@ void PollCommandFile() {
     ExecuteAutomationCommand(ierb::ToWString(command), ierb::ToWString(argument));
 }
 
+void DoReload() {
+    const ierb::app::Tab* t = ActiveTab();
+    if (t && t->handle) HostReload(t->handle);
+}
+
 void ExecuteAutomationCommand(const std::wstring& command, const std::wstring& argument) {
     if (command == L"navigate") {
         NavigateActive(argument);
@@ -386,11 +391,6 @@ void ExecuteAutomationCommand(const std::wstring& command, const std::wstring& a
         const ierb::app::Tab* t = ActiveTab();
         if (t && t->handle) HostShowDevTools(t->handle, g_frame.hwnd);
     }
-}
-
-void DoReload() {
-    const ierb::app::Tab* t = ActiveTab();
-    if (t && t->handle) HostReload(t->handle);
 }
 
 void LoadFavorites() {
