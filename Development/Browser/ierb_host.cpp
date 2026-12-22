@@ -1,5 +1,6 @@
 #include "ierb_host.h"
 #include "ierb_config.h"
+#include "ierb_urlpolicy.h"
 #include "ierb_dialogs.h"
 #include "ierb_frame.h"
 #include <algorithm>
@@ -205,6 +206,28 @@ bool IERebornClient::OnPreKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& eve
     return false;
 }
 
+bool IERebornClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                                    CefRefPtr<CefRequest> request, bool, bool) {
+    if (!frame || !request) return false;
+
+    const std::string url = request->GetURL().ToString();
+    if (url.empty()) return false;
+
+    ierb::urlpolicy::Options options;
+    options.hsts = ierb::config::LoadHsts();
+
+    const ierb::urlpolicy::Decision decision =
+        ierb::urlpolicy::Evaluate(ierb::ToWString(url), options);
+
+    // Only an upgrade is applied here.  A downgrade is never performed and a
+    // certificate problem is never bypassed.
+    const std::wstring target = ierb::ToWString(url);
+    if (!decision.upgraded || decision.url == target) return false;
+
+    frame->LoadURL(decision.url);
+    return true;  // cancel the original plain HTTP request
+}
+
 void IERebornClient::CreateBrowser(HWND parent, const std::wstring& url) {
     RECT rc = {0, 0, 800, 600};
     if (parent && IsWindow(parent)) GetClientRect(parent, &rc);
@@ -229,10 +252,16 @@ CefRefPtr<CefBrowser> FindOwnedBrowser(void* raw) {
 
 void IERebornClient::Navigate(const std::wstring& url) {
     if (!m_browser || url.empty()) return;
-    if (m_currentUrl == url) return;
-    m_currentUrl = url;
+
+    ierb::urlpolicy::Options options;
+    options.hsts = ierb::config::LoadHsts();
+    const ierb::urlpolicy::Decision decision = ierb::urlpolicy::Evaluate(url, options);
+    const std::wstring target = decision.url;
+
+    if (m_currentUrl == target) return;
+    m_currentUrl = target;
     CefRefPtr<CefFrame> frame = m_browser->GetMainFrame();
-    if (frame) frame->LoadURL(ierb::ToUtf8(url));
+    if (frame) frame->LoadURL(ierb::ToUtf8(target));
 }
 
 void IERebornClient::Resize(int width, int height) {

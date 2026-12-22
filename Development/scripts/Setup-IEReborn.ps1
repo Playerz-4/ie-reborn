@@ -29,11 +29,11 @@ function Test-Stage([string]$Arch) {
 
 if (-not $SkipDownload) {
     $gh = Find-Gh
-    Write-Host "Finding latest successful build for $Repo..."
-    $run = & $gh run list --repo $Repo --workflow 'Build IE Reborn' --status success --limit 1 --json databaseId,url
+    Write-Host "Finding the latest successful Windows Build for $Repo..."
+    $run = & $gh run list --repo $Repo --workflow 'Windows Build' --status success --limit 1 --json databaseId,url
     if ($LASTEXITCODE -ne 0 -or -not $run) { throw 'Could not query GitHub Actions runs. Run `gh auth login` or use -SkipDownload.' }
     $runInfo = $run | ConvertFrom-Json | Select-Object -First 1
-    if (-not $runInfo.databaseId) { throw 'No successful Build IE Reborn run found.' }
+    if (-not $runInfo.databaseId) { throw 'No successful Windows Build run found.' }
     Write-Host "Downloading artifacts from run $($runInfo.databaseId): $($runInfo.url)"
 
     $temp = Join-Path $env:TEMP ("ie-reborn-artifacts-" + $runInfo.databaseId)

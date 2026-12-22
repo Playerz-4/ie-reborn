@@ -1,0 +1,197 @@
+name: Windows Tests
+
+# Runs the automated test suite on a Windows runner.
+#
+# The unit tests cover the portable parts of the browser (navigation policy,
+# profiles, downloads manager, DevTools policy).  They need neither Chromium
+# nor a desktop session, so they run on every push.
+#
+# The integration checks additionally need the Chromium distribution and are
+# reported separately, so a failure clearly states which area broke.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'CMakeLists.txt'
+      - 'Development/**'
+      - 'Build/**'
+      - 'Tests/**'
+      - '.github/workflows/windows-tests.yml'
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'Development/**'
+      - 'Build/**'
+      - 'Tests/**'
+      - '.github/workflows/windows-tests.yml'
+
+concurrency:
+  group: windows-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (no Chromium required)
+    runs-on: windows-2022
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate the source tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            ./Build/Validate-SourceTree.ps1
+          } catch {
+            Write-Host "::error title=Source tree validation failed::$($_.Exception.Message)"
+            throw
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The portable libraries and the test runner must build without the
+          # Chromium SDK; that keeps the feedback loop short.
+          cmake -S . -B build/tests -A x64 -DIERB_BUILD_BROWSER=OFF -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build the test runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --build build/tests --config Release --target IERebornTests
+
+      - name: Run the unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $runner = 'build/tests/tests/Release/IERebornTests.exe'
+          if (-not (Test-Path $runner)) { $runner = 'build/tests/tests/IERebornTests.exe' }
+          if (-not (Test-Path $runner)) {
+            Get-ChildItem build/tests -Recurse -Filter IERebornTests.exe |
+              ForEach-Object { Write-Host "found $($_.FullName)" }
+            throw 'The IERebornTests executable was not produced.'
+          }
+          & $runner
+          if ($LASTEXITCODE -ne 0) { throw "The unit tests failed with exit code $LASTEXITCODE." }
+
+      - name: Run the unit tests through CTest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ctest --test-dir build/tests -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw "ctest failed with exit code $LASTEXITCODE." }
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: IEReborn-test-report
+          path: |
+            build/tests/Testing/**
+            build/tests/tests/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  integration:
+    name: Chromium integration checks
+    runs-on: windows-2022
+    timeout-minutes: 40
+    needs: unit
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read the pinned Chromium revision
+        id: pin
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pin = Get-Content 'Development/Chromium/chromium-version.json' -Raw | ConvertFrom-Json
+          "version=$($pin.cef_version)" >> $env:GITHUB_OUTPUT
+
+      - name: Restore the Chromium distribution cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ierb-cef-cache
+          key: cef-windows64-${{ steps.pin.outputs.version }}
+          restore-keys: |
+            cef-windows64-
+
+      - name: Download and verify Chromium
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            ./Build/Get-CefDistribution.ps1 `
+              -Version '${{ steps.pin.outputs.version }}' `
+              -Platform 'windows64' `
+              -Destination 'Development/cef/windows64'
+          } catch {
+            Write-Host "::error title=Chromium acquisition failed::$($_.Exception.Message)"
+            Write-Host $_.ScriptStackTrace
+            throw
+          }
+
+      - name: Build the browser
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cefRoot = (Resolve-Path 'Development/cef/windows64').Path
+          cmake -S . -B build/x64 -A x64 "-DCEF_ROOT=$cefRoot" -DUSE_SANDBOX=ON -DCMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error title=CMake configure failed::cmake returned $LASTEXITCODE"
+            exit $LASTEXITCODE
+          }
+          ./Build/Build-Step.ps1 `
+            -BuildDir 'build/x64' `
+            -Configuration Release `
+            -Targets IERebornBHO,IERebornBrowser `
+            -LogPath 'build/x64/build.log'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the Chromium API surface used by the project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            ./Build/Check-CefApi.ps1 -CefRoot 'Development/cef/windows64'
+          } catch {
+            Write-Host "::error title=Chromium API check failed::$($_.Exception.Message)"
+            throw
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke test the browser host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            ./Build/Smoke-Test.ps1 -BuildDir 'build/x64/Release'
+          } catch {
+            Write-Host "::error title=Smoke test failed::$($_.Exception.Message)"
+            throw
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the integration artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: IEReborn-integration-logs
+          path: |
+            build/x64/Release/*.log
+            smoke/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,43 +1,42 @@
-# Build on GitHub Actions (no admin rights needed)
+# Building on GitHub Actions
 
-This is the easiest path on a school laptop because the Windows compiler runs on
-GitHub's machines, not yours.
+The repository builds on GitHub's Windows runners, so a local Windows
+machine with Visual Studio is not required.
 
-## What you need
+## The workflows
 
-- A free GitHub account
-- This `IE-Reborn` folder (source only; do **not** upload the huge `Development/cef/full64` or `full86` folders)
+| Workflow | What it does | Artifact |
+|---|---|---|
+| **Windows Build** | Builds the browser for x64 and x86. | `IEReborn-x64`, `IEReborn-x86` |
+| **Windows Tests** | Runs the unit tests and the Chromium integration checks. | `IEReborn-test-report` |
+| **Chromium Build** | Resolves and verifies the pinned Chromium revision. | `IEReborn-chromium-windows64`, `IEReborn-chromium-windows32` |
 
-## Steps
+All three run automatically on every push to `main` and on every pull
+request. They can also be started by hand from the **Actions** tab with
+*Run workflow*.
 
-1. On GitHub, create a new **private** repository (for example `IE-Reborn`).
-2. Upload the project files:
-   - easiest: on the repo page click **Add file → Upload files**
-   - drag the contents of `C:\Users\stum2017014310\IE-Reborn` (including `.github`)
-   - make sure `.github/workflows/build.yml` is included
-   - do **not** upload `Development/cef/full64`, `Development/cef/full86`, or `Development/build` (they are huge and ignored by `.gitignore`)
-3. Open the **Actions** tab.
-4. Click **Build IE Reborn** → **Run workflow**.
-5. Wait for the Windows build to finish (both x64 and x86).
-6. Open the finished run and download the artifacts:
-   - `IEReborn-x64`
-   - `IEReborn-x86`
+## Getting the build
 
-Each artifact contains the staged DLL/EXE plus CEF runtime files.
+1. Open the **Actions** tab.
+2. Pick **Windows Build** → **Run workflow**.
+3. Wait for the run to finish (both architectures).
+4. Download the `IEReborn-x64` and `IEReborn-x86` artifacts.
 
-## After downloading
+Each artifact contains the staged DLLs and executables plus the Chromium
+runtime files.
 
-Copy the artifacts back into:
+## Installing the downloaded build
+
+Copy the artifacts into:
 
 ```text
-IE-Reborn\Development\build\stage\x64\
-IE-Reborn\Development\build\stage\x86\
+Development\build\stage\x64\
+Development\build\stage\x86\
 ```
 
-Then on a machine where you are allowed to run PowerShell scripts for your own user:
+Then, on the machine that will run the browser:
 
 ```powershell
-cd C:\path\to\IE-Reborn
 powershell -ExecutionPolicy Bypass -File .\Development\scripts\Create-Icons.ps1
 powershell -ExecutionPolicy Bypass -File .\Development\scripts\Enable-IEReborn.ps1
 ```
@@ -48,8 +47,26 @@ This only writes per-user `HKCU` registry keys and can be removed with:
 powershell -ExecutionPolicy Bypass -File .\Development\scripts\Disable-IEReborn.ps1
 ```
 
+Read `Documentation/RECOVERY.md` before you enable it.
+
+## The automatic route
+
+`Development/scripts/Setup-IEReborn.ps1` downloads the latest successful
+**Windows Build** artifact with the GitHub CLI, stages it and launches the
+browser:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Development\scripts\Setup-IEReborn.ps1
+```
+
+`Launch-IEReborn.vbs` does the same from a double click.
+
 ## Notes
 
-- The workflow downloads the exact CEF version used by this project (`156.0.35+gee5e2fa+chromium-156.0.8078.149`).
-- The build is **untested until it runs**. If Actions reports compiler errors, paste the log here and I’ll fix the source.
-- No Windows system binaries are modified. The browser host uses CEF's sandboxed bootstrap (`no_sandbox` is not enabled).
+* The Chromium dependency is downloaded from the official CEF build server,
+  pinned by version and verified against the SHA-1 published in the CEF
+  index. A mismatch fails the run; nothing unverified is unpacked.
+* No Windows system binary is modified. The browser host uses the CEF
+  sandboxed bootstrap and the sandbox is never disabled.
+* The binaries are not code signed, so Windows SmartScreen will warn on a
+  real machine. Signing is required for distribution.

@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include "ierb_common.h"
+#include "ierb_urlpolicy.h"
 
 namespace ierb::config {
 
@@ -11,6 +12,8 @@ std::wstring ThemesFile();
 std::wstring ProfileFile();
 std::wstring DownloadsFile();
 std::wstring DownloadsDir();
+std::wstring HstsFile();
+std::wstring ProfilesRoot();
 
 void EnsureDirectories();
 
@@ -25,6 +28,10 @@ std::vector<std::wstring> ExtensionPaths();
 bool SetExtensionPaths(const std::vector<std::wstring>& paths);
 bool AddExtensionPath(const std::wstring& path);
 bool RemoveExtensionPath(const std::wstring& path);
+
+// Persisted HTTP Strict Transport Security policies.
+urlpolicy::HstsStore LoadHsts();
+bool SaveHsts(const urlpolicy::HstsStore& store);
 
 std::wstring EscapeJson(const std::wstring& value);
 bool AppendDownloadRecord(const std::wstring& json);

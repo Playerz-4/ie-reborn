@@ -54,6 +54,8 @@ std::wstring ThemesFile()     { return Root() + L"\\theme.txt"; }
 std::wstring ProfileFile()    { return Root() + L"\\profile.txt"; }
 std::wstring DownloadsFile()  { return Root() + L"\\downloads.jsonl"; }
 std::wstring DownloadsDir()   { return Root() + L"\\Downloads"; }
+std::wstring HstsFile()       { return Root() + L"\\hsts.txt"; }
+std::wstring ProfilesRoot()   { return Root() + L"\\Profiles"; }
 
 void EnsureDirectories() {
     std::wstring root = Root();
@@ -146,6 +148,14 @@ bool RemoveExtensionPath(const std::wstring& path) {
     auto paths = ExtensionPaths();
     paths.erase(std::remove(paths.begin(), paths.end(), path), paths.end());
     return SetExtensionPaths(paths);
+}
+
+urlpolicy::HstsStore LoadHsts() {
+    return urlpolicy::HstsStore::Deserialize(ReadLines(HstsFile()));
+}
+
+bool SaveHsts(const urlpolicy::HstsStore& store) {
+    return WriteLines(HstsFile(), store.Serialize());
 }
 
 std::wstring EscapeJson(const std::wstring& value) {
