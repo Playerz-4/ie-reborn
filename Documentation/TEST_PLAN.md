@@ -28,6 +28,12 @@ The same 58 cases are compiled and executed by
 `Development/Downloads/ierb_downloads.cpp` and `Development/DevTools/ierb_devtools.cpp`
 — the very same translation units that the browser links.
 
+The last green CI run was `51024601777` (Windows Tests): the unit test job
+passed, and the Chromium integration job passed its download and
+verification, its build, its API surface check and its smoke test of the
+browser host. The matching build run `51024601780` produced the
+`IEReborn-x64` and `IEReborn-x86` artifacts.
+
 ### Running them locally
 
 ```bash

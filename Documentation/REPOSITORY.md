@@ -120,7 +120,51 @@ official index, and its checksum is verified before it is used.
 | 51016479145 / 51016479146 / 51016479100 | Tests / Build / Chromium | failure | The Chromium layout check used `resources` instead of `Resources`. |
 | 51016856088 / 51016856149 / 51016856132 | Tests / Build / Chromium | **Chromium: success** | — |
 | 51017275293 / 51017275214 / 51017275205 | Tests / Build / Chromium | failure | Runtime library mismatch between the portable libraries and the CEF targets. |
-| 51017695050 / 51017695187 / 51017695011 | Tests / Build / Chromium | see below | — |
+| 51017695050 / 51017695187 / 51017695011 | Tests / Build / Chromium | failure | Runtime library mismatch between the portable libraries and the CEF targets. |
+| 51018736714 / 51018736846 / 51018736731 | Tests / Build / Chromium | failure | The frame used the architecture specific `SetWindowLongPtrW`, and the host compared a wide string with a narrow one. |
+| 51019660941 / 51019661019 / 51019661076 | Tests / Build / Chromium | failure | The Chromium API check hard coded the header that declares each symbol, but Chromium moves declarations between headers. |
+| 51021013883 / 51021013974 / 51021013895 | Tests / Build / Chromium | failure | The Chromium sandbox type was renamed. |
+| 51022349387 / 51022349359 / 51022349511 | Tests / Build / Chromium | failure | The sandbox type name was still not accepted. |
+| 51023765549 / 51023765502 / 51023765537 | Tests / Build / Chromium | failure | The sandbox type name was still not accepted. |
+| **51024601780 / 51024601777 / 51024601858** | Tests / Build / Chromium | **all success** | — |
 
 Each failure was diagnosed from the error annotations of the check run, fixed
 and pushed. The full list of fixes is in `CHANGELOG.md`.
+
+### The green run
+
+Runs `51024601780` (Windows Build), `51024601777` (Windows Tests) and
+`51024601858` (Chromium Build) are the final ones. Every job passed:
+
+```
+Chromium Build
+  Acquire Chromium (windows64)   success
+  Acquire Chromium (windows32)   success
+
+Windows Build
+  Build x64                      success
+  Build x86                      success
+
+Windows Tests
+  Unit tests (no Chromium required)   success
+  Chromium integration checks         success
+    Download and verify Chromium         success
+    Build the browser                    success
+    Check the Chromium API surface       success
+    Smoke test the browser host          success
+```
+
+The artifacts that were produced:
+
+| Artifact | Size | Contents |
+|---|---:|---|
+| `IEReborn-x64` | 192,604,407 bytes | the 64 bit browser and the Chromium runtime |
+| `IEReborn-x86` | 170,390,188 bytes | the 32 bit browser and the Chromium runtime |
+| `IEReborn-chromium-windows64` | 995,330 bytes | the verified Chromium headers |
+| `IEReborn-chromium-windows32` | 995,314 bytes | the verified Chromium headers |
+
+The unit test job is the one that runs the 58 test cases; it does not need
+Chromium, so it finishes in well under a minute and gives a fast signal. The
+integration job downloads and verifies Chromium, builds the browser, checks
+that the Chromium SDK still provides every API the project calls and starts
+the browser host to prove that it comes up and shuts down again.
