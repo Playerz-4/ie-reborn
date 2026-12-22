@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(IERebornBHOProbe LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_library(IERebornBHOProbe SHARED bho_probe.cpp bho_probe.def)
+target_link_libraries(IERebornBHOProbe PRIVATE ole32 shlwapi shell32 advapi32 user32)
+target_compile_definitions(IERebornBHOProbe PRIVATE UNICODE _UNICODE)
+set_target_properties(IERebornBHOProbe PROPERTIES OUTPUT_NAME "IERebornBHOProbe")
