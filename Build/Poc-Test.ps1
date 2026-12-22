@@ -139,7 +139,8 @@ public static class IerbWindow {
 '@
 
 $script:senderWindow = [IerbWindow]::MessageWindow()
-Write-Host "POC: the sending window is $script:senderWindow."
+$script:messageReport = New-Object System.Collections.Generic.List[string]
+$script:messageReport.Add("the sending window is $script:senderWindow")
 $script:WM_COPYDATA = 0x004A
 $script:WM_APP = 0x8000
 $script:IERB_NAVIGATE = $script:WM_APP + 2
@@ -167,13 +168,15 @@ function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
         $result = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA,
                                             $script:senderWindow, $struct)
         $error = [IerbWindow]::GetLastError()
-        Write-Host "POC: the window message returned $result with the error $error."
+        $report = "the window message returned $result with the error $error"
+        Write-Host "POC: $report."
+        $script:messageReport.Add($report)
         if ($result -eq [IntPtr]::Zero -and $error -ne 0) {
             # A message that is refused is posted instead, so that the
             # browser still receives it.
             $posted = [IerbWindow]::PostMessageW($window, $script:WM_COPYDATA,
                                                  $script:senderWindow, $struct)
-            Write-Host "POC: the message was posted instead: $posted."
+            $script:messageReport.Add("the message was posted instead: $posted")
         }
     } finally {
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($struct)
@@ -427,6 +430,11 @@ try {
     Send-Automation $window $script:IERB_COMMAND 'select:0'
     $state = Wait-Session { param($s) $s.active_tab -eq 0 } 30 'the first tab to be selected'
     Assert-True ($null -ne $state -and $state.active_tab -eq 0) 'the first tab was selected again through the window message channel'
+
+    if ($script:messageReport.Count -gt 0) {
+        $messageText = ($script:messageReport -join ' / ')
+        Write-Host "::notice title=Proof of concept window message::$(Format-Annotation $messageText)"
+    }
 
     if (Test-Path $traceFile) {
         $traceLines = @(Get-Content $traceFile -ErrorAction SilentlyContinue)

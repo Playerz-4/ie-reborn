@@ -125,6 +125,8 @@ $symbols = @(
     'SetFocus',
     'TryCloseBrowser',
     'CreateBrowserSync',
+    'GetBrowserByIdentifier',
+    'GetIdentifier',
     'ShowDevTools',
     'Print',
     'no_sandbox',

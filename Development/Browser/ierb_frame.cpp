@@ -1016,6 +1016,15 @@ HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeco
     if (!g_commandFile.empty()) {
         SetTimer(hwnd, kIdCommandPoll, 200, NULL);
     }
+    if (g_automation) {
+        // The automation channel carries data between processes.  Windows
+        // blocks such messages from a process of a lower integrity level, so
+        // the frame allows them explicitly.  Without this the message is
+        // refused before it reaches the window procedure.
+        if (!ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, NULL)) {
+            TraceEngine(L"the window message filter could not be opened");
+        }
+    }
     return hwnd;
 }
 

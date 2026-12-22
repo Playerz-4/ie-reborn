@@ -79,7 +79,35 @@ reader never sees a half-written state. See `Development/App/ierb_session.*`.
 
 ### 2.3 The automation channel
 
-In proof of concept mode (`--poc`) the frame accepts `WM_COPYDATA` messages:
+In proof of concept mode (`--poc`) the frame runs the commands of a test.
+There are two channels, and both run exactly the same code — the code the
+tool bar buttons run — so a test that drives the commands verifies the
+buttons as well.
+
+**The command file** is the channel of record:
+
+```
+--command-file=<path>
+```
+
+The frame polls the file. The file holds three lines: a sequence number, the
+command and its argument.
+
+| Command | Argument | Effect |
+| --- | --- | --- |
+| `navigate` | a URL | navigates the active tab, exactly like the address bar |
+| `newtab` | a URL | opens a new tab and selects it |
+| `back`, `forward`, `stop`, `reload` | — | runs the same code the tool bar buttons run |
+| `select` | the index of a tab | selects a tab |
+| `devtools` | — | opens the developer tools for the active tab |
+
+The sequence number makes sure that a command runs exactly once, even when
+the file is read while it is being written. The file channel needs no
+operating system support at all, so it works between processes, between
+sessions and on a build agent without an interactive desktop.
+
+**The window message** is the second channel. The frame accepts
+`WM_COPYDATA` messages:
 
 | Message | Payload | Effect |
 | --- | --- | --- |
@@ -87,8 +115,13 @@ In proof of concept mode (`--poc`) the frame accepts `WM_COPYDATA` messages:
 | `IERB_NEWTAB` | a URL | opens a new tab and selects it |
 | `IERB_COMMAND` | `back`, `forward`, `stop`, `reload`, `select:<index>`, `devtools` | runs the same code the tool bar buttons run |
 
-The channel is **off by default** and only enabled by `--poc`. It exists so
-that the proof of concept test can drive the *shipping* binary from the
+A `WM_COPYDATA` message that carries data between processes needs the handle
+of the sending window, so that the system knows which process the data
+belongs to. The proof of concept test therefore creates a window of its own
+and sends the messages from it.
+
+Both channels are **off by default** and only enabled by `--poc`. They exist
+so that the proof of concept test can drive the *shipping* binary from the
 outside and verify the real code paths rather than a test double.
 
 ---
@@ -128,15 +161,22 @@ Development\build\stage\x64\IERebornBrowser.exe `
 
 The script
 
-1. starts the browser with `--poc` and a session file,
-2. finds the IE11-style frame window (`FindWindow("IERebornFrameClass")`),
+1. starts the browser with `--poc`, a session file, a command file and a
+   trace file,
+2. finds the IE11-style frame window (`FindWindow("IERebornFrameClass")`, or
+   the window handle the browser publishes in the session file),
 3. waits for the first page to load and asserts on the session state
    (URL, title, TLS, engine, Blink/V8 probe, tab count),
-4. navigates to a second site through the automation channel and checks that
-   the *Back* button becomes available,
+4. navigates to a second site through the command file and checks that the
+   *Back* button becomes available,
 5. drives *Back* and *Forward* and checks the history state,
-6. opens a second tab and selects the first one again,
+6. opens a second tab, selects it and selects the first one again through the
+   window message channel,
 7. shuts the browser down.
+
+Every check is reported individually as a workflow annotation, so the result
+of the proof of concept is visible in the pull request without opening the
+log of the job. The engine trace is part of that report as well.
 
 Every check is reported individually; the script fails with a non-zero exit
 code when any check fails. On a runner without an interactive desktop the
@@ -149,7 +189,9 @@ script reports **SKIPPED** rather than pretending it passed.
 | `--url=<url>` | the URL to open at start-up |
 | `--session-file=<path>` | publish the observable session state to this file |
 | `--theme=<path>` | import a theme (JSON) at start-up |
-| `--poc` | enable the Blink/V8 probe and the automation channel |
+| `--trace-file=<path>` | write a trace of every engine event to this file |
+| `--command-file=<path>` | read the automation commands from this file |
+| `--poc` | enable the Blink/V8 probe and the automation channels |
 | `--poc-timeout=<seconds>` | close the browser automatically after N seconds |
 
 ---
@@ -157,9 +199,10 @@ script reports **SKIPPED** rather than pretending it passed.
 ## 4. The command line switches are read from the raw command line
 
 CEF's bootstrap hands the original command line to the browser process, so the
-switches are read directly from it. `--url=`, `--session-file=`, `--theme=`
-and `--poc-timeout=` use the `--name=value` form; `--poc` is a flag. A value
-that contains spaces may be quoted.
+switches are read directly from it. `--url=`, `--session-file=`, `--theme=`,
+`--trace-file=`, `--command-file=` and `--poc-timeout=` use the
+`--name=value` form; `--poc` is a flag. A value that contains spaces may be
+quoted.
 
 ---
 
