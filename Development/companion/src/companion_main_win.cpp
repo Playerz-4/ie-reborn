@@ -1,5 +1,6 @@
 #include "companion_handler.h"
 #include "companion_ie_sync.h"
+#include "companion_ie_com.h"
 #include "companion_log.h"
 #include "companion_selftest.h"
 #include "companion_window.h"
@@ -21,6 +22,17 @@
 namespace companion {
 
 namespace {
+
+IEComController* g_iecom = nullptr;
+CompanionHandler* g_handler = nullptr;
+
+void CALLBACK SyncUiTimerProc(HWND, UINT, UINT_PTR, DWORD) {
+  if (!g_iecom || !g_handler) return;
+  std::wstring title = g_handler->last_title();
+  std::wstring url = g_handler->last_url();
+  if (!title.empty()) g_iecom->SetFrameTitle(title);
+  if (!url.empty()) g_iecom->SetAddressBarText(url);
+}
 
 class CompanionApp : public CefApp {
  public:
@@ -241,6 +253,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   LogLineW(L"BROWSER created initial_url=" + url);
 
   IESyncController sync;
+  IEComController iecom;
   if (overlay) {
     HWND ie_frame = nullptr;
     if (!ie_hwnd_arg.empty()) {
@@ -277,6 +290,17 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
       CloseLog();
       return 8;
     }
+    // Best-effort COM hook: cancel Trident navigations and route to Chromium.
+    if (iecom.AttachToFrame(ie_frame)) {
+      iecom.SetNavigateCallback([&handler](const std::wstring& navUrl) {
+        if (!handler || !handler->browser()) return;
+        CefRefPtr<CefFrame> frame = handler->browser()->GetMainFrame();
+        if (frame) frame->LoadURL(navUrl);
+      });
+    }
+    g_iecom = &iecom;
+    g_handler = handler.get();
+    SetTimer(window.hwnd(), 0x4954 /*IT*/, 500, &SyncUiTimerProc);
     sync.Start(200);
   }
 
@@ -289,6 +313,10 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
 
   CefRunMessageLoop();
   LogLine("MESSAGE_LOOP exited");
+  KillTimer(window.hwnd(), 0x4954);
+  g_iecom = nullptr;
+  g_handler = nullptr;
+  iecom.Detach();
   sync.Stop();
   CefShutdown();
   LogLine("SHUTDOWN complete");

@@ -1,0 +1,204 @@
+#include "companion_ie_com.h"
+#include "companion_log.h"
+
+#include <ole2.h>
+#include <oleauto.h>
+#include <exdispid.h>
+#include <shlguid.h>
+#include <sstream>
+
+namespace companion {
+
+namespace {
+std::wstring BstrToW(BSTR b) {
+  if (!b) return L"";
+  return std::wstring(b, SysStringLen(b));
+}
+bool IsNavigableUrl(const std::wstring& url) {
+  if (url.empty()) return false;
+  if (url == L"about:blank") return false;
+  if (url.rfind(L"about:", 0) == 0) return false;
+  if (url.rfind(L"javascript:", 0) == 0) return false;
+  if (url.rfind(L"res://", 0) == 0) return false;
+  return true;
+}
+}  // namespace
+
+class IEComSink : public IDispatch {
+ public:
+  explicit IEComSink(IEComController* owner) : owner_(owner) {}
+
+  // IUnknown
+  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+    if (!ppv) return E_POINTER;
+    if (riid == IID_IUnknown || riid == IID_IDispatch || riid == DIID_DWebBrowserEvents2) {
+      *ppv = static_cast<IDispatch*>(this);
+      AddRef();
+      return S_OK;
+    }
+    *ppv = nullptr;
+    return E_NOINTERFACE;
+  }
+  ULONG STDMETHODCALLTYPE AddRef() override { return ++ref_; }
+  ULONG STDMETHODCALLTYPE Release() override {
+    ULONG r = --ref_;
+    if (r == 0) delete this;
+    return r;
+  }
+
+  // IDispatch
+  HRESULT STDMETHODCALLTYPE GetTypeInfoCount(UINT* pctinfo) override { if (pctinfo) *pctinfo = 0; return S_OK; }
+  HRESULT STDMETHODCALLTYPE GetTypeInfo(UINT, LCID, ITypeInfo**) override { return E_NOTIMPL; }
+  HRESULT STDMETHODCALLTYPE GetIDsOfNames(REFIID, LPOLESTR*, UINT, LCID, DISPID*) override { return E_NOTIMPL; }
+  HRESULT STDMETHODCALLTYPE Invoke(DISPID dispIdMember, REFIID, LCID, WORD, DISPPARAMS* pDispParams,
+                                   VARIANT* pVarResult, EXCEPINFO*, UINT*) override {
+    if (dispIdMember == DISPID_BEFORENAVIGATE2 && pDispParams && pDispParams->cArgs >= 6) {
+      // Args are in reverse order: Cancel, Headers, PostData, Flags, URL, pDisp
+      VARIANT* vUrl = &pDispParams->rgvarg[pDispParams->cArgs - 2]; // URL
+      VARIANT* vCancel = &pDispParams->rgvarg[0]; // Cancel
+      std::wstring url;
+      if (vUrl->vt == (VT_BYREF | VT_VARIANT) && vUrl->pvarVal && vUrl->pvarVal->vt == VT_BSTR) {
+        url = BstrToW(vUrl->pvarVal->bstrVal);
+      } else if (vUrl->vt == VT_BSTR) {
+        url = BstrToW(vUrl->bstrVal);
+      }
+      bool cancel = false;
+      if (owner_) owner_->HandleBeforeNavigate2(url, &cancel);
+      if (cancel && vCancel) {
+        if (vCancel->vt == (VT_BYREF | VT_BOOL) && vCancel->pboolVal) {
+          *vCancel->pboolVal = VARIANT_TRUE;
+        } else if (vCancel->vt == VT_BOOL) {
+          vCancel->boolVal = VARIANT_TRUE;
+        }
+      }
+    }
+    if (pVarResult) { VariantInit(pVarResult); }
+    return S_OK;
+  }
+
+ private:
+  ULONG ref_ = 1;
+  IEComController* owner_;
+};
+
+IEComController::~IEComController() { Detach(); }
+
+bool IEComController::AttachToFrame(HWND ie_frame) {
+  Detach();
+  if (!ie_frame || !IsWindow(ie_frame)) return false;
+  ie_frame_ = ie_frame;
+
+  HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  (void)hr; // may be S_FALSE/RPC_E_CHANGED_MODE
+
+  IShellWindows* shell = nullptr;
+  hr = CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_IShellWindows, (void**)&shell);
+  if (FAILED(hr) || !shell) {
+    LogLine("COM ShellWindows unavailable");
+    return false;
+  }
+  long count = 0;
+  shell->get_Count(&count);
+  IWebBrowser2* found = nullptr;
+  for (long i = 0; i < count; ++i) {
+    VARIANT idx; VariantInit(&idx); idx.vt = VT_I4; idx.lVal = i;
+    IDispatch* disp = nullptr;
+    hr = shell->Item(idx, &disp);
+    if (FAILED(hr) || !disp) continue;
+    IWebBrowser2* wb = nullptr;
+    hr = disp->QueryInterface(IID_IWebBrowser2, (void**)&wb);
+    disp->Release();
+    if (FAILED(hr) || !wb) continue;
+    SHANDLE_PTR hwnd = 0;
+    wb->get_HWND(&hwnd);
+    if (reinterpret_cast<HWND>(hwnd) == ie_frame) {
+      found = wb;
+      break;
+    }
+    wb->Release();
+  }
+  shell->Release();
+  if (!found) {
+    LogLine("COM IWebBrowser2 not found for IE frame");
+    return false;
+  }
+  browser_ = found;
+
+  IConnectionPointContainer* cpc = nullptr;
+  hr = browser_->QueryInterface(IID_IConnectionPointContainer, (void**)&cpc);
+  if (SUCCEEDED(hr) && cpc) {
+    hr = cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp_);
+    if (SUCCEEDED(hr) && cp_) {
+      sink_ = new IEComSink(this);
+      hr = cp_->Advise(sink_, &cookie_);
+      if (FAILED(hr)) {
+        LogLine("COM Advise failed");
+        sink_->Release(); sink_ = nullptr;
+        cp_->Release(); cp_ = nullptr;
+      } else {
+        LogLine("COM DWebBrowserEvents2 advised");
+      }
+    }
+    cpc->Release();
+  }
+  return true;
+}
+
+void IEComController::Detach() {
+  if (cp_ && cookie_) {
+    cp_->Unadvise(cookie_);
+    cookie_ = 0;
+  }
+  if (sink_) { sink_->Release(); sink_ = nullptr; }
+  if (cp_) { cp_->Release(); cp_ = nullptr; }
+  if (browser_) { browser_->Release(); browser_ = nullptr; }
+  ie_frame_ = nullptr;
+}
+
+void IEComController::HandleBeforeNavigate2(const std::wstring& url, bool* cancel) {
+  if (!cancel) return;
+  *cancel = false;
+  if (!IsNavigableUrl(url)) return;
+  LogLineW(L"COM BeforeNavigate2 url=" + url);
+  if (on_navigate_) {
+    *cancel = true;
+    on_navigate_(url);
+    LogLine("COM canceled Trident navigation and routed to Chromium");
+  }
+}
+
+bool IEComController::SetAddressBarText(const std::wstring& url) {
+  // Best-effort: find Address Band Root/Edit and set text. Does not press Enter.
+  struct Ctx { HWND edit = nullptr; } ctx;
+  EnumChildWindows(ie_frame_, [](HWND hwnd, LPARAM lp) -> BOOL {
+    auto* c = reinterpret_cast<Ctx*>(lp);
+    wchar_t cls[128] = {}; GetClassNameW(hwnd, cls, 128);
+    if (wcscmp(cls, L"Edit") != 0) return TRUE;
+    // Prefer address bar edit (parent chain contains Address Band Root titled Address Bar)
+    HWND parent = GetParent(hwnd);
+    wchar_t pcls[128] = {}; wchar_t ptitle[256] = {};
+    if (parent) { GetClassNameW(parent, pcls, 128); GetWindowTextW(parent, ptitle, 256); }
+    // Also check grandparent
+    HWND gp = parent ? GetParent(parent) : nullptr;
+    wchar_t gpcls[128] = {}; wchar_t gptitle[256] = {};
+    if (gp) { GetClassNameW(gp, gpcls, 128); GetWindowTextW(gp, gptitle, 256); }
+    std::wstring pt(ptitle), gpt(gptitle);
+    bool isSearch = (pt.find(L"Search") != std::wstring::npos) || (gpt.find(L"Search") != std::wstring::npos);
+    if (isSearch) return TRUE;
+    c->edit = hwnd;
+    return FALSE;
+  }, reinterpret_cast<LPARAM>(&ctx));
+  if (!ctx.edit) return false;
+  // Avoid triggering navigation by setting text only.
+  SendMessageW(ctx.edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(url.c_str()));
+  return true;
+}
+
+bool IEComController::SetFrameTitle(const std::wstring& title) {
+  if (!ie_frame_ || !IsWindow(ie_frame_)) return false;
+  std::wstring caption = title.empty() ? L"Internet Explorer" : (title + L" - Internet Explorer");
+  SetWindowTextW(ie_frame_, caption.c_str());
+  return true;
+}
+
+}  // namespace companion
