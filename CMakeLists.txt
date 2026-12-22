@@ -10,6 +10,15 @@ project(IEReborn LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# The Chromium Embedded Framework is built against the static C runtime and
+# its own CMake macros set MSVC_RUNTIME_LIBRARY to MultiThreaded.  The
+# portable libraries of this project are linked into the CEF based targets,
+# so they have to use the same runtime.  Setting the default here keeps every
+# target - including the test runner - consistent.
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 # ---------------------------------------------------------------------------
 # Build options
 #
