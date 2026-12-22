@@ -2,6 +2,8 @@
 #define IERB_COMPANION_IE_COM_H_
 
 #include <windows.h>
+#include <ole2.h>
+#include <ocidl.h>
 #include <exdisp.h>
 #include <string>
 #include <functional>
