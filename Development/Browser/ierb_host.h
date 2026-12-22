@@ -16,6 +16,20 @@
 HWND CreateHostMessageWindow(HWND container);
 void SetHostContainer(HWND container);
 
+// The engine trace.  When a path is set, every engine event is appended to
+// that file as one line, so that the behaviour of the content engine can be
+// read from outside the process.  The proof of concept uses it to report
+// what Chromium actually did.
+void SetEngineTracePath(const std::wstring& path);
+void TraceEngine(const std::wstring& message);
+
+// The engine trace.  When a path is set, every engine event is appended to
+// that file as one line, so that the behaviour of the content engine can be
+// read from outside the process.  The proof of concept uses it to report
+// what Chromium actually did.
+void SetEngineTracePath(const std::wstring& path);
+void TraceEngine(const std::wstring& message);
+
 // Host API used by the standalone IE11-style frame (opaque CefBrowser*).
 void* HostCreateBrowser(HWND parent, const wchar_t* url);
 void HostNavigate(void* browser, const wchar_t* url);

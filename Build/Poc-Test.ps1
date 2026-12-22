@@ -44,9 +44,10 @@ if (-not (Test-Path $exe)) {
 
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 $sessionFile = Join-Path (Resolve-Path $LogDir).Path 'session.json'
+$traceFile = Join-Path (Resolve-Path $LogDir).Path 'engine-trace.log'
 $stdout = Join-Path $LogDir 'poc.stdout.log'
 $stderr = Join-Path $LogDir 'poc.stderr.log'
-Remove-Item $sessionFile -ErrorAction SilentlyContinue
+Remove-Item $sessionFile, $traceFile -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -63,7 +64,7 @@ public static class IerbWindow {
     [StructLayout(LayoutKind.Sequential)]
     public struct COPYDATASTRUCT {
         public uint dwData;
-        public int cbData;
+        public uint cbData;
         public IntPtr lpData;
     }
 
@@ -90,12 +91,19 @@ function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
     $bytes = [System.Text.Encoding]::Unicode.GetBytes($payload)
     $copy = [IerbWindow+COPYDATASTRUCT]::new()
     $copy.dwData = [uint32]$command
-    $copy.cbData = $size
+    $copy.cbData = [uint32]$size
     $copy.lpData = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($size)
+    # The window procedure reads the lParam as a pointer to the
+    # COPYDATASTRUCT, so the structure itself has to live in unmanaged memory
+    # as well.
+    $struct = [System.Runtime.InteropServices.Marshal]::AllocHGlobal(
+        [System.Runtime.InteropServices.Marshal]::SizeOf($copy))
     try {
         [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $copy.lpData, $bytes.Length)
-        $null = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA, [IntPtr]::Zero, $copy.lpData)
+        [System.Runtime.InteropServices.Marshal]::StructureToPtr($copy, $struct, $false)
+        $null = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA, [IntPtr]::Zero, $struct)
     } finally {
+        [System.Runtime.InteropServices.Marshal]::FreeHGlobal($struct)
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($copy.lpData)
     }
 }
@@ -120,6 +128,21 @@ function Get-ChildProcesses([int]$parentId) {
         if ($command -and $command.Length -gt 200) { $command = $command.Substring(0, 200) }
         "$($_.ProcessId) $($_.Name) $command"
     })
+}
+
+# Reports the engine trace.  It is the record of what the content engine
+# really did, so it is the first thing to look at when an assertion fails.
+function Publish-Trace() {
+    if (-not (Test-Path $traceFile)) {
+        Publish-Diagnostic 'the engine trace' 'the browser wrote no trace'
+        return
+    }
+    $lines = @(Get-Content $traceFile -ErrorAction SilentlyContinue)
+    if ($lines.Count -eq 0) {
+        Publish-Diagnostic 'the engine trace' 'the trace is empty'
+        return
+    }
+    Publish-Diagnostic 'the engine trace' (($lines | Select-Object -Last 40) -join ' / ')
 }
 
 function Read-Session {
@@ -178,6 +201,7 @@ function Assert-True([bool]$condition, [string]$message) {
 Write-Host "POC: launching $exe with $Url"
 $process = Start-Process -FilePath $exe `
                           -ArgumentList @("--url=$Url", "--session-file=$sessionFile",
+                                          "--trace-file=$traceFile",
                                           '--poc', "--poc-timeout=$AutoCloseSeconds") `
                           -WorkingDirectory (Resolve-Path $BuildDir).Path `
                           -RedirectStandardOutput $stdout `
@@ -200,6 +224,7 @@ try {
             if (Test-Path $cefLogEarly) {
                 Publish-Diagnostic 'the Chromium log' ((Get-Content $cefLogEarly | Select-Object -Last 30) -join ' / ')
             }
+            Publish-Trace
             Write-Host "::error title=Proof of concept failed::the browser exited early with code $($process.ExitCode)."
             exit 1
         }
@@ -226,6 +251,7 @@ try {
             Write-Host 'POC: the Chromium log says:'
             Get-Content $cefLog | Select-Object -Last 30 | ForEach-Object { Write-Host "  $_" }
         }
+        Publish-Trace
         if (Test-Path $sessionFile) {
             Write-Host 'POC: the session file says:'
             Write-Host (Get-Content $sessionFile -Raw)
@@ -251,6 +277,7 @@ try {
             Publish-Diagnostic 'the Chromium log' ((Get-Content $cefLogLoad | Select-Object -Last 60) -join ' / ')
         }
         Publish-Diagnostic 'the child processes of the browser' ((Get-ChildProcesses $process.Id) -join ' / ')
+        Publish-Trace
         Write-Host '::error title=Proof of concept failed::the first page never finished loading.'
         exit 1
     }
@@ -284,6 +311,7 @@ try {
     $state = Wait-Session { param($s) $s.url -eq $expectedUrl } 90 'the second page to load' 
     if ($null -eq $state) {
         Publish-Diagnostic 'the second page never finished loading' ((Get-Content $sessionFile -Raw).Trim())
+        Publish-Trace
         Assert-True $false "the browser navigated to $SecondUrl"
     } else {
         Assert-True ($state.url -eq $SecondUrl) "the browser navigated to $SecondUrl"

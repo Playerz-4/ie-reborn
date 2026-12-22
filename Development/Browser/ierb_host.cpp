@@ -17,6 +17,27 @@ namespace {
 HWND g_container = NULL;
 HWND g_messageWindow = NULL;
 bool g_hostClassRegistered = false;
+std::wstring g_tracePath;
+
+// Appends one line to the engine trace.  The trace is the record of what the
+// content engine did, read from outside the browser process.
+void WriteTrace(const std::wstring& message) {
+    if (g_tracePath.empty()) return;
+    HANDLE file = CreateFileW(g_tracePath.c_str(), FILE_APPEND_DATA,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    wchar_t stamp[32];
+    swprintf_s(stamp, L"%02d:%02d:%02d.%03d", now.wHour, now.wMinute, now.wSecond,
+               now.wMilliseconds);
+    const std::wstring line = stamp + L" " + message + L"\r\n";
+    DWORD written = 0;
+    WriteFile(file, line.c_str(), static_cast<DWORD>(line.size() * sizeof(wchar_t)),
+              &written, NULL);
+    CloseHandle(file);
+}
 
 LRESULT CALLBACK HostMessageWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
@@ -102,6 +123,15 @@ HWND CreateHostMessageWindow(HWND container) {
     return CreateHostMessageWindowInternal(container);
 }
 
+void SetEngineTracePath(const std::wstring& path) {
+    g_tracePath = path;
+    if (!g_tracePath.empty()) DeleteFileW(g_tracePath.c_str());
+}
+
+void TraceEngine(const std::wstring& message) {
+    WriteTrace(message);
+}
+
 void SetHostContainer(HWND container) {
     g_container = container;
 }
@@ -117,6 +147,9 @@ void IERebornApp::OnBeforeCommandLineProcessing(const CefString& process_type,
     if (!process_type.empty() || !command_line) return;
     command_line->AppendSwitch("enable-extensions");
     command_line->AppendSwitch("no-startup-window");
+
+    WriteTrace(L"OnBeforeCommandLineProcessing type=" +
+               ierb::ToWString(process_type.ToString()));
 
     if (ierb::app::Application::Instance().ProofOfConceptMode()) {
         // A build agent has no desktop and no graphics device.  Without these
@@ -144,6 +177,8 @@ void IERebornApp::OnBeforeCommandLineProcessing(const CefString& process_type,
 IERebornClient::IERebornClient(HWND container) : m_container(container) {}
 
 void IERebornClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
+    WriteTrace(L"OnAfterCreated browser=" +
+               std::to_wstring(reinterpret_cast<uintptr_t>(browser.get())));
     m_browsers.push_back(browser);
     m_browser = browser;
     if (m_container) {
@@ -166,6 +201,9 @@ void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is
         return;
     }
 
+    WriteTrace(std::wstring(L"OnLoadingStateChange loading=") + (isLoading ? L"1" : L"0") +
+               L" back=" + (canGoBack ? L"1" : L"0") +
+               L" forward=" + (canGoForward ? L"1" : L"0"));
     ierb::app::Application::Instance().OnLoadStateChanged(
         browser.get(), isLoading, canGoBack, canGoForward);
     ierb::frame::OnLoadStateChanged(browser.get(), isLoading, canGoBack, canGoForward);
@@ -189,6 +227,7 @@ void IERebornClient::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
                                  ErrorCode, const CefString& errorText, const CefString& failedUrl) {
     std::wstring text = L"Error loading " + ierb::ToWString(failedUrl.ToString()) + L": " +
                         ierb::ToWString(errorText.ToString());
+    WriteTrace(L"OnLoadError " + text);
     SendStatus(text);
     if (!m_container && browser) {
         ierb::app::Application::Instance().OnLoadError(browser.get(), text);
@@ -197,6 +236,7 @@ void IERebornClient::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
 
 void IERebornClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
     std::wstring t = ierb::ToWString(title.ToString());
+    WriteTrace(L"OnTitleChange title=" + t);
     if (m_container) {
         ierb::SendText(m_container, ierb::IERB_TITLE, t);
         return;
@@ -398,13 +438,21 @@ void* HostCreateBrowser(HWND parent, const wchar_t* url) {
     info.SetAsChild(parent, CefRect(0, 0, std::max(1, (int)rc.right), std::max(1, (int)rc.bottom)));
     info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     CefBrowserSettings settings;
+    WriteTrace(L"HostCreateBrowser parent=" +
+               std::to_wstring(reinterpret_cast<uintptr_t>(parent)) + L" url=" +
+               std::wstring(url ? url : L"about:blank"));
     CefRefPtr<CefBrowser> browser = CefBrowserHost::CreateBrowserSync(
         info, g_client, ierb::ToUtf8(url ? url : L"about:blank"), settings, nullptr, nullptr);
+    WriteTrace(L"HostCreateBrowser done browser=" +
+               std::to_wstring(reinterpret_cast<uintptr_t>(browser.get())));
     return browser ? browser.get() : nullptr;
 }
 
 void HostNavigate(void* raw, const wchar_t* url) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    WriteTrace(std::wstring(L"HostNavigate browser=") +
+               std::to_wstring(reinterpret_cast<uintptr_t>(raw)) + L" url=" +
+               std::wstring(url ? url : L""));
     if (b && url && b->GetMainFrame()) b->GetMainFrame()->LoadURL(ierb::ToUtf8(url));
 }
 
