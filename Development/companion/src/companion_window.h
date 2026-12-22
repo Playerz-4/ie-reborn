@@ -40,7 +40,7 @@ class CompanionWindow {
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
   static LRESULT CALLBACK AddressProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
 
-  LRESULT HandleMessage(UINT message, WPARAM wparam, LPARAM lparam);
+  LRESULT HandleMessage(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
   void Layout();
   RECT WebBounds() const;
   void UpdateButtonStates();

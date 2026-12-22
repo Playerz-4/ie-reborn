@@ -2,6 +2,7 @@
 #include "companion_log.h"
 
 #include <commctrl.h>
+#include <string>
 #include <windowsx.h>
 
 namespace companion {
@@ -55,11 +56,11 @@ bool CompanionWindow::Create(int nCmdShow, const std::wstring& initial_url) {
       WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
       1024, 720, nullptr, nullptr, g_instance, this);
   if (!hwnd) {
-    LogLine("WINDOW CreateWindowExW failed");
+    DWORD err = GetLastError();
+    LogLine("WINDOW CreateWindowExW failed err=" + std::to_string(err));
     return false;
   }
   hwnd_ = hwnd;
-  SetWindowLongPtrW(hwnd_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
 
   int y = kMargin;
   back_button_ = CreateWindowExW(0, L"BUTTON", L"Back",
@@ -248,15 +249,16 @@ LRESULT CALLBACK CompanionWindow::WndProc(
   if (message == WM_NCCREATE) {
     CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lparam);
     self = static_cast<CompanionWindow*>(cs->lpCreateParams);
+    if (self) self->hwnd_ = hwnd;
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
   } else {
     self = reinterpret_cast<CompanionWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
   }
   if (!self) return DefWindowProcW(hwnd, message, wparam, lparam);
-  return self->HandleMessage(message, wparam, lparam);
+  return self->HandleMessage(hwnd, message, wparam, lparam);
 }
 
-LRESULT CompanionWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
+LRESULT CompanionWindow::HandleMessage(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
   switch (message) {
     case WM_SIZE:
       Layout();
@@ -295,7 +297,7 @@ LRESULT CompanionWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lpara
           }
         }
       }
-      return DefWindowProcW(hwnd_, message, wparam, lparam);
+      return DefWindowProcW(hwnd, message, wparam, lparam);
     }
 
     case WM_CLOSE:
@@ -308,7 +310,7 @@ LRESULT CompanionWindow::HandleMessage(UINT message, WPARAM wparam, LPARAM lpara
       return 0;
 
     default:
-      return DefWindowProcW(hwnd_, message, wparam, lparam);
+      return DefWindowProcW(hwnd, message, wparam, lparam);
   }
 }
 
