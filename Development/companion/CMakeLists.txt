@@ -59,6 +59,8 @@ add_library(IERebornCompanion SHARED
   src/companion_handler.cpp
   src/companion_selftest.h
   src/companion_selftest.cpp
+  src/companion_ie_sync.h
+  src/companion_ie_sync.cpp
   src/companion_main_win.cpp
 )
 set_target_properties(IERebornCompanion PROPERTIES
@@ -75,7 +77,7 @@ target_link_libraries(IERebornCompanion
   libcef_lib
   libcef_dll_wrapper
   ${CEF_STANDARD_LIBS}
-  comctl32.lib user32.lib gdi32.lib shell32.lib
+  comctl32.lib user32.lib gdi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib
 )
 
 # bootstrap.exe is renamed to IERebornCompanion.exe. It loads

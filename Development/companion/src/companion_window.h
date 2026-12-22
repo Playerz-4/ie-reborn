@@ -15,6 +15,8 @@ class CompanionWindow {
   static bool Register();
 
   bool Create(int nCmdShow, const std::wstring& initial_url);
+  // Borderless overlay window (no toolbar/status) used for IE content-area sync.
+  bool CreateOverlay(const std::wstring& initial_url);
   void AttachBrowser(CefRefPtr<CefBrowser> browser);
   void OnBrowserClosed();
   void Close();
@@ -29,8 +31,10 @@ class CompanionWindow {
   void SetTitleText(const std::wstring& title);
   void SetStatusText(const std::wstring& status);
   void SetNavigationState(bool can_go_back, bool can_go_forward);
+  void SetOverlayBounds(int width, int height);
 
   HWND hwnd() const { return hwnd_; }
+  bool overlay_mode() const { return overlay_mode_; }
   std::wstring address_text() const;
   std::wstring title_text() const;
   bool can_go_back() const { return can_go_back_; }
@@ -60,6 +64,7 @@ class CompanionWindow {
   bool can_go_back_ = false;
   bool can_go_forward_ = false;
   bool closing_ = false;
+  bool overlay_mode_ = false;
 };
 
 }  // namespace companion

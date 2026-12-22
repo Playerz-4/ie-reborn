@@ -1,4 +1,5 @@
 #include "companion_handler.h"
+#include "companion_ie_sync.h"
 #include "companion_log.h"
 #include "companion_selftest.h"
 #include "companion_window.h"
@@ -15,6 +16,7 @@
 #include <shlobj.h>
 #include <sstream>
 #include <string>
+#include <cstdlib>
 
 namespace companion {
 
@@ -189,6 +191,8 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   if (url.empty() && argv) url = FirstUrlArg(argc, argv);
   if (url.empty()) url = L"about:blank";
   bool selftest = argv && HasArg(argc, argv, L"selftest");
+  bool attach_ie = argv && HasArg(argc, argv, L"attach-ie");
+  std::wstring ie_hwnd_arg = argv ? ArgValue(argc, argv, L"ie-hwnd") : L"";
   LocalFree(argv);
 
   if (!CompanionWindow::Register()) {
@@ -198,16 +202,28 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   }
 
   CompanionWindow window;
-  if (!window.Create(nCmdShow, url)) {
-    CefShutdown();
-    CloseLog();
-    return 5;
+  bool overlay = attach_ie || !ie_hwnd_arg.empty();
+  if (overlay) {
+    if (!window.CreateOverlay(url)) {
+      CefShutdown();
+      CloseLog();
+      return 5;
+    }
+  } else {
+    if (!window.Create(nCmdShow, url)) {
+      CefShutdown();
+      CloseLog();
+      return 5;
+    }
   }
 
   CefRefPtr<CompanionHandler> handler = new CompanionHandler(&window);
   CefBrowserSettings browser_settings;
   CefWindowInfo window_info;
-  RECT bounds = {0, 40 + 28, 1024, 720};
+  RECT bounds = {0, 0, 1024, 720};
+  if (!overlay) {
+    bounds = {0, 40 + 28, 1024, 720};
+  }
   window_info.SetAsChild(window.hwnd(), CefRect(bounds.left, bounds.top,
                                                  bounds.right - bounds.left,
                                                  bounds.bottom - bounds.top));
@@ -223,8 +239,37 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   }
   LogLineW(L"BROWSER created initial_url=" + url);
 
+  IESyncController sync;
+  if (overlay) {
+    HWND ie_frame = nullptr;
+    if (!ie_hwnd_arg.empty()) {
+      ie_frame = reinterpret_cast<HWND>(wcstoull(ie_hwnd_arg.c_str(), nullptr, 16));
+      LogLineW(L"SYNC using ie-hwnd=" + ie_hwnd_arg);
+    } else {
+      std::wstring err;
+      ie_frame = IESyncController::LaunchIE(url, &err);
+      if (!ie_frame) {
+        LogLineW(L"ERROR LaunchIE failed: " + err);
+        window.Close();
+        CefRunMessageLoop();
+        CefShutdown();
+        CloseLog();
+        return 7;
+      }
+      LogLine("SYNC launched IE via COM");
+    }
+    if (!sync.Attach(ie_frame, &window)) {
+      window.Close();
+      CefRunMessageLoop();
+      CefShutdown();
+      CloseLog();
+      return 8;
+    }
+    sync.Start(200);
+  }
+
   CefRefPtr<SelfTest> test;
-  if (selftest) {
+  if (selftest && !overlay) {
     LogLine("SELFTEST enabled");
     test = new SelfTest(&window, handler.get());
     test->Start();
@@ -232,6 +277,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
 
   CefRunMessageLoop();
   LogLine("MESSAGE_LOOP exited");
+  sync.Stop();
   CefShutdown();
   LogLine("SHUTDOWN complete");
   int result = selftest ? SelfTest::exit_code() : 0;

@@ -108,9 +108,30 @@ bool CompanionWindow::Create(int nCmdShow, const std::wstring& initial_url) {
   return true;
 }
 
+bool CompanionWindow::CreateOverlay(const std::wstring& initial_url) {
+  overlay_mode_ = true;
+  (void)initial_url;
+  HWND hwnd = CreateWindowExW(
+      WS_EX_TOOLWINDOW, kWindowClass, L"IE Reborn Companion Overlay",
+      WS_POPUP | WS_CLIPCHILDREN, 0, 0, 100, 100, nullptr, nullptr, g_instance, this);
+  if (!hwnd) {
+    DWORD err = GetLastError();
+    LogLine("OVERLAY CreateWindowExW failed err=" + std::to_string(err));
+    return false;
+  }
+  hwnd_ = hwnd;
+  // Hidden until sync positions it.
+  ShowWindow(hwnd_, SW_HIDE);
+  LogLine("WINDOW overlay created");
+  return true;
+}
+
 RECT CompanionWindow::WebBounds() const {
   RECT client = {};
   GetClientRect(hwnd_, &client);
+  if (overlay_mode_) {
+    return client;
+  }
   RECT bounds = {0, kToolbarHeight + kStatusHeight,
                  client.right, client.bottom};
   if (bounds.bottom < bounds.top) bounds.bottom = bounds.top;
@@ -118,22 +139,25 @@ RECT CompanionWindow::WebBounds() const {
 }
 
 void CompanionWindow::Layout() {
-  if (!hwnd_ || !address_edit_) return;
+  if (!hwnd_) return;
   RECT client = {};
   GetClientRect(hwnd_, &client);
   int width = client.right;
   int height = client.bottom;
   if (width <= 0 || height <= 0) return;
 
-  int addr_x = kMargin + 4 * (kButtonWidth + 4) + 4;
-  int addr_w = width - addr_x - kGoWidth - 2 * kMargin;
-  if (addr_w < 120) addr_w = 120;
-  MoveWindow(address_edit_, addr_x, kMargin, addr_w, 26, TRUE);
-  MoveWindow(go_button_, addr_x + addr_w + 4, kMargin, kGoWidth, 26, TRUE);
+  if (!overlay_mode_) {
+    if (!address_edit_) return;
+    int addr_x = kMargin + 4 * (kButtonWidth + 4) + 4;
+    int addr_w = width - addr_x - kGoWidth - 2 * kMargin;
+    if (addr_w < 120) addr_w = 120;
+    MoveWindow(address_edit_, addr_x, kMargin, addr_w, 26, TRUE);
+    MoveWindow(go_button_, addr_x + addr_w + 4, kMargin, kGoWidth, 26, TRUE);
 
-  int bar_y = height - kStatusHeight;
-  MoveWindow(title_static_, kMargin, bar_y + 4, width / 2 - 2 * kMargin, 20, TRUE);
-  MoveWindow(status_static_, width / 2 + kMargin, bar_y + 4, width / 2 - 2 * kMargin, 20, TRUE);
+    int bar_y = height - kStatusHeight;
+    MoveWindow(title_static_, kMargin, bar_y + 4, width / 2 - 2 * kMargin, 20, TRUE);
+    MoveWindow(status_static_, width / 2 + kMargin, bar_y + 4, width / 2 - 2 * kMargin, 20, TRUE);
+  }
 
   RECT web = WebBounds();
   if (browser_) {
@@ -142,6 +166,21 @@ void CompanionWindow::Layout() {
       browser_->GetHost()->NotifyMoveOrResizeStarted();
       SetWindowPos(browser_hwnd, nullptr, web.left, web.top,
                    web.right - web.left, web.bottom - web.top,
+                   SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+  }
+}
+
+void CompanionWindow::SetOverlayBounds(int width, int height) {
+  if (!overlay_mode_ || !hwnd_) return;
+  if (width < 1) width = 1;
+  if (height < 1) height = 1;
+  // Size the child browser to fill the overlay client.
+  if (browser_) {
+    HWND browser_hwnd = browser_->GetHost()->GetWindowHandle();
+    if (browser_hwnd) {
+      browser_->GetHost()->NotifyMoveOrResizeStarted();
+      SetWindowPos(browser_hwnd, nullptr, 0, 0, width, height,
                    SWP_NOZORDER | SWP_NOACTIVATE);
     }
   }
