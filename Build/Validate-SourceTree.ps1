@@ -83,6 +83,8 @@ $required = @(
     'Development/App/CMakeLists.txt',
     'Development/App/ierb_app.cpp',
     'Development/App/ierb_engine.h',
+    'Development/App/ierb_extensions.cpp',
+    'Development/App/ierb_zip.cpp',
     'Development/Browser/ierb_cefengine.cpp',
     'Development/Documentation/ARCHITECTURE.md',
     'Development/Chromium/CMakeLists.txt',
@@ -98,6 +100,8 @@ $required = @(
     'Development/Extensions',
     'Tests/CMakeLists.txt',
     'Tests/unit/ierb_test.h',
+    'Tests/unit/test_app.cpp',
+    'Tests/unit/test_extensions.cpp',
     'Build/Get-CefDistribution.ps1'
 )
 foreach ($relative in $required) {

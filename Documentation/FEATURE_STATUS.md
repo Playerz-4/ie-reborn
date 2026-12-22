@@ -41,10 +41,12 @@ Legend:
 | **DevTools integration** | **Implemented and tested** | `Development/DevTools/ierb_devtools.*`; 8 test cases. F12 and Ctrl+Shift+I, panel availability. |
 | DevTools panels | Built | Elements, Console, Sources, Network, Performance, Memory, Application come from the Chromium frontend. |
 | Lighthouse | **Unfinished** | The Chromium Embedded Framework does not bundle the Lighthouse frontend. The panel is reported as unavailable instead of being advertised. |
-| CRX2 and CRX3 validation and unpack | Built | `Development/Extensions/Install-Crx.ps1`; rejects malformed headers and zip-slip paths. |
+| CRX2 and CRX3 validation | Implemented and tested | `Development/App/ierb_extensions.*`; rejects malformed headers. 16 test cases. |
+| CRX2 and CRX3 unpacking | Implemented and tested | The browser unpacks a package itself, with its own ZIP and DEFLATE reader (`Development/App/ierb_zip.*`).  A package without a manifest, with an unknown manifest version or with a path that escapes the directory is refused, and a refused package leaves nothing behind. |
 | Unpacked extension loading | Built | `--load-extension` from the extension records. |
 | Durable extension installation | Implemented and tested | The records hold the enabled state of every extension, so the installation survives a restart. |
-| Extension management interface | Built | The add-on manager lists the installed extensions with their state and can add, remove, enable and disable them. There is no `chrome://extensions` parity. |
+| Extension management interface | Built | The add-on manager lists the installed extensions with their state and can add an unpacked folder, install a CRX package, remove, enable and disable them. There is no `chrome://extensions` parity. |
+| Extension permissions, updates and a store | Unfinished | The package is installed as it is; the permissions are not shown, the packages are not updated and there is no store. |
 | Manifest V3 behaviour | Unverified | Depends on what CEF 156 supports for each extension. |
 | Toolbar pinning of extensions | Unfinished | No fake buttons are created. |
 | Browser level themes | Partial | The theme dialog stores a theme and an accent colour. The IE frame itself can not be skinned through a Chrome theme API, so only the browser's own controls change. |

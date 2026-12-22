@@ -109,8 +109,12 @@ public static class IerbWindow {
     public static extern IntPtr GetModuleHandleW(string name);
 
     // The delegate has to stay alive for as long as the window exists.
+    //
+    // A window procedure has to report a successful creation: when it
+    // returns zero for WM_NCCREATE, the window is not created at all.
     private static WindowProc s_wndProc = delegate(IntPtr h, uint m, IntPtr w, IntPtr l) {
-        return IntPtr.Zero;
+        if (m == 0x0002) return IntPtr.Zero;  // WM_DESTROY
+        return new IntPtr(1);
     };
     private static IntPtr s_messageWindow = IntPtr.Zero;
     private static string s_windowError = string.Empty;

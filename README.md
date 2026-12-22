@@ -31,7 +31,7 @@ optional experiment. It is not the shipping browser.
 | Path | Contents |
 |---|---|
 | `Original/` | The untouched IE11 archive and its extracted reference copy. |
-| `Development/App/` | The portable application layer: tabs, navigation, favourites, downloads, extensions, themes, the session state. |
+| `Development/App/` | The portable application layer: tabs, navigation, favourites, downloads, extensions, themes, the session state and the ZIP reader. |
 | `Development/AddIn/` | The Browser Helper Object that loads inside `iexplore.exe` (the legacy overlay path). |
 | `Development/Browser/` | The Chromium browser host and the native IE11-style frame. |
 | `Development/Chromium/` | The navigation / transport-security policy and the pinned Chromium revision. |
@@ -70,8 +70,9 @@ optional experiment. It is not the shipping browser.
 * **Local profiles** with isolated cache, download and extension areas.
 * A **downloads manager** with a history, a state machine and persistence.
 * An **extension manager**: the installed extensions are persisted together
-  with their enabled state, and the add-on manager can add, remove, enable
-  and disable them.
+  with their enabled state, and the add-on manager can add an unpacked
+  folder, install a CRX package, remove, enable and disable them.  The
+  browser unpacks a package itself, with its own ZIP reader.
 * **DevTools** through F12 and Ctrl+Shift+I.
 * The **original files** are preserved, checksum-verified on every CI run and
   analysed with a read-only PE parser.
@@ -99,12 +100,13 @@ g++ -std=c++17 -Wall -Wextra -O1 \
   -I Development/Downloads -I Development/DevTools -I Tests/unit \
   Tests/unit/test_main.cpp Tests/unit/test_app.cpp Tests/unit/test_urlpolicy.cpp \
   Tests/unit/test_profiles.cpp Tests/unit/test_downloads.cpp Tests/unit/test_devtools.cpp \
+  Tests/unit/test_extensions.cpp \
   Development/App/*.cpp Development/Chromium/ierb_urlpolicy.cpp \
   Development/Profiles/*.cpp Development/Downloads/*.cpp Development/DevTools/*.cpp \
   -o ierb_tests && ./ierb_tests
 ```
 
-100 test cases, all passing. The same sources are compiled and run by the
+115 test cases, all passing. The same sources are compiled and run by the
 `Windows Tests` workflow, which also runs the proof of concept against the
 built browser.
 

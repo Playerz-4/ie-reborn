@@ -225,6 +225,13 @@ public:
     // false when the extension is already installed.
     bool AddExtension(const std::wstring& path);
 
+    // Adds an extension from a CRX package.  The package is unpacked below
+    // the given directory, so that the engine can load it, and the unpacked
+    // extension is registered.  The function returns false when the package
+    // is refused; the reason is then written to the error.
+    bool AddCrxExtension(const std::wstring& package, const std::wstring& destination_root,
+                         std::wstring* error);
+
     // Removes an installed extension.  The function returns false when the
     // extension is not installed.
     bool RemoveExtension(const std::wstring& path);

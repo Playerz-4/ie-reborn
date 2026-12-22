@@ -4,7 +4,7 @@
 
 | Workflow | Job | What it does | Needs Chromium? |
 |---|---|---|---|
-| `windows-tests.yml` | `Unit tests (no Chromium required)` | Validates the source tree, builds the portable libraries and the test runner, runs the 100 unit tests, and runs them again through CTest. | no |
+| `windows-tests.yml` | `Unit tests (no Chromium required)` | Validates the source tree, builds the portable libraries and the test runner, runs the 115 unit tests, and runs them again through CTest. | no |
 | `windows-tests.yml` | `Chromium integration checks` | Downloads and verifies Chromium, builds the browser, checks the Chromium API surface, runs the browser host smoke test and runs the proof of concept. | yes |
 | `windows-build.yml` | `Build x64`, `Build x86` | Downloads and verifies Chromium, builds the browser, stages the artifacts and uploads them. | yes |
 | `chromium-build.yml` | `Acquire Chromium (windows64/32)` | Resolves the pinned revision from the official index, verifies the SHA-1 and the size, unpacks it and reports the engine contents. | downloads it |
@@ -18,13 +18,17 @@ compiled and run on the Linux development machine.
 | Suite | Cases | Result |
 |---|---:|---|
 | `UrlPolicy` | 27 | all pass |
-| `Profiles` | 8 | all pass |
-| `Downloads` | 11 | all pass |
-| `DevTools` | 8 | all pass |
-| `App` (application layer, session, themes, extensions) | 46 | all pass |
-| `ierb_unit_tests` (CTest) | 100 | all pass |
+| `Profiles` | 10 | all pass |
+| `Downloads` | 12 | all pass |
+| `DevTools` | 9 | all pass |
+| `App` (the application layer) | 23 | all pass |
+| `Session` (the observable state) | 6 | all pass |
+| `Theme` (the browser themes) | 4 | all pass |
+| `Extensions` (the registry and the packages) | 17 | all pass |
+| `Zip` (the archive reader) | 7 | all pass |
+| `ierb_unit_tests` (CTest) | 115 | all pass |
 
-The same 100 cases are compiled and executed by
+The same 115 cases are compiled and executed by
 `Development/App/*.cpp`, `Development/Chromium/ierb_urlpolicy.cpp`,
 `Development/Profiles/ierb_profiles.cpp`, `Development/Downloads/ierb_downloads.cpp`
 and `Development/DevTools/ierb_devtools.cpp`
@@ -44,6 +48,7 @@ g++ -std=c++17 -Wall -Wextra -O1 \
   -I Development/Downloads -I Development/DevTools -I Tests/unit \
   Tests/unit/test_main.cpp Tests/unit/test_app.cpp Tests/unit/test_urlpolicy.cpp \
   Tests/unit/test_profiles.cpp Tests/unit/test_downloads.cpp Tests/unit/test_devtools.cpp \
+  Tests/unit/test_extensions.cpp \
   Development/App/*.cpp Development/Chromium/ierb_urlpolicy.cpp \
   Development/Profiles/*.cpp Development/Downloads/*.cpp Development/DevTools/*.cpp \
   -o ierb_tests && ./ierb_tests
@@ -76,7 +81,7 @@ IERebornTests UrlPolicy
 | Tabs | The proof of concept opens a second tab and selects both tabs | automated |
 | Downloads | `Downloads` covers the history, the state machine, the progress and the persistence | automated |
 | Profiles | `Profiles` covers creation, listing, switching, isolation and removal | automated |
-| Extensions | `App` covers the registry, the CRX validation and the durable records | automated |
+| Extensions | `Extensions` covers the registry, the CRX validation, the durable records and the unpacking of a package; `Zip` covers the archive reader | automated |
 | Themes | `App` covers the import and the export | automated |
 | DevTools | `DevTools` covers the shortcuts and the panel availability | automated |
 | HTTPS navigation | `UrlPolicy` | automated |
@@ -99,7 +104,9 @@ These need a desktop session, so they are run by a person and not by CI:
 6. Switch profiles and confirm that the data areas are separate.
 7. Install an unpacked extension in the add-on manager, restart the browser
    and confirm that the extension is still installed and still enabled.
-8. Restart the browser and confirm that the settings, the download history and
+8. Install a CRX package in the add-on manager, confirm that it is unpacked
+   and that a broken package is refused with a message.
+9. Restart the browser and confirm that the settings, the download history and
    the extension list survive.
 
 The legacy overlay path needs the original Internet Explorer, so it is
@@ -117,8 +124,8 @@ without a human.
 The test runner prints an explicit summary:
 
 ```
-tests selected : 100
-passed         : 100
+tests selected : 115
+passed         : 115
 failed         : 0
 skipped        : 0
 RESULT: PASSED

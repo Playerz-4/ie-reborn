@@ -95,8 +95,10 @@ target_link_libraries(IERebornBHO
 add_library(IERebornBrowser SHARED
   App/ierb_app.h
   App/ierb_engine.h
+  App/ierb_extensions.h
   App/ierb_session.h
   App/ierb_theme.h
+  App/ierb_zip.h
   Browser/ierb_frame.h
   Browser/ierb_frame.cpp
   Browser/ierb_cefengine.h

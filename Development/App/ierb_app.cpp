@@ -408,6 +408,27 @@ bool Application::AddExtension(const std::wstring& path) {
     return true;
 }
 
+bool Application::AddCrxExtension(const std::wstring& package, const std::wstring& destination_root,
+                                  std::wstring* error) {
+    // The package is unpacked first.  A package that is refused leaves
+    // nothing behind, so the registry does not change.
+    const extensions::UnpackResult unpacked = extensions::UnpackCrx(package, destination_root);
+    if (!unpacked.ok) {
+        if (error) *error = unpacked.error;
+        return false;
+    }
+
+    extensions::Entry entry;
+    entry.path = unpacked.directory;
+    entry.name = unpacked.name;
+    entry.version = unpacked.version;
+    entry.kind = extensions::Kind::Unpacked;
+    entry.enabled = true;
+    extensions_.Add(entry);
+    if (error) error->clear();
+    return true;
+}
+
 bool Application::RemoveExtension(const std::wstring& path) {
     return extensions_.Remove(path);
 }

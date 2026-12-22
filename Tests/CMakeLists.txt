@@ -11,6 +11,8 @@ add_executable(IERebornTests
   unit/test_profiles.cpp
   unit/test_downloads.cpp
   unit/test_devtools.cpp
+  unit/test_app.cpp
+  unit/test_extensions.cpp
 )
 
 target_include_directories(IERebornTests PRIVATE

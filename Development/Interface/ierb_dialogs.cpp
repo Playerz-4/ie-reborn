@@ -74,10 +74,11 @@ std::wstring ButtonCaption(Kind kind, int index) {
             }
         case Kind::Addons:
             switch (index) {
-                case 0: return L"Add extension";
-                case 1: return L"Remove";
-                case 2: return L"Enable";
-                case 3: return L"Open folder";
+                case 0: return L"Add folder...";
+                case 1: return L"Add package...";
+                case 2: return L"Remove";
+                case 3: return L"Enable";
+                case 4: return L"Open folder";
                 default: return L"Close";
             }
         case Kind::Profile:
@@ -97,7 +98,7 @@ std::wstring ButtonCaption(Kind kind, int index) {
 int ButtonCount(Kind kind) {
     switch (kind) {
         case Kind::Downloads: return 8;
-        case Kind::Addons: return 5;
+        case Kind::Addons: return 6;
         case Kind::Profile: return 2;
         case Kind::Themes: return 5;
     }
@@ -133,6 +134,26 @@ std::wstring SelectFolder(HWND owner) {
     return result;
 }
 
+// Lets the user pick a CRX package.
+std::wstring SelectPackage(HWND owner) {
+    wchar_t file[MAX_PATH] = {0};
+    OPENFILENAMEW ofn = {0};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = owner;
+    ofn.lpstrFilter = L"Extension packages (*.crx)\0*.crx\0All files (*.*)\0*.*\0\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrTitle = L"Select an extension package";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
+    if (!GetOpenFileNameW(&ofn)) return L"";
+    return file;
+}
+
+// Shows a message to the user.
+void Report(HWND owner, const std::wstring& text, const wchar_t* title) {
+    MessageBoxW(owner, text.c_str(), title, MB_OK | MB_ICONERROR);
+}
+
 void ReloadList(State* state) {
     if (!state || !state->list) return;
     SendMessageW(state->list, LB_RESETCONTENT, 0, 0);
@@ -154,7 +175,13 @@ void ReloadList(State* state) {
         }
     } else if (state->kind == Kind::Addons) {
         for (const auto& entry : app::Application::Instance().Extensions().All()) {
-            std::wstring text = entry.path;
+            std::wstring text = entry.name;
+            if (!entry.version.empty()) {
+                text += L" ";
+                text += entry.version;
+            }
+            text += L"   ";
+            text += entry.path;
             text += entry.enabled ? L"  [enabled]" : L"  [disabled]";
             SendMessageW(state->list, LB_ADDSTRING, 0, (LPARAM)text.c_str());
             state->values.push_back(entry.path);
@@ -195,7 +222,7 @@ int SelectedIndex(State* state) {
 // extension.  It follows the selection, because the button toggles the
 // extension that is selected.
 void UpdateToggleCaption(State* state) {
-    if (!state || state->kind != Kind::Addons || state->buttonCount < 3) return;
+    if (!state || state->kind != Kind::Addons || state->buttonCount < 4) return;
     const int selected = SelectedIndex(state);
     bool enabled = false;
     if (selected >= 0 && selected < (int)state->values.size()) {
@@ -204,7 +231,7 @@ void UpdateToggleCaption(State* state) {
         }
     }
     const std::wstring caption = enabled ? L"Disable" : L"Enable";
-    SetWindowTextW(state->buttons[2], caption.c_str());
+    SetWindowTextW(state->buttons[3], caption.c_str());
 }
 
 void HandleButton(State* state, int index) {
@@ -227,14 +254,29 @@ void HandleButton(State* state, int index) {
         else if (index == 7) { DestroyWindow(state->hwnd); return; }
     } else if (state->kind == Kind::Addons) {
         if (index == 0) {
+            // An unpacked extension: the folder is added as it is.
             std::wstring folder = SelectFolder(state->hwnd);
             if (!folder.empty() && app::Application::Instance().AddExtension(folder)) {
                 config::SaveExtensionRecords(app::Application::Instance().ExtensionRecords());
             }
-        } else if (index == 1 && !value.empty()) {
-            app::Application::Instance().RemoveExtension(value);
+        } else if (index == 1) {
+            // A package: it is unpacked first, so that the engine can load
+            // the extension.
+            std::wstring package = SelectPackage(state->hwnd);
+            if (package.empty()) return;
+            std::wstring error;
+            if (!app::Application::Instance().AddCrxExtension(
+                    package, config::Root() + L"\\Extensions", &error)) {
+                Report(state->hwnd, error.empty() ? L"The package could not be installed."
+                                                 : error,
+                       L"Internet Explorer - Manage Add-ons");
+                return;
+            }
             config::SaveExtensionRecords(app::Application::Instance().ExtensionRecords());
         } else if (index == 2 && !value.empty()) {
+            app::Application::Instance().RemoveExtension(value);
+            config::SaveExtensionRecords(app::Application::Instance().ExtensionRecords());
+        } else if (index == 3 && !value.empty()) {
             // The button toggles the extension: an enabled extension is
             // disabled and a disabled one is enabled.
             bool enabled = false;
@@ -243,9 +285,15 @@ void HandleButton(State* state, int index) {
             }
             app::Application::Instance().SetExtensionEnabled(value, !enabled);
             config::SaveExtensionRecords(app::Application::Instance().ExtensionRecords());
-        } else if (index == 3 && !value.empty()) {
-            ShellExecuteW(state->hwnd, L"open", value.c_str(), NULL, NULL, SW_SHOWNORMAL);
-        } else if (index == 4) {
+        } else if (index == 4 && !value.empty()) {
+            // The extension is opened in the file manager.
+            std::wstring target = value;
+            if (target.size() > 4) {
+                const wchar_t tail = target[target.size() - 1];
+                if (tail == L'\\' || tail == L'/') target.erase(target.size() - 1);
+            }
+            ShellExecuteW(state->hwnd, L"open", target.c_str(), NULL, NULL, SW_SHOWNORMAL);
+        } else if (index == 5) {
             DestroyWindow(state->hwnd);
             return;
         }
@@ -285,7 +333,7 @@ LRESULT CALLBACK DialogWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_COMMAND) {
         int id = LOWORD(wp);
         if (id == kList && HIWORD(wp) == LBN_DBLCLK) {
-            HandleButton(state, state->kind == Kind::Downloads ? 1 : state->kind == Kind::Addons ? 3 : 0);
+            HandleButton(state, state->kind == Kind::Downloads ? 1 : state->kind == Kind::Addons ? 4 : 0);
             return 0;
         }
         if (id == kList && HIWORD(wp) == LBN_SELCHANGE) {

@@ -51,6 +51,20 @@ struct CrxInfo {
     std::wstring error;
 };
 
+// The result of unpacking a CRX package.
+struct UnpackResult {
+    // True when the package was unpacked.
+    bool ok = false;
+    // The directory that holds the unpacked extension.
+    std::wstring directory;
+    // The name and the version of the extension, as the manifest states
+    // them.
+    std::wstring name;
+    std::wstring version;
+    // The reason the package was rejected.
+    std::wstring error;
+};
+
 // The magic bytes every CRX package starts with.
 extern const char kCrxMagic[4];
 
@@ -58,6 +72,17 @@ extern const char kCrxMagic[4];
 // version and the position of the ZIP payload.  It never executes or
 // installs anything.
 CrxInfo InspectCrx(const std::wstring& path);
+
+// Unpacks a CRX package below the given directory.
+//
+// The package is validated first: it has to be a CRX file, it has to hold a
+// manifest.json and the manifest has to name the extension and state a
+// version.  The unpacked extension ends up in a directory that is named
+// after the extension, so that an update replaces the previous version.
+//
+// The function returns the directory of the unpacked extension.  A package
+// that is refused leaves nothing behind.
+UnpackResult UnpackCrx(const std::wstring& path, const std::wstring& destination_root);
 
 // The registry of installed extensions.
 class Registry {

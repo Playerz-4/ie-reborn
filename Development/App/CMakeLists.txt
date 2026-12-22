@@ -22,6 +22,8 @@ add_library(IERebornApp STATIC
   ierb_text.cpp
   ierb_theme.h
   ierb_theme.cpp
+  ierb_zip.h
+  ierb_zip.cpp
 )
 
 target_include_directories(IERebornApp PUBLIC

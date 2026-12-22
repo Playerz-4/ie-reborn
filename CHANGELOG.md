@@ -54,12 +54,13 @@ work.
 
 #### Automated test suite
 
-`Tests/` contains a dependency free test runner and **100 test cases** that
-cover the navigation policy (27), the profiles (8), the downloads manager
-(11), the DevTools policy (8) and the application layer (46 — the tab
-model, the session state, the themes, the extension registry and the CRX
-validation). They compile and run on Linux and on Windows, so the same
-sources are verified in both places.
+`Tests/` contains a dependency free test runner and **115 test cases** that
+cover the navigation policy (27), the profiles (10), the downloads manager
+(12), the DevTools policy (9), the application layer (23 — the tab model
+and the engine notifications), the session state (6), the themes (4), the
+extensions (16 — the registry, the durable records and the installation of
+a package) and the archive reader (7). They compile and run on Linux and on
+Windows, so the same sources are verified in both places.
 
 The runner reports passed, failed and skipped counts separately and exits
 non-zero when anything failed.
@@ -95,6 +96,24 @@ the paths; such an extension is read as an enabled, unpacked extension.
 
 The add-on manager lists the installed extensions with their state and can
 add, remove, enable and disable them.
+
+#### Installing an extension package
+
+The add-on manager installs a CRX package directly: *Add package...* opens
+the package, and the browser unpacks it itself.
+
+`Development/App/ierb_zip.{h,cpp}` is a small ZIP reader with its own
+DEFLATE decoder, so the browser does not need an external archiver. It
+reads the central directory, understands the stored and the deflate method
+and refuses everything else.
+
+`Development/App/ierb_extensions.*` unpacks the package into a directory
+that is named after the extension, so that an update replaces the previous
+version. A package without a `manifest.json`, with an unknown manifest
+version or with an entry that tries to escape the directory is refused, and
+a refused package leaves nothing behind. The reader was checked against
+the reference DEFLATE implementation over stored blocks, fixed and dynamic
+Huffman blocks and long back references.
 
 #### CI
 

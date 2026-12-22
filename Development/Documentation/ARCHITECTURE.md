@@ -294,7 +294,7 @@ The parts IE Reborn needs are all present in the pinned distribution:
 | V8 JavaScript | the renderer process; verified at runtime by the Blink/V8 probe (§5.2) |
 | Modern HTTPS | Chromium network stack; the HTTPS-first policy of `ierb::urlpolicy` is applied *before* the request leaves the browser, and certificates are never bypassed (`CertificatePolicy::Enforce`) |
 | Chromium DevTools | `CefBrowserHost::ShowDevTools` (F12 and `Ctrl+Shift+I`) |
-| Extensions / CRX | the Chromium extension loader; the application layer owns the registry and passes the directories through `--load-extension`; CRX packages are validated and unpacked by `Development/Extensions/Install-Crx.ps1` and `ierb::extensions::InspectCrx` |
+| Extensions / CRX | the Chromium extension loader; the application layer owns the registry and passes the directories through `--load-extension`; CRX packages are validated and unpacked by `ierb::extensions::UnpackCrx` with the ZIP reader in `ierb_zip.*`, so the browser needs no external archiver |
 | Themes | not a Chromium feature — a browser feature, so it belongs to the application layer and repaints the native chrome (§3.4) |
 | Downloads | `CefDownloadHandler`; the download state and history live in the application layer (`Development/Downloads`) |
 | Profiles | `CefSettings::cache_path` per profile; the profile manager is `Development/Profiles` |
@@ -356,7 +356,7 @@ Chromium and not to the Windows shell:
 | Navigation rules (HTTPS-first, HSTS) | IE Reborn | `ierb::urlpolicy` |
 | Favourites / bookmarks | IE Reborn | `ierb::app::Application` + `%USERPROFILE%\Favorites` |
 | Downloads (state, history, resume/cancel) | IE Reborn | `Development/Downloads` |
-| Extensions (CRX install, enable/disable) | IE Reborn | `ierb::extensions::Registry` + `Development/Extensions` + the add-on manager (the manager adds unpacked directories; a CRX package is unpacked by `Development/Extensions/Install-Crx.ps1`) |
+| Extensions (CRX install, enable/disable) | IE Reborn | `ierb::extensions::Registry` + `ierb::extensions::UnpackCrx` + the add-on manager (the manager adds unpacked directories and installs CRX packages) |
 | Themes (import, apply, export) | IE Reborn | `ierb::theme` |
 | Profiles (per-profile cache, settings) | IE Reborn | `Development/Profiles` |
 | DevTools policy (shortcuts, panels) | IE Reborn | `Development/DevTools` |
@@ -484,7 +484,7 @@ different order of magnitude. An honest estimate for a small team:
 | Visual fidelity of the chrome | 2–4 weeks | per-pixel comparison against real IE11 screenshots; DPI awareness; high contrast; RTL |
 | Favourites manager (import/export, tree, favourites bar editing) | 3–5 weeks | the current implementation reads the Windows `.url` shortcuts only |
 | Download manager (real UI, resume, "ask where to save") | 2–3 weeks | the state machine exists; the UI does not |
-| Extension manager (real CRX install, permissions, update) | 4–6 weeks | the registry is persisted (the enabled state of every extension survives a restart) and the add-on manager can add, remove, enable and disable extensions; the store, the permission UI and the update path do not exist |
+| Extension manager (real CRX install, permissions, update) | 4–6 weeks | the registry is persisted (the enabled state of every extension survives a restart), the add-on manager can add, remove, enable and disable extensions and it installs a CRX package with the built in ZIP reader; the store, the permission UI and the update path do not exist |
 | Theme manager (import, gallery, per-window) | 1–2 weeks | the format and the import/export exist |
 | Profiles (UI, migration, isolation) | 2–3 weeks | the isolation exists; the UI does not |
 | Site compatibility and web platform testing | ongoing | the engine's own compatibility, plus the classic chrome's own quirks (dialogs, `window.open`, ActiveX-free fallbacks) |
