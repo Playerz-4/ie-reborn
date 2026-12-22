@@ -10,6 +10,7 @@
 #include "include/cef_display_handler.h"
 #include "include/cef_download_handler.h"
 #include "include/cef_keyboard_handler.h"
+#include "include/cef_request_handler.h"
 #include "ierb_common.h"
 
 HWND CreateHostMessageWindow(HWND container);
@@ -47,7 +48,8 @@ class IERebornClient :
     public CefLoadHandler,
     public CefDisplayHandler,
     public CefDownloadHandler,
-    public CefKeyboardHandler
+    public CefKeyboardHandler,
+    public CefRequestHandler
 {
 public:
     explicit IERebornClient(HWND container);
@@ -57,6 +59,7 @@ public:
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
 
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
@@ -79,6 +82,12 @@ public:
 
     bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
                        CefEventHandle os_event, bool* is_keyboard_shortcut) override;
+
+    // Upgrades eligible plain HTTP navigations to HTTPS before the request
+    // leaves the browser.
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool user_gesture,
+                        bool is_redirect) override;
 
     void CreateBrowser(HWND parent, const std::wstring& url);
     void Navigate(const std::wstring& url);

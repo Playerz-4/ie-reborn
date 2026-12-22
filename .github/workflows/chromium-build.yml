@@ -1,0 +1,115 @@
+name: Chromium Build
+
+# Acquires and verifies the pinned Chromium (CEF) distribution that IE Reborn
+# builds against.
+#
+# This workflow never compiles Chromium from source.  A full Chromium build
+# takes many hours and needs a 100 GB+ build machine; the project consumes the
+# official prebuilt Chromium Embedded Framework, which already contains Blink,
+# V8, the Chromium network stack and the DevTools frontend.
+#
+# What this workflow does guarantee:
+#   * the exact pinned revision is resolved from the official CEF index
+#   * the downloaded archive matches the published SHA-1 checksum and size
+#   * the unpacked tree contains every file the build needs
+#   * the result is cached so that later builds do not download it again
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Development/Chromium/chromium-version.json'
+      - 'Build/Get-CefDistribution.ps1'
+      - '.github/workflows/chromium-build.yml'
+  pull_request:
+    paths:
+      - 'Development/Chromium/chromium-version.json'
+      - 'Build/Get-CefDistribution.ps1'
+      - '.github/workflows/chromium-build.yml'
+
+concurrency:
+  group: chromium-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  acquire:
+    name: Acquire Chromium (${{ matrix.cef_platform }})
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        cef_platform: [windows64, windows32]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read the pinned Chromium revision
+        id: pin
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pin = Get-Content 'Development/Chromium/chromium-version.json' -Raw | ConvertFrom-Json
+          "version=$($pin.cef_version)" >> $env:GITHUB_OUTPUT
+          "chromium=$($pin.chromium_version)" >> $env:GITHUB_OUTPUT
+          "index=$($pin.index_url)" >> $env:GITHUB_OUTPUT
+          Write-Host "CEF      : $($pin.cef_version)"
+          Write-Host "Chromium : $($pin.chromium_version)"
+
+      - name: Restore the Chromium distribution cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ierb-cef-cache
+          key: cef-${{ matrix.cef_platform }}-${{ steps.pin.outputs.version }}
+          restore-keys: |
+            cef-${{ matrix.cef_platform }}-
+
+      - name: Download, verify and unpack Chromium
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./Build/Get-CefDistribution.ps1 `
+            -Version '${{ steps.pin.outputs.version }}' `
+            -Platform '${{ matrix.cef_platform }}' `
+            -Destination 'Development/cef/${{ matrix.cef_platform }}' `
+            -IndexUrl '${{ steps.pin.outputs.index }}'
+
+      - name: Report the engine contents
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'Development/cef/${{ matrix.cef_platform }}'
+          Write-Host "Chromium engine components present:"
+          foreach ($name in @('libcef.dll','include','cmake','libcef_dll_wrapper','resources')) {
+            $path = Join-Path $root $name
+            if (Test-Path $path) {
+              Write-Host "  [ok]   $name"
+            } else {
+              Write-Host "  [miss] $name"
+              exit 1
+            }
+          }
+          $libcef = Get-ChildItem -Path $root -Recurse -Filter 'libcef.dll' |
+                    Select-Object -First 1
+          if ($libcef) {
+            $version = $libcef.VersionInfo.FileVersion
+            Write-Host "libcef.dll version: $version"
+            Write-Host "libcef.dll size   : $((Get-Item $libcef.FullName).Length) bytes"
+            "libcef_version=$version" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Upload the resolved Chromium metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: IEReborn-chromium-${{ matrix.cef_platform }}
+          path: |
+            Development/cef/${{ matrix.cef_platform }}/include/**
+          if-no-files-found: error
+          retention-days: 7

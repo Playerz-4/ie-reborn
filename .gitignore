@@ -3,23 +3,18 @@ Development/build/
 Development/backups/
 build/
 artifact/
+smoke/
 
-# Large CEF distributions (downloaded locally / by CI)
-Development/cef/full64/
-Development/cef/full86/
-Development/cef/x64/
-Development/cef/x86/
-Development/cef/cef64/
-Development/cef/cef32/
-*.tar.xz
-*.tar.bz2
+# Downloaded Chromium (CEF) distributions - fetched by Build/Get-CefDistribution.ps1
+# or by the GitHub Actions workflows.  Never committed.
+Development/cef/
 
 # Rejected prototype binaries/packages (source kept, extracted package not)
 Development/Rejected-WebView2/webview2_pkg/
 Development/Rejected-WebView2/webview2.zip
 Development/Rejected-WebView2/webview2.nupkg
 
-# Extracted original IE reference (can be reproduced from ie11.zip)
+# Extracted original IE reference (reproducible from Original/ie11.zip)
 Original/ie11/
 
 # Local profile/runtime data

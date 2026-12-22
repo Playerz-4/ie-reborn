@@ -2,6 +2,7 @@
 #include "ierb_config.h"
 #include "ierb_dialogs.h"
 #include "ierb_host.h"
+#include "ierb_urlpolicy.h"
 #include <algorithm>
 #include <commctrl.h>
 #include <commdlg.h>
@@ -72,6 +73,10 @@ struct Tab {
     bool loading = false;
     bool canBack = false;
     bool canForward = false;
+    // True when the current page was loaded over a connection that is not
+    // encrypted.  The status bar surfaces this instead of pretending the
+    // page is secure.
+    bool insecure = false;
 };
 
 struct FrameState {
@@ -124,18 +129,19 @@ std::wstring Trim(const std::wstring& s) {
     return s.substr(a, b - a + 1);
 }
 
+// Navigation entry point of the HTTPS-first policy.
+//
+// Rules (see Documentation/HTTPS_POLICY.md):
+//   * a bare host becomes https://
+//   * an eligible http:// navigation is upgraded to https://
+//   * loopback / private-range hosts keep http:// so that local development
+//     servers keep working
+//   * hosts pinned by HSTS are always https://
+//   * nothing is ever silently accepted without TLS
 std::wstring NormalizeUrl(const std::wstring& raw) {
-    std::wstring s = Trim(raw);
-    if (s.empty()) return L"about:blank";
-    static const wchar_t* schemes[] = {
-        L"http://", L"https://", L"file:", L"about:", L"chrome:",
-        L"res:", L"ierb:", L"data:", L"javascript:", L"ftp:", L"view-source:"
-    };
-    for (const wchar_t* p : schemes) {
-        if (_wcsnicmp(s.c_str(), p, wcslen(p)) == 0) return s;
-    }
-    if (s.find(L"://") != std::wstring::npos) return s;
-    return L"https://" + s;
+    ierb::urlpolicy::Options options;
+    options.hsts = ierb::config::LoadHsts();
+    return ierb::urlpolicy::Evaluate(raw, options).url;
 }
 
 HICON LoadIconFromFile(const std::wstring& path, int index, bool large) {
@@ -179,7 +185,13 @@ void UpdateStatus() {
         const Tab& t = g_frame.tabs[g_frame.active];
         SetStatusBarText(1, t.loading ? L"Loading..." : g_frame.statusText);
     }
+    // The right hand pane states the engine and, when the page was loaded
+    // over a plain HTTP connection, that the connection is not encrypted.
     std::wstring zoom = L"Chromium (CEF)  |  " + std::to_wstring(g_frame.zoomPercent) + L"%";
+    if (!g_frame.tabs.empty()) {
+        const Tab& t = g_frame.tabs[g_frame.active];
+        if (t.insecure) zoom += L"  |  Not secure";
+    }
     SetStatusBarText(2, zoom);
 }
 
@@ -228,9 +240,12 @@ TabGeometry GetTabGeometry(int width) {
 void NavigateActive(const std::wstring& raw) {
     Tab* t = ActiveTab();
     if (!t) return;
-    std::wstring url = NormalizeUrl(raw);
-    t->url = url;
-    if (t->browser) HostNavigate(t->browser, url.c_str());
+    ierb::urlpolicy::Options options;
+    options.hsts = ierb::config::LoadHsts();
+    ierb::urlpolicy::Decision decision = ierb::urlpolicy::Evaluate(raw, options);
+    t->url = decision.url;
+    t->insecure = decision.insecure;
+    if (t->browser) HostNavigate(t->browser, decision.url.c_str());
     UpdateTitle();
     SetFocus(g_frame.address);
 }
@@ -238,7 +253,11 @@ void NavigateActive(const std::wstring& raw) {
 void AddTab(const std::wstring& url, bool select = true) {
     if (g_frame.tabs.size() >= 16) return;
     Tab t;
-    t.url = NormalizeUrl(url);
+    ierb::urlpolicy::Options options;
+    options.hsts = ierb::config::LoadHsts();
+    ierb::urlpolicy::Decision decision = ierb::urlpolicy::Evaluate(url, options);
+    t.url = decision.url;
+    t.insecure = decision.insecure;
     t.title = L"New Tab";
     g_frame.tabs.push_back(t);
     size_t index = g_frame.tabs.size() - 1;
