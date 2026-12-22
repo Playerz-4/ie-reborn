@@ -144,7 +144,11 @@ std::vector<Entry> Registry::Enabled() const {
 std::vector<std::wstring> Registry::EnabledPaths() const {
     std::vector<std::wstring> result;
     for (const Entry& entry : entries_) {
-        if (entry.enabled && !entry.path.empty()) result.push_back(entry.path);
+        // The engine loads unpacked directories.  A CRX package has to be
+        // unpacked first, so it is not handed to the engine.
+        if (!entry.enabled || entry.path.empty()) continue;
+        if (entry.kind != Kind::Unpacked) continue;
+        result.push_back(entry.path);
     }
     return result;
 }

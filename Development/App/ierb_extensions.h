@@ -75,7 +75,8 @@ public:
     std::vector<Entry> Enabled() const;
 
     // The paths of the enabled extensions, in the order the engine has to
-    // load them.
+    // load them.  Only unpacked directories are returned: a CRX package
+    // has to be unpacked before the engine can load it.
     std::vector<std::wstring> EnabledPaths() const;
 
     // Builds a registry from a list of paths.  A path that points at a .crx

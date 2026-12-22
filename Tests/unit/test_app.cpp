@@ -639,6 +639,26 @@ TEST(Extensions, LegacyRecordsAreReadAsEnabledExtensions) {
     EXPECT_EQ(registry.All()[1].path, std::wstring(L"C:\\ext\\other"));
 }
 
+TEST(Extensions, OnlyUnpackedExtensionsAreHandedToTheEngine) {
+    ierb::extensions::Registry registry;
+    ierb::extensions::Entry unpacked;
+    unpacked.path = L"C:\\ext\\demo";
+    unpacked.kind = ierb::extensions::Kind::Unpacked;
+    registry.Add(unpacked);
+
+    ierb::extensions::Entry package;
+    package.path = L"C:\\ext\\package.crx";
+    package.kind = ierb::extensions::Kind::Crx;
+    registry.Add(package);
+
+    // The engine loads unpacked directories; a package has to be unpacked
+    // first.
+    const std::vector<std::wstring> paths = registry.EnabledPaths();
+    EXPECT_EQ(paths.size(), static_cast<size_t>(1));
+    EXPECT_EQ(paths[0], std::wstring(L"C:\\ext\\demo"));
+    EXPECT_EQ(registry.Enabled().size(), static_cast<size_t>(2));
+}
+
 TEST(Extensions, TheApplicationKeepsTheInstalledExtensions) {
     ierb::app::Application& application = ierb::app::Application::Instance();
 
@@ -662,7 +682,10 @@ TEST(Extensions, TheApplicationKeepsTheInstalledExtensions) {
     EXPECT_EQ(application.Extensions().EnabledPaths().size(), static_cast<size_t>(1));
 
     EXPECT_TRUE(application.SetExtensionEnabled(L"C:\\ext\\package.crx", true));
-    EXPECT_EQ(application.Extensions().EnabledPaths().size(), static_cast<size_t>(2));
+    // The package is enabled, but the engine only loads unpacked
+    // directories.
+    EXPECT_EQ(application.Extensions().Enabled().size(), static_cast<size_t>(2));
+    EXPECT_EQ(application.Extensions().EnabledPaths().size(), static_cast<size_t>(1));
     EXPECT_TRUE(application.SetExtensionEnabled(L"C:\\ext\\missing", true) == false);
 
     EXPECT_TRUE(application.RemoveExtension(L"C:\\ext\\demo"));

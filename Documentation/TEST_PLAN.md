@@ -4,7 +4,7 @@
 
 | Workflow | Job | What it does | Needs Chromium? |
 |---|---|---|---|
-| `windows-tests.yml` | `Unit tests (no Chromium required)` | Validates the source tree, builds the portable libraries and the test runner, runs the 99 unit tests, and runs them again through CTest. | no |
+| `windows-tests.yml` | `Unit tests (no Chromium required)` | Validates the source tree, builds the portable libraries and the test runner, runs the 100 unit tests, and runs them again through CTest. | no |
 | `windows-tests.yml` | `Chromium integration checks` | Downloads and verifies Chromium, builds the browser, checks the Chromium API surface, runs the browser host smoke test and runs the proof of concept. | yes |
 | `windows-build.yml` | `Build x64`, `Build x86` | Downloads and verifies Chromium, builds the browser, stages the artifacts and uploads them. | yes |
 | `chromium-build.yml` | `Acquire Chromium (windows64/32)` | Resolves the pinned revision from the official index, verifies the SHA-1 and the size, unpacks it and reports the engine contents. | downloads it |
@@ -21,10 +21,10 @@ compiled and run on the Linux development machine.
 | `Profiles` | 8 | all pass |
 | `Downloads` | 11 | all pass |
 | `DevTools` | 8 | all pass |
-| `App` (application layer, session, themes, extensions) | 45 | all pass |
-| `ierb_unit_tests` (CTest) | 99 | all pass |
+| `App` (application layer, session, themes, extensions) | 46 | all pass |
+| `ierb_unit_tests` (CTest) | 100 | all pass |
 
-The same 99 cases are compiled and executed by
+The same 100 cases are compiled and executed by
 `Development/App/*.cpp`, `Development/Chromium/ierb_urlpolicy.cpp`,
 `Development/Profiles/ierb_profiles.cpp`, `Development/Downloads/ierb_downloads.cpp`
 and `Development/DevTools/ierb_devtools.cpp`
@@ -117,8 +117,8 @@ without a human.
 The test runner prints an explicit summary:
 
 ```
-tests selected : 99
-passed         : 99
+tests selected : 100
+passed         : 100
 failed         : 0
 skipped        : 0
 RESULT: PASSED

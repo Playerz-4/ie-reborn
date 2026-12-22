@@ -54,10 +54,12 @@ work.
 
 #### Automated test suite
 
-`Tests/` contains a dependency free test runner and **58 test cases** that
+`Tests/` contains a dependency free test runner and **100 test cases** that
 cover the navigation policy (27), the profiles (8), the downloads manager
-(11) and the DevTools policy (8). They compile and run on Linux and on
-Windows, so the same sources are verified in both places.
+(11), the DevTools policy (8) and the application layer (46 — the tab
+model, the session state, the themes, the extension registry and the CRX
+validation). They compile and run on Linux and on Windows, so the same
+sources are verified in both places.
 
 The runner reports passed, failed and skipped counts separately and exits
 non-zero when anything failed.

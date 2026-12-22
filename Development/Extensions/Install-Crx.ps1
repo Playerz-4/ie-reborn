@@ -79,9 +79,19 @@ try {
 $extensionsFile = Join-Path $root 'extensions.txt'
 $lines = @()
 if (Test-Path $extensionsFile) { $lines = @(Get-Content $extensionsFile -Encoding UTF8) }
-$lines = @($lines | Where-Object { $_ -and $_.Trim() -and $_.Trim()[0] -ne '#' -and $_ -ne $destination })
-$lines += $destination
-[System.IO.File]::WriteAllLines($extensionsFile, $lines, (New-Object System.Text.UTF8Encoding($false)))
+# A record is "enabled|kind|path"; a file that an older version wrote only
+# holds the path of every extension.
+$kept = @()
+foreach ($line in $lines) {
+    if (-not $line -or -not $line.Trim() -or $line.Trim()[0] -eq '#') { $kept += $line; continue }
+    $path = $line
+    $parts = $line -split '\|', 3
+    if ($parts.Count -eq 3) { $path = $parts[2] }
+    if ($path.Trim() -eq $destination) { continue }
+    $kept += $line
+}
+$kept += "1|dir|$destination"
+[System.IO.File]::WriteAllLines($extensionsFile, $kept, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "Installed $($manifest.name) $($manifest.version) -> $destination"
-Write-Host 'Restart Internet Explorer so the CEF host receives --load-extension.'
+Write-Host 'Restart IE Reborn so that the extension is loaded.'

@@ -104,7 +104,7 @@ g++ -std=c++17 -Wall -Wextra -O1 \
   -o ierb_tests && ./ierb_tests
 ```
 
-99 test cases, all passing. The same sources are compiled and run by the
+100 test cases, all passing. The same sources are compiled and run by the
 `Windows Tests` workflow, which also runs the proof of concept against the
 built browser.
 
