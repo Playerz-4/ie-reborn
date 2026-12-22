@@ -188,6 +188,36 @@ bool IESyncController::IsOwnProcessWindow(HWND hwnd) {
   return pid == GetCurrentProcessId();
 }
 
+HWND IESyncController::FindVisibleIEFrame(DWORD preferred_pid) {
+  struct Ctx { DWORD preferred_pid; HWND best; HWND any; } ctx{preferred_pid, nullptr, nullptr};
+  EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+    auto* c = reinterpret_cast<Ctx*>(lp);
+    if (!IsWindowVisible(hwnd)) return TRUE;
+    wchar_t cls[128] = {};
+    GetClassNameW(hwnd, cls, 128);
+    if (wcscmp(cls, L"IEFrame") != 0) return TRUE;
+    DWORD pid = 0; GetWindowThreadProcessId(hwnd, &pid);
+    wchar_t procPath[MAX_PATH] = {};
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    bool is_ie = false;
+    if (h) {
+      DWORD sz = MAX_PATH;
+      if (QueryFullProcessImageNameW(h, 0, procPath, &sz)) {
+        std::wstring p(procPath);
+        for (auto& ch : p) ch = (wchar_t)towlower(ch);
+        is_ie = p.find(L"\\iexplore.exe") != std::wstring::npos;
+      }
+      CloseHandle(h);
+    }
+    if (!is_ie) return TRUE;
+    if (!c->any) c->any = hwnd;
+    if (c->preferred_pid != 0 && pid == c->preferred_pid) { c->best = hwnd; return FALSE; }
+    if (c->preferred_pid == 0) { c->best = hwnd; return FALSE; }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&ctx));
+  return ctx.best ? ctx.best : ctx.any;
+}
+
 HWND IESyncController::FindContentWindow(HWND ie_frame) {
   // Prefer the visible Internet Explorer_Server inside the visible Frame Tab.
   FindContext ctx;
@@ -223,15 +253,6 @@ void IESyncController::ApplyVisibilityAndPosition() {
     return;
   }
 
-  // Only show overlay when IE is the foreground window or owns the foreground.
-  HWND fg = GetForegroundWindow();
-  DWORD fgPid = 0;
-  if (fg) GetWindowThreadProcessId(fg, &fgPid);
-  DWORD iePid = 0; GetWindowThreadProcessId(ie_frame_, &iePid);
-  bool ieForeground = (fg == ie_frame_) || (fgPid == iePid);
-  bool selfForeground = (fg == window_->hwnd()) || (fgPid == GetCurrentProcessId());
-  bool shouldShow = ieForeground || selfForeground;
-
   if (!UpdateContentRect()) {
     if (last_visible_) {
       ShowWindow(window_->hwnd(), SW_HIDE);
@@ -246,6 +267,24 @@ void IESyncController::ApplyVisibilityAndPosition() {
   // Clamp to non-negative size.
   if (r.right <= r.left || r.bottom <= r.top) return;
 
+  // Overlay is owned by IE frame (GWLP_HWNDPARENT set on attach), so it stays
+  // in IE's z-order band and won't float above unrelated apps. Show whenever
+  // IE is visible and not minimized.
+  bool shouldShow = IsWindowVisible(ie_frame_) && !IsIconic(ie_frame_);
+
+  // Hide when another app is foreground AND IE is not foreground, to satisfy
+  // "must not remain floating above unrelated applications" even in cases where
+  // owner z-order is insufficient. But do not hide when IE itself is foreground.
+  HWND fg = GetForegroundWindow();
+  DWORD fgPid = 0;
+  if (fg) GetWindowThreadProcessId(fg, &fgPid);
+  DWORD iePid = 0; GetWindowThreadProcessId(ie_frame_, &iePid);
+  bool ieForeground = (fg == ie_frame_) || (fgPid == iePid);
+  bool selfForeground = (fg == window_->hwnd()) || (fgPid == GetCurrentProcessId());
+  if (!ieForeground && !selfForeground) {
+    shouldShow = false;
+  }
+
   bool rectChanged = memcmp(&r, &last_rect_, sizeof(RECT)) != 0;
   if (!last_visible_ && shouldShow) {
     ShowWindow(window_->hwnd(), SW_SHOWNOACTIVATE);
@@ -259,11 +298,10 @@ void IESyncController::ApplyVisibilityAndPosition() {
     return;
   }
 
-  if (shouldShow && rectChanged) {
+  if (shouldShow && (rectChanged || !last_visible_)) {
     SetWindowPos(window_->hwnd(), HWND_TOP,
                  r.left, r.top, r.right - r.left, r.bottom - r.top,
-                 SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-    // Resize the CEF browser inside the companion.
+                 SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
     window_->SetOverlayBounds(r.right - r.left, r.bottom - r.top);
     last_rect_ = r;
     std::ostringstream out;

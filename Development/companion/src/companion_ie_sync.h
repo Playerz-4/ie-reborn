@@ -2,6 +2,7 @@
 #define IERB_COMPANION_IE_SYNC_H_
 
 #include "companion_window.h"
+#include "companion_handler.h"
 #include <windows.h>
 #include <string>
 
@@ -17,6 +18,10 @@ class IESyncController {
   // Launch IE via COM automation (InternetExplorer.Application). Returns the
   // top-level IEFrame HWND on success, or nullptr on failure.
   static HWND LaunchIE(const std::wstring& url, std::wstring* error_out);
+
+  // Find a visible IEFrame window owned by iexplore.exe. If preferred_pid!=0,
+  // prefer windows from that process.
+  static HWND FindVisibleIEFrame(DWORD preferred_pid = 0);
 
   // Attach to an existing IE frame HWND. Returns false if hwnd is invalid.
   bool Attach(HWND ie_frame, CompanionWindow* window);

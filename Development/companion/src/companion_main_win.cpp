@@ -192,6 +192,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   if (url.empty()) url = L"about:blank";
   bool selftest = argv && HasArg(argc, argv, L"selftest");
   bool attach_ie = argv && HasArg(argc, argv, L"attach-ie");
+  bool attach_existing = argv && HasArg(argc, argv, L"attach-existing");
   std::wstring ie_hwnd_arg = argv ? ArgValue(argc, argv, L"ie-hwnd") : L"";
   LocalFree(argv);
 
@@ -202,7 +203,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   }
 
   CompanionWindow window;
-  bool overlay = attach_ie || !ie_hwnd_arg.empty();
+  bool overlay = attach_ie || attach_existing || !ie_hwnd_arg.empty();
   if (overlay) {
     if (!window.CreateOverlay(url)) {
       CefShutdown();
@@ -245,6 +246,17 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     if (!ie_hwnd_arg.empty()) {
       ie_frame = reinterpret_cast<HWND>(wcstoull(ie_hwnd_arg.c_str(), nullptr, 16));
       LogLineW(L"SYNC using ie-hwnd=" + ie_hwnd_arg);
+    } else if (attach_existing) {
+      ie_frame = IESyncController::FindVisibleIEFrame(0);
+      if (!ie_frame) {
+        LogLine("ERROR no visible IEFrame found");
+        window.Close();
+        CefRunMessageLoop();
+        CefShutdown();
+        CloseLog();
+        return 7;
+      }
+      LogLine("SYNC attached to existing visible IEFrame");
     } else {
       std::wstring err;
       ie_frame = IESyncController::LaunchIE(url, &err);
