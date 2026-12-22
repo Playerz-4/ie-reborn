@@ -8,6 +8,7 @@
 #include <commdlg.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -827,20 +828,27 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COPYDATA: {
             // The automation channel.  It is only open when the proof of
             // concept mode asked for it.
-            auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lp);
-            TraceEngine(std::wstring(L"WM_COPYDATA dwData=") +
-                        (cds ? std::to_wstring(cds->dwData) : L"none") +
-                        L" cbData=" + (cds ? std::to_wstring(cds->cbData) : L"0") +
-                        L" automation=" + (g_automation ? L"1" : L"0"));
             if (!g_automation) return 0;
-            if (!cds || !cds->lpData || cds->cbData < sizeof(ierb::CopyDataText)) return 1;
-            const auto* data = reinterpret_cast<const ierb::CopyDataText*>(cds->lpData);
-            const std::wstring text(data->text);
-            if (cds->dwData == ierb::IERB_NAVIGATE) {
+            auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lp);
+            // The native structure is { ULONG_PTR dwData; DWORD cbData;
+            // PVOID lpData; }.  The command id is a pointer sized value,
+            // so the field has to be read as one.
+            const uint64_t id = cds ? static_cast<uint64_t>(cds->dwData) : 0;
+            const uint32_t size = cds ? cds->cbData : 0;
+            TraceEngine(std::wstring(L"WM_COPYDATA dwData=") + std::to_wstring(id) +
+                        L" cbData=" + std::to_wstring(size) +
+                        L" automation=1");
+            if (!cds || !cds->lpData || size == 0 || size > 4096) return 1;
+            // The payload is UTF-8 text with a terminating zero.
+            char buffer[4097] = {0};
+            memcpy(buffer, cds->lpData, size);
+            const std::wstring text = ierb::ToWString(std::string(buffer));
+            TraceEngine(L"WM_COPYDATA text=" + text);
+            if (id == static_cast<uint64_t>(ierb::IERB_NAVIGATE)) {
                 ExecuteAutomationCommand(L"navigate", text);
-            } else if (cds->dwData == ierb::IERB_NEWTAB) {
+            } else if (id == static_cast<uint64_t>(ierb::IERB_NEWTAB)) {
                 ExecuteAutomationCommand(L"newtab", text);
-            } else if (cds->dwData == ierb::IERB_COMMAND) {
+            } else if (id == static_cast<uint64_t>(ierb::IERB_COMMAND)) {
                 if (text.compare(0, 7, L"select:") == 0) {
                     ExecuteAutomationCommand(L"select", text.substr(7));
                 } else {

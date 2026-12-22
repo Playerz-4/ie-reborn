@@ -179,6 +179,14 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     const std::wstring commandFile = ArgValue(lpCmdLine, L"command-file");
     if (!commandFile.empty()) ierb::frame::SetCommandFile(commandFile);
 
+    // The automation channel lets another process drive the browser.  It is
+    // opened by --automation, by the proof of concept mode and by the
+    // command file, because naming the command file is already an explicit
+    // request to be driven.
+    const bool automationRequested = HasSwitch(lpCmdLine, L"automation") ||
+                                      !commandFile.empty();
+    if (automationRequested) ierb::frame::EnableAutomation(true);
+
     // The proof of concept mode turns the Blink/V8 probe on, opens the
     // automation channel and lets the browser close itself after a while.
     const std::wstring timeoutText = ArgValue(lpCmdLine, L"poc-timeout");

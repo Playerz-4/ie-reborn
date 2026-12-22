@@ -3,6 +3,7 @@
 #include "ierb_text.h"
 
 #include <chrono>
+#include <cstddef>
 #include <cwchar>
 
 namespace ierb::app {

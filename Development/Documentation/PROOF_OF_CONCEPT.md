@@ -115,13 +115,34 @@ sessions and on a build agent without an interactive desktop.
 | `IERB_NEWTAB` | a URL | opens a new tab and selects it |
 | `IERB_COMMAND` | `back`, `forward`, `stop`, `reload`, `select:<index>`, `devtools` | runs the same code the tool bar buttons run |
 
+The message carries the native structure of the system:
+
+```c
+typedef struct tagCOPYDATASTRUCT {
+  ULONG_PTR dwData;   // the command id
+  DWORD     cbData;   // the number of payload bytes
+  PVOID     lpData;   // the payload
+} COPYDATASTRUCT;
+```
+
+The command id is a *pointer sized* value, so the structure is 24 bytes long
+on a 64 bit build and 12 bytes long on a 32 bit one. A sender that uses the
+wrong field widths does not send a broken message, it sends a message the
+system reads at the wrong offsets: the command id then contains the byte
+count and the byte count contains the first half of the payload pointer.
+
+The payload is UTF-8 text with a terminating zero, and the byte count is the
+number of bytes that are copied into the browser.
+
 A `WM_COPYDATA` message that carries data between processes needs the handle
 of the sending window, so that the system knows which process the data
 belongs to. The proof of concept test therefore creates a window of its own
 and sends the messages from it.
 
-Both channels are **off by default** and only enabled by `--poc`. They exist
-so that the proof of concept test can drive the *shipping* binary from the
+Both channels are **off by default**. They are opened by `--automation`, by
+the proof of concept mode (`--poc`) and by the command file, because naming
+the command file is already an explicit request to be driven. They exist so
+that the proof of concept test can drive the *shipping* binary from the
 outside and verify the real code paths rather than a test double.
 
 ---

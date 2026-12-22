@@ -59,12 +59,15 @@ using System;
 using System.Runtime.InteropServices;
 
 public static class IerbWindow {
-    // The native COPYDATASTRUCT is { DWORD dwData; DWORD cbData; PVOID lpData; }.
-    // The fields must keep their native widths, otherwise the message is not
-    // delivered correctly on a 64 bit runner.
+    // The native COPYDATASTRUCT is { ULONG_PTR dwData; DWORD cbData;
+    // PVOID lpData; }.  The command id is a pointer sized value, so the
+    // structure is 24 bytes long on a 64 bit runner and 12 bytes long on a
+    // 32 bit one.  The field widths have to match the native ones exactly,
+    // otherwise the system reads the fields at the wrong offsets and the
+    // message carries garbage.
     [StructLayout(LayoutKind.Sequential)]
     public struct COPYDATASTRUCT {
-        public uint dwData;
+        public UIntPtr dwData;
         public uint cbData;
         public IntPtr lpData;
     }
@@ -110,19 +113,60 @@ public static class IerbWindow {
         return IntPtr.Zero;
     };
     private static IntPtr s_messageWindow = IntPtr.Zero;
+    private static string s_windowError = string.Empty;
 
+    // Creates the window that sends the messages.
+    //
+    // A window message that carries data between processes needs the handle
+    // of the sending window, so that the system knows which process the
+    // data belongs to.  The window therefore has to belong to this process.
     public static IntPtr MessageWindow() {
         if (s_messageWindow != IntPtr.Zero) return s_messageWindow;
+        // The class name carries the process id, because the test may run
+        // more than once in the same session and a class name can only be
+        // registered once per process.
+        string className = "IerbPoCMessageWindow" +
+                           System.Diagnostics.Process.GetCurrentProcess().Id.ToString();
         WNDCLASSEX wc = new WNDCLASSEX();
         wc.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEX));
         wc.lpfnWndProc = Marshal.GetFunctionPointerForDelegate(s_wndProc);
         wc.hInstance = GetModuleHandleW(null);
-        wc.lpszClassName = "IerbPoCMessageWindow";
-        if (RegisterClassExW(ref wc) == 0) return IntPtr.Zero;
-        s_messageWindow = CreateWindowExW(0, "IerbPoCMessageWindow", null, 0,
-                                          0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero,
-                                          wc.hInstance, IntPtr.Zero);
+        wc.lpszClassName = className;
+        ushort atom = RegisterClassExW(ref wc);
+        if (atom == 0) {
+            s_windowError = "the window class could not be registered (error " +
+                            Marshal.GetLastWin32Error() + ")";
+        } else {
+            s_messageWindow = CreateWindowExW(0, className, null, 0, 0, 0, 0, 0,
+                                              IntPtr.Zero, IntPtr.Zero,
+                                              wc.hInstance, IntPtr.Zero);
+            if (s_messageWindow == IntPtr.Zero) {
+                s_windowError = "the message window could not be created (error " +
+                                Marshal.GetLastWin32Error() + ")";
+            }
+        }
+        if (s_messageWindow == IntPtr.Zero) {
+            // The fallback is a window of a class that every process has.
+            // It belongs to this process, which is what the channel needs.
+            s_messageWindow = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0,
+                                              IntPtr.Zero, IntPtr.Zero,
+                                              IntPtr.Zero, IntPtr.Zero);
+            if (s_messageWindow == IntPtr.Zero) {
+                s_windowError += "; the fallback window could not be created (error " +
+                                 Marshal.GetLastWin32Error() + ")";
+            }
+        }
         return s_messageWindow;
+    }
+
+    // The reason why the sending window is missing, if it is.
+    public static string WindowError() {
+        return s_windowError;
+    }
+
+    // The size of the native message structure, in bytes.
+    public static int StructureSize() {
+        return Marshal.SizeOf(typeof(COPYDATASTRUCT));
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -141,6 +185,11 @@ public static class IerbWindow {
 $script:senderWindow = [IerbWindow]::MessageWindow()
 $script:messageReport = New-Object System.Collections.Generic.List[string]
 $script:messageReport.Add("the sending window is $script:senderWindow")
+$script:messageReport.Add("the message structure is $([IerbWindow]::StructureSize()) bytes and the process is $([IntPtr]::Size) bytes wide")
+$windowError = [IerbWindow]::WindowError()
+if ($windowError) {
+    $script:messageReport.Add("the sending window could not be created: $windowError")
+}
 $script:WM_COPYDATA = 0x004A
 $script:WM_APP = 0x8000
 $script:IERB_NAVIGATE = $script:WM_APP + 2
@@ -148,13 +197,13 @@ $script:IERB_COMMAND  = $script:WM_APP + 5
 $script:IERB_NEWTAB   = $script:WM_APP + 14
 
 function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
-    # The browser expects the native CopyDataText structure, which is a
-    # wchar_t[4096].  The payload therefore always has to be 8192 bytes.
-    $size = 8192
-    $payload = $text.PadRight(4096, [char]0)
-    $bytes = [System.Text.Encoding]::Unicode.GetBytes($payload)
+    # The payload is UTF-8 text with a terminating zero.  The byte count in
+    # the message structure is the number of bytes that are copied into the
+    # browser.
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($text)
+    $size = $bytes.Length + 1
     $copy = [IerbWindow+COPYDATASTRUCT]::new()
-    $copy.dwData = [uint32]$command
+    $copy.dwData = [UIntPtr][uint64]$command
     $copy.cbData = [uint32]$size
     $copy.lpData = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($size)
     # The window procedure reads the lParam as a pointer to the
@@ -164,6 +213,7 @@ function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
         [System.Runtime.InteropServices.Marshal]::SizeOf($copy))
     try {
         [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $copy.lpData, $bytes.Length)
+        [System.Runtime.InteropServices.Marshal]::WriteByte($copy.lpData, $bytes.Length, 0)
         [System.Runtime.InteropServices.Marshal]::StructureToPtr($copy, $struct, $false)
         $result = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA,
                                             $script:senderWindow, $struct)
