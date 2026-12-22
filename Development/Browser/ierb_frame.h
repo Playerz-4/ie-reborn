@@ -13,6 +13,10 @@ namespace ierb::frame {
 // proof of concept uses this so that an automated run terminates on its own.
 HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeconds = 0);
 
+// Sets the file the automation commands are read from.  The frame polls the
+// file, so a test can drive the browser without sending a window message.
+void SetCommandFile(const std::wstring& path);
+
 // Enables the automation channel.
 //
 // When it is enabled the frame accepts WM_COPYDATA messages that open a new

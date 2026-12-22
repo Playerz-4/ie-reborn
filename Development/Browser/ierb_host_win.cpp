@@ -175,6 +175,10 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     const std::wstring traceFile = ArgValue(lpCmdLine, L"trace-file");
     if (!traceFile.empty()) SetEngineTracePath(traceFile);
 
+    // The file the automation commands are read from.
+    const std::wstring commandFile = ArgValue(lpCmdLine, L"command-file");
+    if (!commandFile.empty()) ierb::frame::SetCommandFile(commandFile);
+
     // The proof of concept mode turns the Blink/V8 probe on, opens the
     // automation channel and lets the browser close itself after a while.
     const std::wstring timeoutText = ArgValue(lpCmdLine, L"poc-timeout");

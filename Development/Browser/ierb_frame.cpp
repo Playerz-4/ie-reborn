@@ -7,6 +7,7 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cwchar>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -39,6 +40,7 @@ const int kIdThemes    = 116;
 const int kIdFavStart  = 3000;
 const int kIdFavMax    = 20;
 const int kIdAutoClose = 4000;
+const int kIdCommandPoll = 4001;
 
 const int kMenuNewTab      = 2001;
 const int kMenuNewWindow   = 2002;
@@ -102,6 +104,8 @@ FrameState g_frame;
 // The automation channel is off by default.  The proof of concept turns it
 // on so that a test can drive the browser from outside the process.
 bool g_automation = false;
+std::wstring g_commandFile;
+uint64_t g_lastCommand = 0;
 
 // The application layer owns the tab model, the navigation rules, the
 // favourites, the themes and the observable session state.  The frame is the
@@ -296,6 +300,92 @@ void DoForward() {
 void DoStop() {
     const ierb::app::Tab* t = ActiveTab();
     if (t && t->handle) HostStop(t->handle);
+}
+
+// Runs one automation command.  The proof of concept drives the browser
+// through this function, no matter which channel the command arrived on.
+void ExecuteAutomationCommand(const std::wstring& command, const std::wstring& argument);
+
+// Reads the command file and runs the command it carries.
+//
+// The file holds three lines: a sequence number, the command and its
+// argument.  The sequence number makes sure that a command is run exactly
+// once, even when the file is read while it is being written.
+//
+// The file is the second automation channel.  The window message needs the
+// data of the sender to be copied into the receiver, which only works
+// between processes of the same session; the file works everywhere.
+void PollCommandFile() {
+    if (g_commandFile.empty()) return;
+
+    HANDLE file = CreateFileW(g_commandFile.c_str(), GENERIC_READ,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return;
+
+    char buffer[8192];
+    DWORD read = 0;
+    const BOOL ok = ReadFile(file, buffer, sizeof(buffer) - 1, &read, NULL);
+    CloseHandle(file);
+    if (!ok || read == 0) return;
+
+    std::string text(buffer, read);
+    std::vector<std::string> lines;
+    size_t start = 0;
+    while (start <= text.size()) {
+        const size_t end = text.find('\n', start);
+        if (end == std::string::npos) {
+            lines.push_back(text.substr(start));
+            break;
+        }
+        lines.push_back(text.substr(start, end - start));
+        start = end + 1;
+    }
+    if (lines.size() < 2) return;
+
+    const std::string sequenceText = lines[0];
+    if (sequenceText.empty() ||
+        sequenceText.find_first_not_of("0123456789") != std::string::npos) {
+        return;
+    }
+    const uint64_t sequence = std::strtoull(sequenceText.c_str(), nullptr, 10);
+    if (sequence <= g_lastCommand) return;
+
+    const std::string command = lines[1];
+    // The file may be read while it is being written.  A command without a
+    // name is not a command, and it must not consume the sequence number.
+    if (command.empty()) return;
+    g_lastCommand = sequence;
+
+    std::string argument = lines.size() > 2 ? lines[2] : std::string();
+    while (!argument.empty() && (argument.back() == '\r' || argument.back() == '\n')) {
+        argument.pop_back();
+    }
+    TraceEngine(L"command file command=" + ierb::ToWString(command) +
+                L" argument=" + ierb::ToWString(argument));
+    ExecuteAutomationCommand(ierb::ToWString(command), ierb::ToWString(argument));
+}
+
+void ExecuteAutomationCommand(const std::wstring& command, const std::wstring& argument) {
+    if (command == L"navigate") {
+        NavigateActive(argument);
+    } else if (command == L"newtab") {
+        AddTab(argument, true);
+    } else if (command == L"back") {
+        DoBack();
+    } else if (command == L"forward") {
+        DoForward();
+    } else if (command == L"stop") {
+        DoStop();
+    } else if (command == L"reload") {
+        DoReload();
+    } else if (command.compare(0, 6, L"select") == 0) {
+        const int index = static_cast<int>(wcstol(argument.c_str(), nullptr, 10));
+        if (index >= 0) SelectTab(static_cast<size_t>(index));
+    } else if (command == L"devtools") {
+        const ierb::app::Tab* t = ActiveTab();
+        if (t && t->handle) HostShowDevTools(t->handle, g_frame.hwnd);
+    }
 }
 
 void DoReload() {
@@ -737,26 +827,24 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COPYDATA: {
             // The automation channel.  It is only open when the proof of
             // concept mode asked for it.
-            if (!g_automation) return 0;
             auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lp);
+            TraceEngine(std::wstring(L"WM_COPYDATA dwData=") +
+                        (cds ? std::to_wstring(cds->dwData) : L"none") +
+                        L" cbData=" + (cds ? std::to_wstring(cds->cbData) : L"0") +
+                        L" automation=" + (g_automation ? L"1" : L"0"));
+            if (!g_automation) return 0;
             if (!cds || !cds->lpData || cds->cbData < sizeof(ierb::CopyDataText)) return 1;
             const auto* data = reinterpret_cast<const ierb::CopyDataText*>(cds->lpData);
             const std::wstring text(data->text);
             if (cds->dwData == ierb::IERB_NAVIGATE) {
-                NavigateActive(text);
+                ExecuteAutomationCommand(L"navigate", text);
             } else if (cds->dwData == ierb::IERB_NEWTAB) {
-                AddTab(text, true);
+                ExecuteAutomationCommand(L"newtab", text);
             } else if (cds->dwData == ierb::IERB_COMMAND) {
-                if (text == L"back") DoBack();
-                else if (text == L"forward") DoForward();
-                else if (text == L"stop") DoStop();
-                else if (text == L"reload") DoReload();
-                else if (text.compare(0, 7, L"select:") == 0) {
-                    const int index = static_cast<int>(wcstol(text.c_str() + 7, nullptr, 10));
-                    if (index >= 0) SelectTab(static_cast<size_t>(index));
-                } else if (text == L"devtools") {
-                    const ierb::app::Tab* t = ActiveTab();
-                    if (t && t->handle) HostShowDevTools(t->handle, hwnd);
+                if (text.compare(0, 7, L"select:") == 0) {
+                    ExecuteAutomationCommand(L"select", text.substr(7));
+                } else {
+                    ExecuteAutomationCommand(text, L"");
                 }
             }
             return 1;
@@ -768,6 +856,11 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == kIdAutoClose) {
                 KillTimer(hwnd, kIdAutoClose);
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                return 0;
+            }
+            if (wp == kIdCommandPoll) {
+                PollCommandFile();
+                return 0;
             }
             return 0;
         case WM_PAINT: {
@@ -875,6 +968,12 @@ void EnableAutomation(bool enabled) {
     g_automation = enabled;
 }
 
+// Sets the file the automation commands are read from.  The frame polls the
+// file, so a test can drive the browser without sending a window message.
+void SetCommandFile(const std::wstring& path) {
+    g_commandFile = path;
+}
+
 HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeconds) {
     WNDCLASSEXW tabClass = {0};
     tabClass.cbSize = sizeof(tabClass);
@@ -913,6 +1012,9 @@ HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeco
 
     if (autoCloseSeconds > 0) {
         SetTimer(hwnd, kIdAutoClose, static_cast<UINT>(autoCloseSeconds) * 1000, NULL);
+    }
+    if (!g_commandFile.empty()) {
+        SetTimer(hwnd, kIdCommandPoll, 200, NULL);
     }
     return hwnd;
 }

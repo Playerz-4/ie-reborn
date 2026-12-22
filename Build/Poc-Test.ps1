@@ -45,9 +45,10 @@ if (-not (Test-Path $exe)) {
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 $sessionFile = Join-Path (Resolve-Path $LogDir).Path 'session.json'
 $traceFile = Join-Path (Resolve-Path $LogDir).Path 'engine-trace.log'
+$commandFile = Join-Path (Resolve-Path $LogDir).Path 'command.txt'
 $stdout = Join-Path $LogDir 'poc.stdout.log'
 $stderr = Join-Path $LogDir 'poc.stderr.log'
-Remove-Item $sessionFile, $traceFile -ErrorAction SilentlyContinue
+Remove-Item $sessionFile, $traceFile, $commandFile -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -106,6 +107,17 @@ function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($struct)
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($copy.lpData)
     }
+}
+
+# The command channel.  The browser polls the command file, so the test does
+# not depend on a window message that has to carry data between processes.
+$script:commandSequence = 0
+function Send-Command([string]$command, [string]$argument = '') {
+    $script:commandSequence++
+    $payload = "$script:commandSequence`n$command`n$argument`n"
+    $encoding = New-Object System.Text.UTF8Encoding -ArgumentList $false
+    [System.IO.File]::WriteAllText($commandFile, $payload, $encoding)
+    Write-Host "POC: sent the command '$command' $argument"
 }
 
 # Publishes a diagnostic as a workflow annotation.
@@ -202,6 +214,7 @@ Write-Host "POC: launching $exe with $Url"
 $process = Start-Process -FilePath $exe `
                           -ArgumentList @("--url=$Url", "--session-file=$sessionFile",
                                           "--trace-file=$traceFile",
+                                          "--command-file=$commandFile",
                                           '--poc', "--poc-timeout=$AutoCloseSeconds") `
                           -WorkingDirectory (Resolve-Path $BuildDir).Path `
                           -RedirectStandardOutput $stdout `
@@ -307,7 +320,7 @@ try {
 
     # -- 4. the navigation buttons ------------------------------------------
     $expectedUrl = $SecondUrl
-    Send-Automation $window $script:IERB_NAVIGATE $SecondUrl
+    Send-Command 'navigate' $SecondUrl
     $state = Wait-Session { param($s) $s.url -eq $expectedUrl } 90 'the second page to load' 
     if ($null -eq $state) {
         Publish-Diagnostic 'the second page never finished loading' ((Get-Content $sessionFile -Raw).Trim())
@@ -318,22 +331,30 @@ try {
         Assert-True ($state.can_go_back -eq $true) 'the back button became available after the navigation'
     }
 
-    Send-Automation $window $script:IERB_COMMAND 'back'
+    Send-Command 'back'
     $state = Wait-Session { param($s) $s.can_go_forward -eq $true } 60 'the back button to work'
     Assert-True ($null -ne $state -and $state.can_go_forward -eq $true) 'the back button went back in the history'
 
-    Send-Automation $window $script:IERB_COMMAND 'forward'
+    Send-Command 'forward'
     $state = Wait-Session { param($s) $s.url -eq $expectedUrl } 60 'the forward button to work' 
     Assert-True ($null -ne $state -and $state.url -eq $SecondUrl) 'the forward button went forward in the history'
 
     # -- 5. the tab system --------------------------------------------------
-    Send-Automation $window $script:IERB_NEWTAB $Url
+    Send-Command 'newtab' $Url
     $state = Wait-Session { param($s) $s.tab_count -eq 2 } 60 'the second tab to open'
     Assert-True ($null -ne $state -and $state.tab_count -eq 2) 'a second tab was opened'
 
+    # The tab is selected through the file channel first, so that the
+    # selection through the window message is a real change and not a
+    # coincidence.
+    Send-Command 'select' '1'
+    $state = Wait-Session { param($s) $s.active_tab -eq 1 } 30 'the second tab to be selected'
+    Assert-True ($null -ne $state -and $state.active_tab -eq 1) 'the second tab was selected'
+
+    # The window message channel carries the same commands.
     Send-Automation $window $script:IERB_COMMAND 'select:0'
     $state = Wait-Session { param($s) $s.active_tab -eq 0 } 30 'the first tab to be selected'
-    Assert-True ($null -ne $state -and $state.active_tab -eq 0) 'the first tab was selected again'
+    Assert-True ($null -ne $state -and $state.active_tab -eq 0) 'the first tab was selected again through the window message channel'
 
     $state = Read-Session
     if ($state) {
