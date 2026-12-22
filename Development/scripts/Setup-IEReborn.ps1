@@ -61,18 +61,46 @@ Write-Host 'Enabling IE Reborn (per-user HKCU registration)...'
 & (Join-Path $PSScriptRoot 'Enable-IEReborn.ps1')
 
 if (-not $NoLaunch) {
-    $ie = Join-Path ${env:ProgramFiles} 'Internet Explorer\iexplore.exe'
-    if (-not (Test-Path $ie)) { $ie = Join-Path ${env:ProgramFiles(x86)} 'Internet Explorer\iexplore.exe' }
-    if (-not (Test-Path $ie)) { throw 'Internet Explorer executable was not found on this system.' }
+    $launcher = Join-Path $root 'Launch-IEReborn.vbs'
+    if (Test-Path $launcher) {
+        Write-Host "Launching IE Reborn: $Url"
+        Start-Process -FilePath 'wscript.exe' -ArgumentList @("`"$launcher`"", "`"$Url`"")
+    } else {
+        $ie = Join-Path ${env:ProgramFiles} 'Internet Explorer\iexplore.exe'
+        if (-not (Test-Path $ie)) { $ie = Join-Path ${env:ProgramFiles(x86)} 'Internet Explorer\iexplore.exe' }
+        if (-not (Test-Path $ie)) { throw 'Internet Explorer executable was not found on this system.' }
+        Get-Process iexplore -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+        Write-Host "Launching Internet Explorer: $Url"
+        Start-Process -FilePath $ie -ArgumentList $Url
+    }
+}
 
-    Get-Process iexplore -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 500
-    Write-Host "Launching Internet Explorer: $Url"
-    Start-Process -FilePath $ie -ArgumentList $Url
+# Create a per-user desktop shortcut so IE Reborn feels like its own app.
+try {
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    if ($desktop -and (Test-Path $desktop)) {
+        $shortcutPath = Join-Path $desktop 'IE Reborn.lnk'
+        $wsh = New-Object -ComObject WScript.Shell
+        $sc = $wsh.CreateShortcut($shortcutPath)
+        $sc.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
+        $sc.Arguments = '"' + (Join-Path $root 'Launch-IEReborn.vbs') + '"'
+        $sc.WorkingDirectory = $root
+        $sc.Description = 'IE Reborn - Internet Explorer frame with Chromium (CEF) content'
+        $ieIcon = Join-Path ${env:ProgramFiles} 'Internet Explorer\iexplore.exe'
+        if (-not (Test-Path $ieIcon)) { $ieIcon = Join-Path ${env:ProgramFiles(x86)} 'Internet Explorer\iexplore.exe' }
+        if (Test-Path $ieIcon) { $sc.IconLocation = "$ieIcon,0" }
+        $sc.Save()
+        Write-Host "Desktop shortcut: $shortcutPath"
+    }
+} catch {
+    Write-Warning "Could not create desktop shortcut: $($_.Exception.Message)"
 }
 
 Write-Host ''
 Write-Host 'IE Reborn setup finished.'
-Write-Host 'If you still see normal IE/Trident content, the BHO overlay did not attach.'
+Write-Host 'Launch it with: Launch-IEReborn.vbs (or the "IE Reborn" desktop shortcut).'
+Write-Host 'If you still see normal IE/Trident content, the Chromium overlay BHO did not attach.'
+Write-Host 'If Edge opens instead, Windows is forcing the IE-to-Edge redirect on this PC (policy/system-level).'
 Write-Host 'Check %LOCALAPPDATA%\IE-Reborn\cef.log and Windows Event Viewer.'
 Write-Host 'To undo: powershell -ExecutionPolicy Bypass -File .\Development\scripts\Disable-IEReborn.ps1'
