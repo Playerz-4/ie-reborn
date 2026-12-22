@@ -17,6 +17,8 @@ class IEComSink;
 class IEComController {
  public:
   using NavigateCallback = std::function<void(const std::wstring& url)>;
+  enum class Command { Back, Forward, Refresh, Stop };
+  using CommandCallback = std::function<void(Command cmd)>;
 
   IEComController() = default;
   ~IEComController();
@@ -25,12 +27,15 @@ class IEComController {
   void Refresh();
   void Detach();
   void SetNavigateCallback(NavigateCallback cb) { on_navigate_ = std::move(cb); }
+  void SetCommandCallback(CommandCallback cb) { on_command_ = std::move(cb); }
   bool SetAddressBarText(const std::wstring& url);
   bool SetFrameTitle(const std::wstring& title);
 
   IWebBrowser2* browser() const { return browser_; }
   HWND ie_frame() const { return ie_frame_; }
   int advised_count() const { return static_cast<int>(cookies_.size()); }
+
+  void HandleCommand(Command cmd);
 
  private:
   friend class IEComSink;
@@ -43,6 +48,8 @@ class IEComController {
   std::vector<IEComSink*> sinks_;
   std::vector<IWebBrowser2*> browsers_;
   NavigateCallback on_navigate_;
+  CommandCallback on_command_;
+  HWINEVENTHOOK win_event_hook_ = nullptr;
 };
 
 }  // namespace companion

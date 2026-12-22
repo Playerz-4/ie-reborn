@@ -363,6 +363,16 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
         CefRefPtr<CefFrame> frame = active->browser->GetMainFrame();
         if (frame) frame->LoadURL(url);
       });
+      iecom.SetCommandCallback([&tab_manager](IEComController::Command cmd) {
+        TabEntry* active = tab_manager.active();
+        if (!active || !active->browser) return;
+        switch (cmd) {
+          case IEComController::Command::Back: if (active->browser->CanGoBack()) active->browser->GoBack(); break;
+          case IEComController::Command::Forward: if (active->browser->CanGoForward()) active->browser->GoForward(); break;
+          case IEComController::Command::Refresh: active->browser->Reload(); break;
+          case IEComController::Command::Stop: active->browser->StopLoad(); break;
+        }
+      });
     }
     g_iecom = &iecom;
     g_handler = nullptr; // multi-tab: handlers owned per tab

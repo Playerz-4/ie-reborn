@@ -3,14 +3,20 @@
 
 #include <ole2.h>
 #include <oleauto.h>
+#include <oleacc.h>
 #include <exdispid.h>
 #include <shlguid.h>
 #include <sstream>
 #include <vector>
 
+#include <oleacc.h>
+#pragma comment(lib, "Oleacc.lib")
+
 namespace companion {
 
 namespace {
+IEComController* g_com = nullptr;
+
 std::wstring BstrToW(BSTR b) {
   if (!b) return L"";
   return std::wstring(b, SysStringLen(b));
@@ -23,11 +29,47 @@ bool IsNavigableUrl(const std::wstring& url) {
   if (url.rfind(L"res://", 0) == 0) return false;
   return true;
 }
+
+void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild,
+                           DWORD dwEventThread, DWORD dwmsEventTime) {
+  (void)dwEventThread; (void)dwmsEventTime;
+  if (event != EVENT_OBJECT_INVOKED) return;
+  if (!g_com) return;
+  // Only handle events from IE process window tree.
+  if (!hwnd) return;
+  HWND root = GetAncestor(hwnd, GA_ROOT);
+  if (root != g_com->ie_frame()) return;
+
+  IAccessible* acc = nullptr;
+  VARIANT child; VariantInit(&child);
+  HRESULT hr = AccessibleObjectFromEvent(hwnd, idObject, idChild, &acc, &child);
+  if (FAILED(hr) || !acc) return;
+
+  BSTR name = nullptr;
+  acc->get_accName(child, &name);
+  std::wstring n = BstrToW(name);
+  if (name) SysFreeString(name);
+  acc->Release();
+
+  if (n.empty()) return;
+  // Match common IE toolbar button names (EN locale; best-effort).
+  if (n == L"Back" || n == L"Back (Alt + Left Arrow)") {
+    LogLine("UIHOOK Back"); if (g_com) { /* callback */ }
+  }
+  // We'll dispatch via controller below.
+  if (g_com) {
+    if (n == L"Back" || n.find(L"Back") == 0) g_com->HandleCommand(IEComController::Command::Back);
+    else if (n == L"Forward" || n.find(L"Forward") == 0) g_com->HandleCommand(IEComController::Command::Forward);
+    else if (n == L"Refresh" || n.find(L"Refresh") == 0) g_com->HandleCommand(IEComController::Command::Refresh);
+    else if (n == L"Stop" || n.find(L"Stop") == 0) g_com->HandleCommand(IEComController::Command::Stop);
+  }
+}
 }  // namespace
 
 class IEComSink : public IDispatch {
  public:
   explicit IEComSink(IEComController* owner) : owner_(owner) {}
+  void DetachOwner() { owner_ = nullptr; }
 
   // IUnknown
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
@@ -40,9 +82,9 @@ class IEComSink : public IDispatch {
     *ppv = nullptr;
     return E_NOINTERFACE;
   }
-  ULONG STDMETHODCALLTYPE AddRef() override { return ++ref_; }
+  ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&ref_); }
   ULONG STDMETHODCALLTYPE Release() override {
-    ULONG r = --ref_;
+    ULONG r = InterlockedDecrement(&ref_);
     if (r == 0) delete this;
     return r;
   }
@@ -58,16 +100,20 @@ class IEComSink : public IDispatch {
       VARIANT* vUrl = &pDispParams->rgvarg[pDispParams->cArgs - 2]; // URL
       VARIANT* vCancel = &pDispParams->rgvarg[0]; // Cancel
       std::wstring url;
-      if (vUrl->vt == (VT_BYREF | VT_VARIANT) && vUrl->pvarVal && vUrl->pvarVal->vt == VT_BSTR) {
+      if (vUrl && vUrl->vt == (VT_BYREF | VT_VARIANT) && vUrl->pvarVal && vUrl->pvarVal->vt == VT_BSTR) {
         url = BstrToW(vUrl->pvarVal->bstrVal);
-      } else if (vUrl->vt == VT_BSTR) {
+      } else if (vUrl && vUrl->vt == VT_BSTR) {
         url = BstrToW(vUrl->bstrVal);
       }
       bool cancel = false;
-      if (owner_) owner_->HandleBeforeNavigate2(url, &cancel);
+      if (owner_ && !url.empty()) owner_->HandleBeforeNavigate2(url, &cancel);
       if (cancel && vCancel) {
         if (vCancel->vt == (VT_BYREF | VT_BOOL) && vCancel->pboolVal) {
           *vCancel->pboolVal = VARIANT_TRUE;
+        } else if (vCancel->vt == (VT_BYREF | VT_VARIANT) && vCancel->pvarVal) {
+          VariantClear(vCancel->pvarVal);
+          vCancel->pvarVal->vt = VT_BOOL;
+          vCancel->pvarVal->boolVal = VARIANT_TRUE;
         } else if (vCancel->vt == VT_BOOL) {
           vCancel->boolVal = VARIANT_TRUE;
         }
@@ -78,8 +124,8 @@ class IEComSink : public IDispatch {
   }
 
  private:
-  ULONG ref_ = 1;
-  IEComController* owner_;
+  volatile LONG ref_ = 1;
+  IEComController* owner_ = nullptr;
 };
 
 IEComController::~IEComController() { Detach(); }
@@ -146,6 +192,15 @@ bool IEComController::AttachToFrame(HWND ie_frame) {
     return browser_ != nullptr;
   }
   { std::ostringstream out; out << "COM DWebBrowserEvents2 advised count=" << advised; LogLine(out.str()); }
+
+  g_com = this;
+  if (!win_event_hook_) {
+    DWORD pid = 0; GetWindowThreadProcessId(ie_frame_, &pid);
+    win_event_hook_ = SetWinEventHook(EVENT_OBJECT_INVOKED, EVENT_OBJECT_INVOKED, nullptr,
+                                      &WinEventProc, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    if (win_event_hook_) LogLine("COM WinEventHook installed");
+    else LogLine("COM WinEventHook failed");
+  }
   return true;
 }
 
@@ -213,8 +268,13 @@ void IEComController::Refresh() {
 }
 
 void IEComController::Detach() {
+  if (win_event_hook_) { UnhookWinEvent(win_event_hook_); win_event_hook_ = nullptr; }
+  if (g_com == this) g_com = nullptr;
+  for (auto* s : sinks_) { if (s) s->DetachOwner(); }
   for (size_t i = 0; i < cps_.size(); ++i) {
-    if (cps_[i] && i < cookies_.size() && cookies_[i]) cps_[i]->Unadvise(cookies_[i]);
+    if (cps_[i] && i < cookies_.size() && cookies_[i]) {
+      cps_[i]->Unadvise(cookies_[i]);
+    }
   }
   for (auto* s : sinks_) { if (s) s->Release(); }
   for (auto* cp : cps_) { if (cp) cp->Release(); }
@@ -237,6 +297,14 @@ void IEComController::HandleBeforeNavigate2(const std::wstring& url, bool* cance
     on_navigate_(url);
     LogLine("COM canceled Trident navigation and routed to Chromium");
   }
+}
+
+void IEComController::HandleCommand(Command cmd) {
+  if (!on_command_) return;
+  const char* name = "unknown";
+  switch (cmd) { case Command::Back: name="Back"; break; case Command::Forward: name="Forward"; break; case Command::Refresh: name="Refresh"; break; case Command::Stop: name="Stop"; break; }
+  LogLine(std::string("COM command ") + name);
+  on_command_(cmd);
 }
 
 bool IEComController::SetAddressBarText(const std::wstring& url) {
