@@ -154,11 +154,12 @@ jobs:
             Write-Host "::error title=CMake configure failed::cmake returned $LASTEXITCODE"
             exit $LASTEXITCODE
           }
-          cmake --build build/x64 --config Release --target IERebornBHO IERebornBrowser
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error title=Compilation failed::cmake --build returned $LASTEXITCODE"
-            exit $LASTEXITCODE
-          }
+          ./Build/Build-Step.ps1 `
+            -BuildDir 'build/x64' `
+            -Configuration Release `
+            -Targets IERebornBHO,IERebornBrowser `
+            -LogPath 'build/x64/build.log'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check the Chromium API surface used by the project
         shell: pwsh

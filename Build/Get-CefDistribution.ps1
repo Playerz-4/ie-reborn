@@ -209,6 +209,7 @@ function Expand-Archive([string]$Archive, [string]$Work) {
     return $top.FullName
 }
 
+try {
 Write-Step "Resolving the pinned Chromium distribution"
 $file = Resolve-CefArchive -IndexUrl $IndexUrl -Platform $Platform -Version $Version -Distribution $Distribution
 Write-Host "    archive   : $($file.Name)"
@@ -252,3 +253,8 @@ try {
 }
 
 Write-Step "Chromium distribution ready at $Destination"
+} catch {
+    Write-Host "::error title=Chromium acquisition failed::$($_.Exception.Message)"
+    Write-Host $_.ScriptStackTrace
+    exit 1
+}

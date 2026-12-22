@@ -108,12 +108,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake --build "build/${{ matrix.arch }}" --config Release `
-            --target IERebornBHO IERebornBrowser
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error title=Compilation failed::cmake --build returned $LASTEXITCODE"
-            exit $LASTEXITCODE
-          }
+          ./Build/Build-Step.ps1 `
+            -BuildDir "build/${{ matrix.arch }}" `
+            -Configuration Release `
+            -Targets IERebornBHO,IERebornBrowser `
+            -LogPath "build/${{ matrix.arch }}/build.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Stage the artifacts
         shell: pwsh
