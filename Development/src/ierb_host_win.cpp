@@ -1,11 +1,13 @@
 #include "ierb_host.h"
 #include "ierb_config.h"
 #include "ierb_dialogs.h"
+#include "ierb_frame.h"
 #include "include/base/cef_logging.h"
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version_info.h"
 #include "include/wrapper/cef_library_loader.h"
 #include <cstdlib>
+#include <shellapi.h>
 #include <string>
 
 extern CefRefPtr<IERebornClient> g_client;
@@ -30,6 +32,23 @@ std::wstring ArgValue(LPCWSTR cmdLine, const wchar_t* name) {
 HWND HwndFromHex(const std::wstring& value) {
     if (value.empty()) return NULL;
     return reinterpret_cast<HWND>(wcstoull(value.c_str(), NULL, 16));
+}
+
+std::wstring FirstUrlArg(LPCWSTR cmdLine) {
+    if (!cmdLine) return L"";
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(cmdLine, &argc);
+    if (!argv) return L"";
+    std::wstring result;
+    for (int i = 1; i < argc; ++i) {
+        std::wstring a(argv[i]);
+        if (!a.empty() && a.front() != L'-' && a.front() != L'/') {
+            result = a;
+            break;
+        }
+    }
+    LocalFree(argv);
+    return result;
 }
 
 std::wstring SanitizeProfileName(const std::wstring& value) {
@@ -71,7 +90,6 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
                                                int nCmdShow,
                                                void* sandbox_info,
                                                cef_version_info_t* version_info) {
-    UNREFERENCED_PARAMETER(nCmdShow);
     CefMainArgs args(hInstance);
     CefRefPtr<IERebornApp> app = new IERebornApp();
 
@@ -116,16 +134,22 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
 
     HWND container = HwndFromHex(ArgValue(lpCmdLine, L"container"));
     std::wstring url = ArgValue(lpCmdLine, L"url");
+    if (url.empty()) url = FirstUrlArg(lpCmdLine);
     if (url.empty()) url = L"about:blank";
 
     g_client = new IERebornClient(container);
-    g_client->CreateBrowser(container, url);
-    HWND msgWindow = CreateHostMessageWindow(container);
-
-    if (msgWindow && container) {
-        wchar_t hex[32] = {0};
-        swprintf_s(hex, L"%p", (void*)msgWindow);
-        ierb::SendText(container, ierb::IERB_HOST_READY, hex);
+    if (container) {
+        // BHO overlay mode: render inside the real IE window's container HWND.
+        g_client->CreateBrowser(container, url);
+        HWND msgWindow = CreateHostMessageWindow(container);
+        if (msgWindow) {
+            wchar_t hex[32] = {0};
+            swprintf_s(hex, L"%p", (void*)msgWindow);
+            ierb::SendText(container, ierb::IERB_HOST_READY, hex);
+        }
+    } else {
+        // Standalone IE Reborn application: native IE11-style frame + CEF content.
+        if (!ierb::frame::CreateFrame(nCmdShow, url)) return 3;
     }
 
     CefRunMessageLoop();

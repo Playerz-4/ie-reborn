@@ -56,6 +56,12 @@ if (-not (Test-Stage 'x64') -and -not (Test-Stage 'x86')) {
 
 Write-Host 'Creating toolbar icons...'
 & (Join-Path $PSScriptRoot 'Create-Icons.ps1')
+$iconDir = Join-Path $dev 'build\icons'
+$appIcons = Join-Path $env:LOCALAPPDATA 'IE-Reborn\icons'
+if (Test-Path $iconDir) {
+    New-Item -ItemType Directory -Force $appIcons | Out-Null
+    Copy-Item -Path (Join-Path $iconDir '*.ico') -Destination $appIcons -Force
+}
 
 Write-Host 'Enabling IE Reborn (per-user HKCU registration)...'
 & (Join-Path $PSScriptRoot 'Enable-IEReborn.ps1')

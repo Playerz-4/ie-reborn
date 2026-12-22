@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <map>
 #include <string>
+#include <vector>
 #include "include/cef_app.h"
 #include "include/cef_client.h"
 #include "include/cef_life_span_handler.h"
@@ -13,6 +14,20 @@
 
 HWND CreateHostMessageWindow(HWND container);
 void SetHostContainer(HWND container);
+
+// Host API used by the standalone IE11-style frame (opaque CefBrowser*).
+void* HostCreateBrowser(HWND parent, const wchar_t* url);
+void HostNavigate(void* browser, const wchar_t* url);
+void HostGoBack(void* browser);
+void HostGoForward(void* browser);
+void HostStop(void* browser);
+void HostReload(void* browser);
+void HostResize(void* browser, int width, int height);
+void HostSetActiveBrowser(void* browser);
+void HostShowDevTools(void* browser, HWND parent);
+void HostZoom(void* browser, int step);
+void HostCommand(void* browser, const wchar_t* command);
+void HostCloseBrowser(void* browser);
 
 class IERebornApp : public CefApp, public CefBrowserProcessHandler {
 public:
@@ -72,6 +87,9 @@ public:
     void Command(const std::wstring& command);
     void ControlDownload(uint32_t id, const std::wstring& action);
     void Close();
+    const std::vector<CefRefPtr<CefBrowser>>& GetBrowsers() const { return m_browsers; }
+    void SetActiveBrowser(CefRefPtr<CefBrowser> browser) { m_browser = browser; }
+    void ShowDevToolsFor(CefRefPtr<CefBrowser> browser, HWND parent);
 
 private:
     void WriteDownloadRecord(CefRefPtr<CefDownloadItem> item, const std::wstring& state);
@@ -79,6 +97,7 @@ private:
 
     HWND m_container;
     CefRefPtr<CefBrowser> m_browser;
+    std::vector<CefRefPtr<CefBrowser>> m_browsers;
     std::wstring m_currentUrl;
     std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> m_downloads;
 

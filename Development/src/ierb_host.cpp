@@ -1,6 +1,7 @@
 #include "ierb_host.h"
 #include "ierb_config.h"
 #include "ierb_dialogs.h"
+#include "ierb_frame.h"
 #include <algorithm>
 #include <cstdio>
 #include <map>
@@ -127,16 +128,28 @@ void IERebornApp::OnBeforeCommandLineProcessing(const CefString& process_type,
 IERebornClient::IERebornClient(HWND container) : m_container(container) {}
 
 void IERebornClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
+    m_browsers.push_back(browser);
     m_browser = browser;
-    SendStatus(L"Chromium ready");
+    if (m_container) {
+        SendStatus(L"Chromium ready");
+    } else {
+        ierb::frame::OnBrowserCreated(browser.get(), L"New Tab");
+    }
 }
 
-void IERebornClient::OnBeforeClose(CefRefPtr<CefBrowser>) {
-    m_browser = nullptr;
+void IERebornClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+    m_browsers.erase(std::remove(m_browsers.begin(), m_browsers.end(), browser), m_browsers.end());
+    if (m_browser == browser) m_browser = m_browsers.empty() ? nullptr : m_browsers.front();
+    if (!m_container) ierb::frame::OnBrowserClosed(browser.get());
 }
 
-void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser>, bool isLoading, bool, bool) {
-    SendStatus(isLoading ? L"Loading..." : L"Done");
+void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading,
+                                          bool canGoBack, bool canGoForward) {
+    if (m_container) {
+        SendStatus(isLoading ? L"Loading..." : L"Done");
+    } else {
+        ierb::frame::OnLoadStateChanged(browser.get(), isLoading, canGoBack, canGoForward);
+    }
 }
 
 void IERebornClient::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
@@ -146,8 +159,10 @@ void IERebornClient::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
     SendStatus(text);
 }
 
-void IERebornClient::OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) {
-    if (m_container) ierb::SendText(m_container, ierb::IERB_TITLE, ierb::ToWString(title.ToString()));
+void IERebornClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
+    std::wstring t = ierb::ToWString(title.ToString());
+    if (m_container) ierb::SendText(m_container, ierb::IERB_TITLE, t);
+    else ierb::frame::OnTitleChanged(browser.get(), t);
 }
 
 bool IERebornClient::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
@@ -197,6 +212,18 @@ void IERebornClient::CreateBrowser(HWND parent, const std::wstring& url) {
     CefBrowserSettings settings;
     CefBrowserHost::CreateBrowser(info, this, ierb::ToUtf8(url), settings, nullptr, nullptr);
 }
+
+namespace {
+
+CefRefPtr<CefBrowser> FindOwnedBrowser(void* raw) {
+    if (!g_client || !raw) return nullptr;
+    for (const auto& b : g_client->GetBrowsers()) {
+        if (b.get() == raw) return b;
+    }
+    return nullptr;
+}
+
+} // namespace
 
 void IERebornClient::Navigate(const std::wstring& url) {
     if (!m_browser || url.empty()) return;
@@ -269,9 +296,96 @@ void IERebornClient::WriteDownloadRecord(CefRefPtr<CefDownloadItem> item, const 
 }
 
 void IERebornClient::ShowDevTools() {
-    if (!m_browser) return;
+    ShowDevToolsFor(m_browser, m_container);
+}
+
+void IERebornClient::ShowDevToolsFor(CefRefPtr<CefBrowser> browser, HWND parent) {
+    if (!browser) return;
     CefWindowInfo info;
-    info.SetAsPopup(m_container, L"IE Reborn - Developer Tools");
+    info.SetAsPopup(parent ? parent : m_container, L"IE Reborn - Developer Tools");
     CefBrowserSettings settings;
-    m_browser->GetHost()->ShowDevTools(info, this, settings, CefPoint());
+    browser->GetHost()->ShowDevTools(info, this, settings, CefPoint());
+}
+
+void* HostCreateBrowser(HWND parent, const wchar_t* url) {
+    if (!g_client || !parent) return nullptr;
+    RECT rc = {0};
+    GetClientRect(parent, &rc);
+    CefWindowInfo info;
+    info.SetAsChild(parent, CefRect(0, 0, std::max(1, (int)rc.right), std::max(1, (int)rc.bottom)));
+    CefBrowserSettings settings;
+    CefRefPtr<CefBrowser> browser = CefBrowserHost::CreateBrowser(
+        info, g_client, ierb::ToUtf8(url ? url : L"about:blank"), settings, nullptr, nullptr);
+    return browser ? browser.get() : nullptr;
+}
+
+void HostNavigate(void* raw, const wchar_t* url) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (b && url && b->GetMainFrame()) b->GetMainFrame()->LoadURL(ierb::ToUtf8(url));
+}
+
+void HostGoBack(void* raw) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (b) b->GoBack();
+}
+
+void HostGoForward(void* raw) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (b) b->GoForward();
+}
+
+void HostStop(void* raw) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (b) b->StopLoad();
+}
+
+void HostReload(void* raw) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (b) b->Reload();
+}
+
+void HostResize(void* raw, int width, int height) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (!b || width <= 0 || height <= 0) return;
+    CefWindowHandle hwnd = b->GetHost()->GetWindowHandle();
+    if (hwnd) SetWindowPos(hwnd, NULL, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    b->GetHost()->WasResized();
+}
+
+void HostSetActiveBrowser(void* raw) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (g_client && b) g_client->SetActiveBrowser(b);
+}
+
+void HostShowDevTools(void* raw, HWND parent) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (g_client && b) g_client->ShowDevToolsFor(b, parent);
+}
+
+void HostZoom(void* raw, int step) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (!b) return;
+    if (step == 0) { b->GetHost()->SetZoomLevel(0.0); return; }
+    b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + step * 0.5);
+}
+
+void HostCommand(void* raw, const wchar_t* command) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (!b || !command) return;
+    std::wstring cmd(command);
+    CefRefPtr<CefFrame> frame = b->GetMainFrame();
+    if (cmd == L"selectall" && frame) {
+        frame->ExecuteJavaScript(L"document.execCommand('selectAll');", frame->GetURL(), 0);
+    } else if (cmd == L"saveas" && frame) {
+        frame->ExecuteJavaScript(L"window.print();", frame->GetURL(), 0);
+    } else if (cmd == L"print" && b) {
+        b->GetHost()->Print();
+    } else if (g_client) {
+        g_client->Command(cmd);
+    }
+}
+
+void HostCloseBrowser(void* raw) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (b) b->GetHost()->TryCloseBrowser();
 }

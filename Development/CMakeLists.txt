@@ -84,6 +84,8 @@ add_library(IERebornBrowser SHARED
   src/ierb_host_win.cpp
   src/ierb_dialogs.h
   src/ierb_dialogs.cpp
+  src/ierb_frame.h
+  src/ierb_frame.cpp
 )
 set_target_properties(IERebornBrowser PROPERTIES
   OUTPUT_NAME "IERebornBrowser"
@@ -99,7 +101,7 @@ target_link_libraries(IERebornBrowser
   libcef_lib
   libcef_dll_wrapper
   ${CEF_STANDARD_LIBS}
-  advapi32.lib comdlg32.lib shell32.lib ole32.lib user32.lib
+  advapi32.lib comctl32.lib comdlg32.lib shell32.lib ole32.lib user32.lib
 )
 
 COPY_SINGLE_FILE(IERebornBrowser
