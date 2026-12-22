@@ -127,6 +127,7 @@ std::wstring Serialize(const State& state) {
     out += L",\"can_go_forward\":" + std::wstring(state.can_go_forward ? L"true" : L"false");
     out += L",\"tab_count\":" + std::to_wstring(state.tab_count);
     out += L",\"active_tab\":" + std::to_wstring(state.active_tab);
+    out += L",\"frame_handle\":" + std::to_wstring(state.frame_handle);
     out += L",\"load_time_ms\":" + std::to_wstring(state.load_time_ms);
     out += L",\"engine\":\"" + JsonEscape(state.engine) + L"\"";
     out += L",\"engine_version\":\"" + JsonEscape(state.engine_version) + L"\"";
@@ -162,6 +163,7 @@ bool Deserialize(const std::wstring& line, State* out) {
     state.can_go_forward = JsonBool(trimmed, L"can_go_forward", false);
     state.tab_count = static_cast<int>(JsonInt(trimmed, L"tab_count", 0));
     state.active_tab = static_cast<int>(JsonInt(trimmed, L"active_tab", 0));
+    state.frame_handle = static_cast<uint64_t>(JsonInt(trimmed, L"frame_handle", 0));
     state.load_time_ms = JsonInt(trimmed, L"load_time_ms", 0);
     JsonField(trimmed, L"engine", &state.engine);
     JsonField(trimmed, L"engine_version", &state.engine_version);

@@ -643,3 +643,24 @@ TEST(Extensions, Crx3PackagesAreInspected) {
     EXPECT_EQ(info.version, 3);
     EXPECT_EQ(info.payload_offset, static_cast<uint64_t>(20));
 }
+
+TEST(App, TheFrameWindowHandleIsPublished) {
+    FakeEngine engine;
+    Application app;
+    app.SetEngine(&engine);
+    app.AddTab(L"https://example.com", 1);
+
+    EXPECT_EQ(app.FrameHandle(), static_cast<uintptr_t>(0));
+    app.SetFrameHandle(0x1234ABCD);
+    EXPECT_EQ(app.FrameHandle(), static_cast<uintptr_t>(0x1234ABCD));
+    EXPECT_EQ(app.Snapshot().frame_handle, static_cast<uint64_t>(0x1234ABCD));
+
+    std::wstring error;
+    const std::wstring path = ierb::test::TempPath(L"ierb_frame");
+    app.SetSessionPath(path);
+    EXPECT_TRUE(app.PublishSession(&error));
+
+    ierb::session::State read;
+    EXPECT_TRUE(ierb::session::Read(path, &read, &error));
+    EXPECT_EQ(read.frame_handle, static_cast<uint64_t>(0x1234ABCD));
+}

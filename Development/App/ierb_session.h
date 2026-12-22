@@ -82,6 +82,9 @@ struct State {
     // The number of open tabs and the index of the active one.
     int tab_count = 0;
     int active_tab = 0;
+    // The native handle of the IE11-style frame window.  It lets a test
+    // find the window without guessing its class or title.
+    uint64_t frame_handle = 0;
     // The number of milliseconds the last navigation took.
     int64_t load_time_ms = 0;
     // The engine that renders the content.

@@ -334,6 +334,7 @@ session::State Application::Snapshot() const {
     session::State state;
     state.tab_count = static_cast<int>(tabs_.size());
     state.active_tab = tabs_.empty() ? 0 : active_index_;
+    state.frame_handle = static_cast<uint64_t>(frame_handle_);
 
     const Tab* tab = Active();
     if (tab) {

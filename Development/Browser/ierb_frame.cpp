@@ -899,6 +899,10 @@ HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeco
         NULL, NULL, GetModuleHandleW(NULL), NULL);
     if (!hwnd) return NULL;
 
+    // Publish the window handle so that a test can find the IE11-style
+    // frame without guessing its class or its title.
+    g_app.SetFrameHandle(reinterpret_cast<uintptr_t>(hwnd));
+
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
     AddTab(initialUrl, true);

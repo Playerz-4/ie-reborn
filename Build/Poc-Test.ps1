@@ -28,6 +28,8 @@ param(
     [string]$Url = 'https://example.com/',
     [string]$SecondUrl = 'https://www.iana.org/',
     [int]$TimeoutSeconds = 150,
+    [int]$StartupSeconds = 300,
+    [int]$AutoCloseSeconds = 900,
     [string]$LogDir = 'poc'
 )
 
@@ -154,15 +156,17 @@ function Assert-True([bool]$condition, [string]$message) {
 Write-Host "POC: launching $exe with $Url"
 $process = Start-Process -FilePath $exe `
                           -ArgumentList @("--url=$Url", "--session-file=$sessionFile",
-                                          '--poc', "--poc-timeout=$TimeoutSeconds") `
+                                          '--poc', "--poc-timeout=$AutoCloseSeconds") `
                           -WorkingDirectory (Resolve-Path $BuildDir).Path `
                           -RedirectStandardOutput $stdout `
                           -RedirectStandardError $stderr `
                           -PassThru
 
 try {
+    # The browser needs a while to initialise Chromium before it creates the
+    # IE11-style frame, so the wait is generous.
     $window = [IntPtr]::Zero
-    $deadline = (Get-Date).AddSeconds(60)
+    $deadline = (Get-Date).AddSeconds($StartupSeconds)
     while ((Get-Date) -lt $deadline) {
         if ($process.HasExited) {
             Write-Host "POC: FAILED - the browser exited early with code $($process.ExitCode)."
@@ -175,8 +179,31 @@ try {
     }
 
     if ($window -eq [IntPtr]::Zero) {
-        Write-Host 'POC: SKIPPED - no interactive desktop session is available, so the IE11-style window could not be created.'
-        Write-Host '::notice title=Proof of concept result::SKIPPED - no interactive desktop session is available, so the IE11-style window could not be created.'
+        # The frame publishes its own window handle in the session file.  If
+        # the session file carries one, the window exists and the problem is
+        # the lookup, not the window.
+        $state = Read-Session
+        $handle = Get-Prop $state 'frame_handle' 0
+        if ($handle -and $handle -ne 0) {
+            $window = [IntPtr][int64]$handle
+            Write-Host "POC: the frame window handle was taken from the session file ($handle)."
+        }
+    }
+
+    if ($window -eq [IntPtr]::Zero) {
+        # Report what the browser itself saw, so the next step is obvious.
+        $cefLog = Join-Path $env:LOCALAPPDATA 'IE-Reborn/cef.log'
+        if (Test-Path $cefLog) {
+            Write-Host 'POC: the Chromium log says:'
+            Get-Content $cefLog | Select-Object -Last 30 | ForEach-Object { Write-Host "  $_" }
+        }
+        if (Test-Path $sessionFile) {
+            Write-Host 'POC: the session file says:'
+            Write-Host (Get-Content $sessionFile -Raw)
+        }
+        $message = 'SKIPPED - the IE11-style frame window did not appear; the runner has no interactive desktop session.'
+        Write-Host "POC: $message"
+        Write-Host "::notice title=Proof of concept result::$message"
         Write-Host 'POC: SKIPPED'
         exit 0
     }

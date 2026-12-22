@@ -96,6 +96,11 @@ public:
     // navigation policy consults.
     void SetHstsStore(const urlpolicy::HstsStore& store);
 
+    // The native handle of the IE11-style frame window.  The interface
+    // publishes it so that a test can find the window without guessing.
+    void SetFrameHandle(uintptr_t handle) { frame_handle_ = handle; }
+    uintptr_t FrameHandle() const { return frame_handle_; }
+
     // ---------------------------------------------------------------------
     // Session publication
     // ---------------------------------------------------------------------
@@ -236,6 +241,7 @@ private:
     int64_t navigation_started_ms_ = 0;
     theme::Theme theme_;
     extensions::Registry extensions_;
+    uintptr_t frame_handle_ = 0;
 };
 
 } // namespace ierb::app
