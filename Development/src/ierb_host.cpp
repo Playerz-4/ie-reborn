@@ -314,7 +314,7 @@ void* HostCreateBrowser(HWND parent, const wchar_t* url) {
     CefWindowInfo info;
     info.SetAsChild(parent, CefRect(0, 0, std::max(1, (int)rc.right), std::max(1, (int)rc.bottom)));
     CefBrowserSettings settings;
-    CefRefPtr<CefBrowser> browser = CefBrowserHost::CreateBrowser(
+    CefRefPtr<CefBrowser> browser = CefBrowserHost::CreateBrowserSync(
         info, g_client, ierb::ToUtf8(url ? url : L"about:blank"), settings, nullptr, nullptr);
     return browser ? browser.get() : nullptr;
 }

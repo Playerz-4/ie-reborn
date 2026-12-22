@@ -1,4 +1,5 @@
 #include "ierb_frame.h"
+#include "ierb_config.h"
 #include "ierb_dialogs.h"
 #include "ierb_host.h"
 #include <algorithm>
@@ -8,6 +9,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <vector>
+#include <windowsx.h>
 
 namespace {
 
@@ -137,11 +139,11 @@ std::wstring NormalizeUrl(const std::wstring& raw) {
 }
 
 HICON LoadIconFromFile(const std::wstring& path, int index, bool large) {
-    HICON big = nullptr, small = nullptr;
-    int count = ExtractIconExW(path.c_str(), index, &big, &small, 1);
-    HICON result = large ? big : small;
-    if (large && small) DestroyIcon(small);
-    if (!large && big) DestroyIcon(big);
+    HICON bigIcon = nullptr, smallIcon = nullptr;
+    int count = ExtractIconExW(path.c_str(), index, &bigIcon, &smallIcon, 1);
+    HICON result = large ? bigIcon : smallIcon;
+    if (large && smallIcon) DestroyIcon(smallIcon);
+    if (!large && bigIcon) DestroyIcon(bigIcon);
     if (count <= 0) return nullptr;
     return result;
 }
@@ -247,8 +249,8 @@ void AddTab(const std::wstring& url, bool select = true) {
         GetClientRect(g_frame.hwnd, &cr);
         int contentTop = (g_frame.showFavorites ? kFavoritesHeight : 0) +
                          (g_frame.showStatus ? kStatusHeight : 0);
-        rc.right = cr.right;
-        rc.bottom = std::max(1, cr.bottom - contentTop);
+        rc.right = std::max<LONG>(800, cr.right);
+        rc.bottom = std::max<LONG>(600, cr.bottom - contentTop);
     }
     ref.content = CreateWindowExW(0, L"STATIC", NULL, WS_CHILD | WS_CLIPCHILDREN,
         0, 0, rc.right, rc.bottom, g_frame.hwnd, NULL, GetModuleHandleW(NULL), NULL);
