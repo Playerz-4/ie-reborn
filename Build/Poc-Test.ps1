@@ -128,10 +128,18 @@ public static class IerbWindow {
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wparam,
                                               IntPtr lparam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wparam,
+                                           IntPtr lparam);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetLastError();
 }
 '@
 
 $script:senderWindow = [IerbWindow]::MessageWindow()
+Write-Host "POC: the sending window is $script:senderWindow."
 $script:WM_COPYDATA = 0x004A
 $script:WM_APP = 0x8000
 $script:IERB_NAVIGATE = $script:WM_APP + 2
@@ -156,8 +164,17 @@ function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
     try {
         [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $copy.lpData, $bytes.Length)
         [System.Runtime.InteropServices.Marshal]::StructureToPtr($copy, $struct, $false)
-        $null = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA,
-                                          $script:senderWindow, $struct)
+        $result = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA,
+                                            $script:senderWindow, $struct)
+        $error = [IerbWindow]::GetLastError()
+        Write-Host "POC: the window message returned $result with the error $error."
+        if ($result -eq [IntPtr]::Zero -and $error -ne 0) {
+            # A message that is refused is posted instead, so that the
+            # browser still receives it.
+            $posted = [IerbWindow]::PostMessageW($window, $script:WM_COPYDATA,
+                                                 $script:senderWindow, $struct)
+            Write-Host "POC: the message was posted instead: $posted."
+        }
     } finally {
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($struct)
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($copy.lpData)
