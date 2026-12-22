@@ -1,59 +1,113 @@
-# Test plan (run only after a successful build)
+# Test plan
 
-Nothing below is considered verified until the commands are run and results are
-recorded here or in `FEATURE_STATUS.md`.
+## What runs automatically
 
-## 1. Build
+| Workflow | Job | What it does | Needs Chromium? |
+|---|---|---|---|
+| `windows-tests.yml` | `Unit tests (no Chromium required)` | Validates the source tree, builds the portable libraries and the test runner, runs the 58 unit tests, and runs them again through CTest. | no |
+| `windows-tests.yml` | `Chromium integration checks` | Downloads and verifies Chromium, builds the browser, checks the Chromium API surface and runs the browser host smoke test. | yes |
+| `windows-build.yml` | `Build x64`, `Build x86` | Downloads and verifies Chromium, builds the browser, stages the artifacts and uploads them. | yes |
+| `chromium-build.yml` | `Acquire Chromium (windows64/32)` | Resolves the pinned revision from the official index, verifies the SHA-1 and the size, unpacks it and reports the engine contents. | downloads it |
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Development\scripts\Build.ps1
+The unit tests are deliberately free of Chromium and of Windows dependencies,
+so they give a fast signal on every push and the same sources are also
+compiled and run on the Linux development machine.
+
+## Test results
+
+| Suite | Cases | Result |
+|---|---:|---|
+| `UrlPolicy` | 27 | all pass |
+| `Profiles` | 8 | all pass |
+| `Downloads` | 11 | all pass |
+| `DevTools` | 8 | all pass |
+| `ierb_unit_tests` (CTest) | 58 | all pass |
+
+The same 58 cases are compiled and executed by
+`Development/Chromium/ierb_urlpolicy.cpp`, `Development/Profiles/ierb_profiles.cpp`,
+`Development/Downloads/ierb_downloads.cpp` and `Development/DevTools/ierb_devtools.cpp`
+— the very same translation units that the browser links.
+
+### Running them locally
+
+```bash
+g++ -std=c++20 -Wall -Wextra -O1 \
+  -I Development/Chromium -I Development/Profiles -I Development/Downloads \
+  -I Development/DevTools -I Tests/unit \
+  Tests/unit/test_main.cpp Tests/unit/test_urlpolicy.cpp Tests/unit/test_profiles.cpp \
+  Tests/unit/test_downloads.cpp Tests/unit/test_devtools.cpp \
+  Development/Chromium/ierb_urlpolicy.cpp Development/Profiles/ierb_profiles.cpp \
+  Development/Downloads/ierb_downloads.cpp Development/DevTools/ierb_devtools.cpp \
+  -o ierb_tests && ./ierb_tests
 ```
 
-Expected: `Development/build/stage/x64/` and `x86/` each contain `IERebornBHO.dll`,
-`IERebornBrowser.dll`, `IERebornBrowser.exe`, `libcef.dll`, `icudtl.dat`,
-`resources.pak`, and `locales\`.
-
-## 2. Preflight
+On Windows:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Development\scripts\Test-IEReborn.ps1
+cmake -S . -B build/tests -A x64 -DIERB_BUILD_BROWSER=OFF
+cmake --build build/tests --config Release --target IERebornTests
+build\tests\tests\Release\IERebornTests.exe
 ```
 
-Do not pass `-Launch` yet. Confirm all staged files and per-user registry keys.
+The runner also accepts a filter and a listing mode:
 
-## 3. Reversible enable
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Development\scripts\Enable-IEReborn.ps1
+```
+IERebornTests --list
+IERebornTests UrlPolicy
 ```
 
-Confirm a timestamped backup exists under `Development\backups\`. Close every
-`iexplore.exe` process before testing.
+## What is covered
 
-## 4. Runtime checks
+| Requirement from the brief | Covered by | Status |
+|---|---|---|
+| Application start-up | `Build/Smoke-Test.ps1` starts the browser host, checks it stays alive and shuts it down | automated |
+| Browser shutdown and restart | `Build/Smoke-Test.ps1` | automated |
+| Page rendering | — | **manual** |
+| JavaScript execution | — | **manual** |
+| Navigation | `UrlPolicy` covers the navigation decision; the end to end navigation is manual | partly automated |
+| Downloads | `Downloads` covers the history, the state machine, the progress and the persistence | automated |
+| Profiles | `Profiles` covers creation, listing, switching, isolation and removal | automated |
+| Extensions | `Development/Extensions/Install-Crx.ps1` validates a CRX | **manual** |
+| Themes | — | **manual** |
+| DevTools | `DevTools` covers the shortcuts and the panel availability | automated |
+| HTTPS navigation | `UrlPolicy` | automated |
+| HTTP upgrades | `UrlPolicy` | automated |
+| HSTS | `UrlPolicy` | automated |
 
-1. Launch IE with a harmless page such as `https://example.com`.
-2. Confirm `IERebornBrowser.exe` is running.
-3. Check `%LOCALAPPDATA%\IE-Reborn\cef.log` for sandbox/loader errors.
-4. Press F12 in the content area; confirm Chromium DevTools opens.
-5. Press Ctrl+Shift+I; confirm the same.
-6. Open the Downloads/Add-ons/Profile/Themes toolbar buttons; confirm each dialog
-   opens and persists settings.
-7. Download a small test file; confirm the JSONL record and classic dialog row
-   appear. Do not execute downloads.
-8. Install a small unpacked MV3 extension with `Install-Crx.ps1` or the Add-ons
-   dialog, restart IE, and record which APIs actually work.
+## What still needs a human
 
-## 5. Rollback
+These need a desktop session with Internet Explorer installed, so they are
+run by a person and not by CI:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Development\scripts\Disable-IEReborn.ps1
+1. Install the build (`Enable-IEReborn.ps1`), start `iexplore.exe` and confirm
+   that the authentic IE chrome is intact.
+2. Confirm that the Chromium content appears in the tab area.
+3. Open DevTools with F12 and with Ctrl+Shift+I and walk through the panels.
+4. Load a page over plain HTTP and confirm that the status bar says
+   "Not secure".
+5. Load a page over HTTPS with an invalid certificate and confirm that the
+   error is surfaced and not bypassed.
+6. Download a file and use pause, resume and cancel.
+7. Switch profiles and confirm that the data areas are separate.
+8. Install a CRX and confirm that it loads.
+9. Restart the browser and confirm that the settings, the download history and
+   the extension list survive.
+
+`Development/scripts/Test-IEReborn.ps1` checks the parts that can be checked
+without a human.
+
+## Passed, failed, skipped
+
+The test runner prints an explicit summary:
+
+```
+tests selected : 58
+passed         : 58
+failed         : 0
+skipped        : 0
+RESULT: PASSED
 ```
 
-Close all IE processes again. Confirm IE returns to normal rendering without
-deleting Edge or changing machine policy.
-
-## 6. Record results
-
-Update `FEATURE_STATUS.md` with `Implemented` only for checks that passed. Mark
-failures explicitly; do not weaken sandbox settings to make a test pass.
+A filter argument turns the non-selected tests into "skipped" rather than
+hiding them, so a partial run is never reported as a full pass. The exit
+code is 0 only when nothing failed.

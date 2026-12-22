@@ -172,7 +172,6 @@ HWND MakeButton(HWND parent, int id, const std::wstring& text, int x, int y, int
         x, y, w, h, parent, reinterpret_cast<HMENU>(static_cast<intptr_t>(id)),
         GetModuleHandleW(NULL), NULL);
     if (hwnd && font) SendMessageW(hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
-    if (symbol) SetWindowLongPtrW(hwnd, GWL_STYLE, GetWindowLongPtrW(hwnd, GWL_STYLE));
     return hwnd;
 }
 
@@ -562,8 +561,8 @@ void HandleMenu(int id) {
             break;
         case kMenuFullScreen:
             g_frame.fullScreen = !g_frame.fullScreen;
-            SetWindowLongPtrW(g_frame.hwnd, GWL_STYLE,
-                (GetWindowLongPtrW(g_frame.hwnd, GWL_STYLE) & ~WS_OVERLAPPEDWINDOW) |
+            SetWindowLongPtr(g_frame.hwnd, GWL_STYLE,
+                (GetWindowLongPtr(g_frame.hwnd, GWL_STYLE) & ~WS_OVERLAPPEDWINDOW) |
                 (g_frame.fullScreen ? WS_POPUP : WS_OVERLAPPEDWINDOW));
             SetMenu(g_frame.hwnd, g_frame.fullScreen ? NULL : g_frame.menu);
             ShowWindow(g_frame.hwnd, SW_SHOWMAXIMIZED);
@@ -603,7 +602,7 @@ LRESULT CALLBACK AddressWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         NavigateActive(buf);
         return 0;
     }
-    return CallWindowProcW(reinterpret_cast<WNDPROC>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)), hwnd, msg, wp, lp);
+    return CallWindowProcW(reinterpret_cast<WNDPROC>(GetWindowLongPtr(hwnd, GWLP_USERDATA)), hwnd, msg, wp, lp);
 }
 
 LRESULT CALLBACK TabStripWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -699,9 +698,13 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 188, ty, 300, 28, hwnd,
                 reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdAddress)), GetModuleHandleW(NULL), NULL);
             SendMessageW(g_frame.address, WM_SETFONT, reinterpret_cast<WPARAM>(g_frame.fontUi), TRUE);
-            SetWindowLongPtrW(g_frame.address, GWLP_USERDATA,
-                reinterpret_cast<LONG_PTR>(GetWindowLongPtrW(g_frame.address, GWLP_WNDPROC)));
-            SetWindowLongPtrW(g_frame.address, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(AddressWndProc));
+            // Keep the original window procedure in GWLP_USERDATA and install
+            // our own.  The macro form of SetWindowLongPtr is used because it
+            // resolves to the architecture appropriate function.
+            SetWindowLongPtr(g_frame.address, GWLP_USERDATA,
+                GetWindowLongPtr(g_frame.address, GWLP_WNDPROC));
+            SetWindowLongPtr(g_frame.address, GWLP_WNDPROC,
+                reinterpret_cast<LONG_PTR>(AddressWndProc));
             g_frame.btnGo = MakeButton(hwnd, kIdGo, L"Go", 500, ty, 36, 28, g_frame.fontUi);
 
             g_frame.btnDownloads = MakeButton(hwnd, kIdDownloads, L"Downloads", 0, ty, 82, 28, g_frame.fontUi);

@@ -221,7 +221,8 @@ bool IERebornClient::OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> f
 
     // Only an upgrade is applied here.  A downgrade is never performed and a
     // certificate problem is never bypassed.
-    if (!decision.upgraded || decision.url == url) return false;
+    const std::wstring target = ierb::ToWString(url);
+    if (!decision.upgraded || decision.url == target) return false;
 
     frame->LoadURL(decision.url);
     return true;  // cancel the original plain HTTP request
