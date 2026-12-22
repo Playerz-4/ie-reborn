@@ -34,7 +34,7 @@ TabEntry* TabManager::EnsureTab(HWND tab_hwnd, const std::wstring& initial_url) 
   LogLine(out.str());
 
   CefWindowInfo window_info;
-  RECT rect = {0, 0, 100, 100};
+  CefRect rect(0, 0, 100, 100);
   window_info.SetAsChild(window_->hwnd(), rect);
 
   CefBrowserHost::CreateBrowser(window_info, entry.handler, CefString(initial_url), settings_, nullptr, nullptr);
