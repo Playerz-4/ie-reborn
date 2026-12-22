@@ -75,11 +75,17 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          ./Build/Get-CefDistribution.ps1 `
-            -Version '${{ steps.pin.outputs.version }}' `
-            -Platform '${{ matrix.cef_platform }}' `
-            -Destination 'Development/cef/${{ matrix.cef_platform }}' `
-            -IndexUrl '${{ steps.pin.outputs.index }}'
+          try {
+            ./Build/Get-CefDistribution.ps1 `
+              -Version '${{ steps.pin.outputs.version }}' `
+              -Platform '${{ matrix.cef_platform }}' `
+              -Destination 'Development/cef/${{ matrix.cef_platform }}' `
+              -IndexUrl '${{ steps.pin.outputs.index }}'
+          } catch {
+            Write-Host "::error title=Chromium acquisition failed::$($_.Exception.Message)"
+            Write-Host $_.ScriptStackTrace
+            throw
+          }
 
       - name: Report the engine contents
         shell: pwsh

@@ -19,11 +19,13 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 if (-not (Test-Path $CefRoot)) {
+    Write-Host "::error title=Chromium API check failed::The Chromium distribution '$CefRoot' does not exist."
     throw "The Chromium distribution '$CefRoot' does not exist."
 }
 
 $include = Join-Path $CefRoot 'include'
 if (-not (Test-Path $include)) {
+    Write-Host "::error title=Chromium API check failed::The Chromium distribution '$CefRoot' does not contain an 'include' directory."
     throw "The Chromium distribution '$CefRoot' does not contain an 'include' directory."
 }
 
@@ -75,7 +77,10 @@ if (-not (Test-Path (Join-Path $CefRoot 'Release/bootstrap.exe')) -and
 
 if ($missing.Count -gt 0) {
     Write-Host "The pinned Chromium SDK does not provide the API the project uses:" -ForegroundColor Red
-    $missing | ForEach-Object { Write-Host "  - $_" }
+    $missing | ForEach-Object {
+        Write-Host "  - $_"
+        Write-Host "::error title=Chromium API mismatch::$_"
+    }
     exit 1
 }
 

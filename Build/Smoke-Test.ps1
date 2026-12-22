@@ -27,7 +27,7 @@ Set-StrictMode -Version Latest
 
 $exe = Join-Path $BuildDir 'IERebornBrowser.exe'
 if (-not (Test-Path $exe)) {
-    Write-Host "SMOKE: FAILED - '$exe' was not produced by the build."
+    Write-Host "::error title=Smoke test failed::SMOKE: FAILED - '$exe' was not produced by the build."
     exit 1
 }
 
@@ -59,7 +59,7 @@ $deadline = (Get-Date).AddSeconds($StartupSeconds)
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 500
     if ($process.HasExited) {
-        Write-Host "SMOKE: FAILED - the browser host exited early with code $($process.ExitCode)."
+        Write-Host "::error title=Smoke test failed::SMOKE: FAILED - the browser host exited early with code $($process.ExitCode)."
         if (Test-Path $stderr) { Get-Content $stderr | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" } }
         exit 1
     }
@@ -68,7 +68,7 @@ while ((Get-Date) -lt $deadline) {
 }
 
 if (-not $ready) {
-    Write-Host "SMOKE: FAILED - the browser host did not start within $StartupSeconds seconds."
+    Write-Host "::error title=Smoke test failed::SMOKE: FAILED - the browser host did not start within $StartupSeconds seconds."
     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
     exit 1
 }
@@ -79,7 +79,7 @@ Write-Host "SMOKE: the browser host is running (pid $($process.Id))."
 Start-Sleep -Seconds 8
 
 if ($process.HasExited) {
-    Write-Host "SMOKE: FAILED - the browser host exited after startup with code $($process.ExitCode)."
+    Write-Host "::error title=Smoke test failed::SMOKE: FAILED - the browser host exited after startup with code $($process.ExitCode)."
     if (Test-Path $stderr) { Get-Content $stderr | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" } }
     exit 1
 }

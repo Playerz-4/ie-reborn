@@ -80,18 +80,29 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          ./Build/Get-CefDistribution.ps1 `
-            -Version '${{ steps.pin.outputs.version }}' `
-            -Platform '${{ matrix.cef_platform }}' `
-            -Destination 'Development/cef/${{ matrix.cef_platform }}'
+          try {
+            ./Build/Get-CefDistribution.ps1 `
+              -Version '${{ steps.pin.outputs.version }}' `
+              -Platform '${{ matrix.cef_platform }}' `
+              -Destination 'Development/cef/${{ matrix.cef_platform }}'
+          } catch {
+            Write-Host "::error title=Chromium acquisition failed::$($_.Exception.Message)"
+            Write-Host $_.ScriptStackTrace
+            throw
+          }
 
       - name: Configure
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $cefRoot = (Resolve-Path "Development/cef/${{ matrix.cef_platform }}").Path
-          cmake -S . -B "build/${{ matrix.arch }}" -A "${{ matrix.cmake_arch }}" `
-            "-DCEF_ROOT=$cefRoot" -DUSE_SANDBOX=ON -DCMAKE_BUILD_TYPE=Release
+          try {
+            $cefRoot = (Resolve-Path "Development/cef/${{ matrix.cef_platform }}").Path
+            cmake -S . -B "build/${{ matrix.arch }}" -A "${{ matrix.cmake_arch }}" `
+              "-DCEF_ROOT=$cefRoot" -DUSE_SANDBOX=ON -DCMAKE_BUILD_TYPE=Release
+          } catch {
+            Write-Host "::error title=CMake configure failed::$($_.Exception.Message)"
+            throw
+          }
 
       - name: Build
         shell: pwsh
@@ -99,6 +110,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cmake --build "build/${{ matrix.arch }}" --config Release `
             --target IERebornBHO IERebornBrowser
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error title=Compilation failed::cmake --build returned $LASTEXITCODE"
+            exit $LASTEXITCODE
+          }
 
       - name: Stage the artifacts
         shell: pwsh

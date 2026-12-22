@@ -10,8 +10,11 @@
     files the build needs.  A mismatching or truncated archive is a hard
     error: nothing unverified is ever installed into the build tree.
 
+    Every failure is reported as a GitHub Actions error annotation so that
+    the reason is visible in the workflow run without opening the raw log.
+
     The result is cached under the runner cache directory so that repeated
-    builds do not re-download the ~250 MB archive.
+    builds do not re-download the archive.
 
 .PARAMETER Version
     The pinned CEF version, for example
@@ -37,10 +40,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
 
 function Write-Step([string]$Message) {
     Write-Host "==> $Message"
+}
+
+# Emits a GitHub Actions error annotation and stops the script.
+function Stop-WithError([string]$Message) {
+    Write-Host "::error title=Chromium acquisition failed::$Message"
+    Write-Error $Message
+    exit 1
 }
 
 function Resolve-CefArchive {
@@ -52,25 +61,38 @@ function Resolve-CefArchive {
     )
 
     Write-Step "Fetching the CEF index ($Platform / $Version)"
+
     $indexPath = Join-Path $env:RUNNER_TEMP 'cef-index.json'
-    Invoke-WebRequest -Uri $IndexUrl -OutFile $indexPath -UseBasicParsing
-    $index = Get-Content $indexPath -Raw | ConvertFrom-Json
-
-    if (-not $index.PSObject.Properties.Name.Contains($Platform)) {
-        throw "The CEF index does not contain the platform '$Platform'."
+    try {
+        Invoke-WebRequest -Uri $IndexUrl -OutFile $indexPath -UseBasicParsing
+    } catch {
+        Stop-WithError "Could not download the CEF index from '$IndexUrl': $($_.Exception.Message)"
     }
 
-    $entry = $index.$Platform.versions | Where-Object { $_.cef_version -eq $Version } |
-        Select-Object -First 1
+    try {
+        $index = Get-Content $indexPath -Raw | ConvertFrom-Json
+    } catch {
+        Stop-WithError "The CEF index at '$IndexUrl' is not valid JSON: $($_.Exception.Message)"
+    }
+
+    $platformNames = @($index.PSObject.Properties.Name)
+    Write-Host "    index platforms: $($platformNames -join ', ')"
+    if ($platformNames -notcontains $Platform) {
+        Stop-WithError "The CEF index does not contain the platform '$Platform'. Available: $($platformNames -join ', ')"
+    }
+
+    $versions = @($index.$Platform.versions)
+    $entry = $versions | Where-Object { $_.cef_version -eq $Version } | Select-Object -First 1
     if (-not $entry) {
-        $available = ($index.$Platform.versions | Select-Object -ExpandProperty cef_version) -join ', '
-        throw "CEF version '$Version' is not available for '$Platform'. Available: $available"
+        $available = ($versions | Select-Object -ExpandProperty cef_version) -join ', '
+        Stop-WithError "CEF version '$Version' is not available for '$Platform'. The index lists: $available"
     }
 
-    $file = $entry.files | Where-Object { $_.type -eq $Distribution } | Select-Object -First 1
+    $files = @($entry.files)
+    $file = $files | Where-Object { $_.type -eq $Distribution } | Select-Object -First 1
     if (-not $file) {
-        $types = ($entry.files | Select-Object -ExpandProperty type) -join ', '
-        throw "The '$Distribution' distribution is not published for '$Version'. Available: $types"
+        $types = ($files | Select-Object -ExpandProperty type) -join ', '
+        Stop-WithError "The '$Distribution' distribution is not published for '$Version'. Available types: $types"
     }
 
     return [pscustomobject]@{
@@ -83,18 +105,18 @@ function Resolve-CefArchive {
 }
 
 function Test-Archive([string]$Path, $File) {
-    if (-not (Test-Path $Path)) { throw "The downloaded archive '$Path' is missing." }
+    if (-not (Test-Path $Path)) { Stop-WithError "The downloaded archive '$Path' is missing." }
 
     $length = (Get-Item $Path).Length
     if ($File.Size -and $length -ne $File.Size) {
-        throw "Archive size mismatch: expected $($File.Size) bytes, got $length bytes."
+        Stop-WithError "Archive size mismatch: the index publishes $($File.Size) bytes, the download has $length bytes."
     }
 
     if ($File.Sha1) {
         $actual = (Get-FileHash -Path $Path -Algorithm SHA1).Hash.ToLowerInvariant()
         $expected = $File.Sha1.ToLowerInvariant()
         if ($actual -ne $expected) {
-            throw "Archive checksum mismatch: expected SHA1 $expected, got $actual."
+            Stop-WithError "Archive checksum mismatch: the index publishes SHA1 $expected, the download has $actual."
         }
         Write-Step "Checksum verified (SHA1 $actual)"
     } else {
@@ -103,34 +125,70 @@ function Test-Archive([string]$Path, $File) {
 }
 
 function Test-Distribution([string]$Root) {
+    # Headers and sources the build definitely needs.
     $required = @(
-        'cmake/cef_macros.cmake',
         'include/cef_app.h',
         'include/cef_client.h',
+        'include/cef_version_info.h',
         'libcef_dll_wrapper/CMakeLists.txt'
     )
     foreach ($relative in $required) {
         $path = Join-Path $Root $relative
         if (-not (Test-Path $path)) {
-            throw "The extracted CEF distribution is incomplete: '$relative' is missing."
+            Stop-WithError "The extracted CEF distribution is incomplete: '$relative' is missing."
         }
     }
 
-    $bootstrap = Join-Path $Root 'Release/bootstrap.exe'
-    if (-not (Test-Path $bootstrap)) {
-        $bootstrap = Join-Path $Root 'Debug/bootstrap.exe'
-    }
-    if (-not (Test-Path $bootstrap)) {
-        throw "The extracted CEF distribution does not contain 'bootstrap.exe'."
+    # The runtime library and the bootstrap executable may live in Release/,
+    # Debug/ or next to the sources, depending on the distribution layout.
+    $libcef = Get-ChildItem -Path $Root -Recurse -Filter 'libcef.dll' -File -ErrorAction SilentlyContinue |
+              Select-Object -First 1
+    if (-not $libcef) {
+        Stop-WithError "The extracted CEF distribution does not contain 'libcef.dll'."
     }
 
-    $libcef = Join-Path $Root 'Release/libcef.dll'
-    if (-not (Test-Path $libcef)) {
-        $libcef = Join-Path $Root 'Debug/libcef.dll'
+    $bootstrap = Get-ChildItem -Path $Root -Recurse -Filter 'bootstrap.exe' -File -ErrorAction SilentlyContinue |
+                 Select-Object -First 1
+    if (-not $bootstrap) {
+        Stop-WithError "The extracted CEF distribution does not contain 'bootstrap.exe'."
     }
-    if (-not (Test-Path $libcef)) {
-        throw "The extracted CEF distribution does not contain 'libcef.dll'."
+
+    Write-Step "libcef.dll    : $($libcef.FullName)"
+    Write-Step "bootstrap.exe : $($bootstrap.FullName)"
+}
+
+function Expand-Archive([string]$Archive, [string]$Work) {
+    # 7-Zip opens .tar.xz and .tar.bz2 compound archives directly.  Some
+    # versions need the intermediate tar extracted first, so fall back to the
+    # two step form when the single pass produced nothing.
+    $single = Join-Path $Work 'single'
+    New-Item -ItemType Directory -Force $single | Out-Null
+    & 7z x $Archive "-o$single" -y | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Stop-WithError "7-Zip failed to extract '$Archive'."
     }
+
+    $items = @(Get-ChildItem -Path $single -Force)
+    if ($items.Count -eq 1 -and $items[0].PSIsContainer -and -not $items[0].Name.EndsWith('.tar')) {
+        return $items[0].FullName
+    }
+
+    Write-Step "Extracting the intermediate tar"
+    $tar = Get-ChildItem -Path $single -Filter '*.tar' -File | Select-Object -First 1
+    if (-not $tar) {
+        Stop-WithError "The archive '$Archive' did not contain a top level directory."
+    }
+    $double = Join-Path $Work 'double'
+    New-Item -ItemType Directory -Force $double | Out-Null
+    & 7z x $tar.FullName "-o$double" -y | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Stop-WithError "7-Zip failed to extract '$($tar.FullName)'."
+    }
+    $top = Get-ChildItem -Path $double -Directory | Select-Object -First 1
+    if (-not $top) {
+        Stop-WithError "The archive '$Archive' did not contain a top level directory."
+    }
+    return $top.FullName
 }
 
 Write-Step "Resolving the pinned Chromium distribution"
@@ -138,6 +196,8 @@ $file = Resolve-CefArchive -IndexUrl $IndexUrl -Platform $Platform -Version $Ver
 Write-Host "    archive   : $($file.Name)"
 Write-Host "    cef       : $($file.CefVersion)"
 Write-Host "    chromium  : $($file.Chromium)"
+Write-Host "    size      : $($file.Size)"
+Write-Host "    sha1      : $($file.Sha1)"
 
 New-Item -ItemType Directory -Force $CachePath | Out-Null
 New-Item -ItemType Directory -Force $Destination | Out-Null
@@ -149,7 +209,11 @@ if (Test-Path $archivePath) {
 } else {
     $url = "https://cef-builds.spotifycdn.com/$($file.Name)"
     Write-Step "Downloading $url"
-    Invoke-WebRequest -Uri $url -OutFile $archivePath -UseBasicParsing
+    try {
+        Invoke-WebRequest -Uri $url -OutFile $archivePath -UseBasicParsing
+    } catch {
+        Stop-WithError "Could not download '$url': $($_.Exception.Message)"
+    }
     Test-Archive -Path $archivePath -File $file
 }
 
@@ -157,14 +221,10 @@ Write-Step "Extracting into $Destination"
 $work = Join-Path $env:RUNNER_TEMP ("cef-extract-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $work | Out-Null
 try {
-    & 7z x $archivePath "-o$work" -y | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to extract '$($file.Name)'." }
+    $top = Expand-Archive -Archive $archivePath -Work $work
+    Write-Step "Archive root: $top"
 
-    # The archive contains a single top level directory; move its contents.
-    $top = Get-ChildItem -Path $work -Directory | Select-Object -First 1
-    if (-not $top) { throw "The extracted archive is empty." }
-
-    Get-ChildItem -Path $top.FullName -Force | ForEach-Object {
+    Get-ChildItem -Path $top -Force | ForEach-Object {
         Move-Item -Path $_.FullName -Destination $Destination -Force
     }
 

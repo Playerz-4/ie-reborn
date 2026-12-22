@@ -25,6 +25,7 @@ $failures = New-Object System.Collections.Generic.List[string]
 function Write-Ok([string]$Message) { Write-Host "  [ok]   $Message" }
 function Write-Fail([string]$Message) {
     Write-Host "  [FAIL] $Message"
+    Write-Host "::error title=Source tree validation failed::$Message"
     $failures.Add($Message)
 }
 
@@ -129,13 +130,18 @@ if (Test-Path $pinPath) {
 # 5. Every source file must be listed in a CMakeLists.txt.
 # ---------------------------------------------------------------------------
 Write-Host "`nSource registration"
+$devRoot = Join-Path $Root 'Development'
+$cmakeFiles = @(Get-ChildItem -Path $devRoot -Recurse -Filter 'CMakeLists.txt' -File |
+    Where-Object { $_.FullName -notmatch 'Rejected-WebView2' })
+$cmakeText = ($cmakeFiles | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
+
 $unregistered = @()
-Get-ChildItem -Path (Join-Path $Root 'Development') -Recurse -Include '*.cpp' -File |
+Get-ChildItem -Path $devRoot -Recurse -Include '*.cpp' -File |
     Where-Object { $_.FullName -notmatch 'Rejected-WebView2' } |
     ForEach-Object {
-        $relative = $_.FullName.Substring($Root.Length + 1).Replace('\', '/')
-        if (-not (Select-String -Path (Join-Path $Root 'Development/CMakeLists.txt') `
-                    -Pattern ([regex]::Escape($relative)) -Quiet -ErrorAction SilentlyContinue)) {
+        # Sources are registered relative to the Development/ directory.
+        $relative = $_.FullName.Substring($devRoot.Length + 1).Replace('\', '/')
+        if ($cmakeText -notmatch [regex]::Escape($relative)) {
             $unregistered += $relative
         }
     }
