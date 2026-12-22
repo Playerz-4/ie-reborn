@@ -50,9 +50,24 @@ $output | ForEach-Object { Write-Host $_ }
 $output | Out-File -FilePath $LogPath -Encoding utf8
 
 if ($exitCode -ne 0) {
-    Write-Host "The build failed with exit code $exitCode. The last $TailLines lines:"
-    $tail = @($output | Select-Object -Last $TailLines | ForEach-Object { [string]$_ })
-    Publish-Annotations -Title "Compilation failed (exit $exitCode)" -Lines $tail
+    $text = @($output | ForEach-Object { [string]$_ })
+
+    # Keep only the lines that describe an error; the linker emits hundreds
+    # of harmless delay-load warnings that would hide the real problem.
+    $errors = @($text | Where-Object {
+        $_ -match '(?i)(error [A-Z]+\d+|fatal error|: error|error C\d+|error LNK\d+|error MSB\d+)'
+    } | Select-Object -Unique)
+
+    if ($errors.Count -eq 0) {
+        # No recognisable error line: fall back to the tail of the log.
+        $errors = @($text | Select-Object -Last $TailLines)
+    } else {
+        Write-Host "The build reported $($errors.Count) error line(s)."
+    }
+
+    Write-Host "The build failed with exit code $exitCode. The reported errors:"
+    $errors | Select-Object -First 40 | ForEach-Object { Write-Host "  $_" }
+    Publish-Annotations -Title "Compilation failed (exit $exitCode)" -Lines @($errors | Select-Object -First 40)
     exit $exitCode
 }
 

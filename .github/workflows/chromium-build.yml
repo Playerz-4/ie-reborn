@@ -93,23 +93,32 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $root = 'Development/cef/${{ matrix.cef_platform }}'
           Write-Host "Chromium engine components present:"
-          foreach ($name in @('libcef.dll','include','cmake','libcef_dll_wrapper','resources')) {
-            $path = Join-Path $root $name
-            if (Test-Path $path) {
-              Write-Host "  [ok]   $name"
+
+          # The directories are searched case insensitively because the
+          # distribution spells some of them differently between releases
+          # ('Resources' versus 'resources').
+          foreach ($name in @('include', 'cmake', 'libcef_dll')) {
+            $found = Get-ChildItem -Path $root -Directory -Recurse -ErrorAction SilentlyContinue |
+                     Where-Object { $_.Name -ieq $name } | Select-Object -First 1
+            if ($found) {
+              Write-Host "  [ok]   $name -> $($found.FullName)"
             } else {
               Write-Host "  [miss] $name"
+              Write-Host "::error title=Chromium distribution incomplete::The distribution does not contain the '$name' directory."
               exit 1
             }
           }
+
           $libcef = Get-ChildItem -Path $root -Recurse -Filter 'libcef.dll' |
                     Select-Object -First 1
-          if ($libcef) {
-            $version = $libcef.VersionInfo.FileVersion
-            Write-Host "libcef.dll version: $version"
-            Write-Host "libcef.dll size   : $((Get-Item $libcef.FullName).Length) bytes"
-            "libcef_version=$version" >> $env:GITHUB_OUTPUT
+          if (-not $libcef) {
+            Write-Host "::error title=Chromium distribution incomplete::'libcef.dll' is missing from the distribution."
+            exit 1
           }
+          $version = $libcef.VersionInfo.FileVersion
+          Write-Host "libcef.dll version: $version"
+          Write-Host "libcef.dll size   : $((Get-Item $libcef.FullName).Length) bytes"
+          "libcef_version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Upload the resolved Chromium metadata
         uses: actions/upload-artifact@v4
