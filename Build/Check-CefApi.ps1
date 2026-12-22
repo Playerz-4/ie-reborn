@@ -122,10 +122,16 @@ $symbols = @(
     'AppendSwitch',
     'AppendSwitchWithValue',
     'CEF_BOOTSTRAP_EXPORT',
-    'cef_sandbox_win_t',
     'LOGSEVERITY_WARNING',
     'CEF_API_VERSION_LAST'
 )
+
+# Some symbols were renamed between Chromium releases.  Each entry lists the
+# accepted spellings; the check passes when at least one of them exists.
+$symbolAlternatives = [ordered]@{
+    'the sandbox information type' = @('cef_sandbox_win_t', 'CefSandboxInfo')
+}
+
 foreach ($symbol in $symbols) {
     $found = Find-Symbol -Symbol $symbol
     if ($found) {
@@ -133,6 +139,21 @@ foreach ($symbol in $symbols) {
         Write-Host "  [ok]   $symbol -> $relative"
     } else {
         $missing.Add("the symbol '$symbol' is not declared anywhere in the Chromium SDK")
+    }
+}
+
+foreach ($entry in $symbolAlternatives.GetEnumerator()) {
+    $found = $null
+    $matched = $null
+    foreach ($candidate in $entry.Value) {
+        $found = Find-Symbol -Symbol $candidate
+        if ($found) { $matched = $candidate; break }
+    }
+    if ($found) {
+        $relative = $found.Substring($CefRoot.Length + 1).Replace('\', '/')
+        Write-Host "  [ok]   $($entry.Key) ($matched) -> $relative"
+    } else {
+        $missing.Add("$($entry.Key) is not declared anywhere in the Chromium SDK (looked for: $($entry.Value -join ', '))")
     }
 }
 
