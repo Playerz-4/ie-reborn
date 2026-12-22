@@ -36,7 +36,7 @@ std::wstring ModuleDir() {
 
 std::wstring ArgValue(int argc, LPWSTR* argv, const wchar_t* name) {
   std::wstring prefix = std::wstring(L"--") + name + L"=";
-  for (int i = 1; i < argc; ++i) {
+  for (int i = 0; i < argc; ++i) {
     std::wstring arg(argv[i]);
     if (arg.compare(0, prefix.size(), prefix) == 0) {
       return arg.substr(prefix.size());
@@ -47,7 +47,7 @@ std::wstring ArgValue(int argc, LPWSTR* argv, const wchar_t* name) {
 
 bool HasArg(int argc, LPWSTR* argv, const wchar_t* name) {
   std::wstring flag = std::wstring(L"--") + name;
-  for (int i = 1; i < argc; ++i) {
+  for (int i = 0; i < argc; ++i) {
     if (flag == argv[i]) return true;
   }
   return false;
@@ -96,7 +96,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   using namespace companion;
 
   int argc = 0;
-  LPWSTR* argv = CommandLineToArgvW(lpCmdLine, &argc);
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   std::wstring module_dir = ModuleDir();
   std::wstring log_arg = argv ? ArgValue(argc, argv, L"log") : L"";
   std::wstring log_path = log_arg.empty() ? (module_dir + L"\\companion-run.log") : log_arg;
