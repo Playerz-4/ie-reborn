@@ -53,6 +53,14 @@ void WriteTrace(const std::wstring& message) {
     CloseHandle(file);
 }
 
+// The identifier of a browser.  It is the handle that the application layer
+// and the frame use, because the engine and its callbacks do not agree on
+// one address for a browser.
+uintptr_t BrowserId(CefRefPtr<CefBrowser> browser) {
+    if (!browser) return 0;
+    return static_cast<uintptr_t>(browser->GetIdentifier());
+}
+
 LRESULT CALLBACK HostMessageWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
 HWND CreateHostMessageWindowInternal(HWND container) {
@@ -191,21 +199,24 @@ void IERebornApp::OnBeforeCommandLineProcessing(const CefString& process_type,
 IERebornClient::IERebornClient(HWND container) : m_container(container) {}
 
 void IERebornClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
-    WriteTrace(L"OnAfterCreated browser=" +
+    WriteTrace(L"OnAfterCreated identifier=" + std::to_wstring(BrowserId(browser)) +
+               L" pointer=" +
                std::to_wstring(reinterpret_cast<uintptr_t>(browser.get())));
     m_browsers.push_back(browser);
     m_browser = browser;
     if (m_container) {
         SendStatus(L"Chromium ready");
     } else {
-        ierb::frame::OnBrowserCreated(browser.get(), L"New Tab");
+        ierb::frame::OnBrowserCreated(BrowserId(browser), L"New Tab");
     }
 }
 
 void IERebornClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+    const uintptr_t identifier = BrowserId(browser);
+    WriteTrace(L"OnBeforeClose identifier=" + std::to_wstring(identifier));
     m_browsers.erase(std::remove(m_browsers.begin(), m_browsers.end(), browser), m_browsers.end());
     if (m_browser == browser) m_browser = m_browsers.empty() ? nullptr : m_browsers.front();
-    if (!m_container) ierb::frame::OnBrowserClosed(browser.get());
+    if (!m_container) ierb::frame::OnBrowserClosed(identifier);
 }
 
 void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading,
@@ -215,12 +226,13 @@ void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is
         return;
     }
 
-    WriteTrace(std::wstring(L"OnLoadingStateChange loading=") + (isLoading ? L"1" : L"0") +
-               L" back=" + (canGoBack ? L"1" : L"0") +
+    WriteTrace(std::wstring(L"OnLoadingStateChange identifier=") +
+               std::to_wstring(BrowserId(browser)) + L" loading=" +
+               (isLoading ? L"1" : L"0") + L" back=" + (canGoBack ? L"1" : L"0") +
                L" forward=" + (canGoForward ? L"1" : L"0"));
     ierb::app::Application::Instance().OnLoadStateChanged(
-        browser.get(), isLoading, canGoBack, canGoForward);
-    ierb::frame::OnLoadStateChanged(browser.get(), isLoading, canGoBack, canGoForward);
+        BrowserId(browser), isLoading, canGoBack, canGoForward);
+    ierb::frame::OnLoadStateChanged(BrowserId(browser), isLoading, canGoBack, canGoForward);
 
     // The load has finished: the document of the tab is complete.  This is
     // the point at which the Blink/V8 probe is injected.  It runs inside the
@@ -230,7 +242,7 @@ void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is
     CefRefPtr<CefFrame> frame = browser->GetMainFrame();
     if (!frame) return;
 
-    ierb::frame::OnLoadEnd(browser.get(), ierb::ToWString(frame->GetURL().ToString()));
+    ierb::frame::OnLoadEnd(BrowserId(browser), ierb::ToWString(frame->GetURL().ToString()));
 
     if (!ierb::browser::EngineProbeEnabled()) return;
     frame->ExecuteJavaScript(ierb::app::Application::ProbeScript().c_str(),
@@ -244,7 +256,7 @@ void IERebornClient::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
     WriteTrace(L"OnLoadError " + text);
     SendStatus(text);
     if (!m_container && browser) {
-        ierb::app::Application::Instance().OnLoadError(browser.get(), text);
+        ierb::app::Application::Instance().OnLoadError(BrowserId(browser), text);
     }
 }
 
@@ -259,7 +271,7 @@ void IERebornClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefStrin
     // document title that the Blink/V8 probe borrows and turns it into an
     // observable proof that the content area is a real Blink document.
     const std::wstring probePrefix = ierb::app::Application::ProbePrefix();
-    ierb::app::Application::Instance().OnTitleChanged(browser.get(), t);
+    ierb::app::Application::Instance().OnTitleChanged(BrowserId(browser), t);
     if (t.compare(0, probePrefix.size(), probePrefix) == 0) {
         // Give the page its own title back.
         CefRefPtr<CefFrame> frame = browser ? browser->GetMainFrame() : nullptr;
@@ -270,7 +282,7 @@ void IERebornClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefStrin
         }
         return;
     }
-    ierb::frame::OnTitleChanged(browser.get(), t);
+    ierb::frame::OnTitleChanged(BrowserId(browser), t);
 }
 
 bool IERebornClient::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
@@ -346,12 +358,15 @@ void IERebornClient::CreateBrowser(HWND parent, const std::wstring& url) {
 
 namespace {
 
-CefRefPtr<CefBrowser> FindOwnedBrowser(void* raw) {
-    if (!g_client || !raw) return nullptr;
+// Finds the browser with the given identifier.  The engine publishes a
+// unique identifier for every browser, and it is the same in the callbacks
+// and in the lookup, so it is the only reliable way to address a browser.
+CefRefPtr<CefBrowser> FindOwnedBrowser(uintptr_t identifier) {
+    if (!g_client || !identifier) return nullptr;
     for (const auto& b : g_client->GetBrowsers()) {
-        if (b.get() == raw) return b;
+        if (b && static_cast<uintptr_t>(b->GetIdentifier()) == identifier) return b;
     }
-    return nullptr;
+    return CefBrowserHost::GetBrowserByIdentifier(static_cast<int>(identifier));
 }
 
 } // namespace
@@ -444,8 +459,8 @@ void IERebornClient::ShowDevToolsFor(CefRefPtr<CefBrowser> browser, HWND parent)
     browser->GetHost()->ShowDevTools(info, this, settings, CefPoint());
 }
 
-void* HostCreateBrowser(HWND parent, const wchar_t* url) {
-    if (!g_client || !parent) return nullptr;
+uintptr_t HostCreateBrowser(HWND parent, const wchar_t* url) {
+    if (!g_client || !parent) return 0;
     RECT rc = {0};
     GetClientRect(parent, &rc);
     CefWindowInfo info;
@@ -457,40 +472,45 @@ void* HostCreateBrowser(HWND parent, const wchar_t* url) {
                std::wstring(url ? url : L"about:blank"));
     CefRefPtr<CefBrowser> browser = CefBrowserHost::CreateBrowserSync(
         info, g_client, ierb::ToUtf8(url ? url : L"about:blank"), settings, nullptr, nullptr);
-    WriteTrace(L"HostCreateBrowser done browser=" +
+    if (!browser) {
+        WriteTrace(L"HostCreateBrowser failed");
+        return 0;
+    }
+    const int identifier = browser->GetIdentifier();
+    WriteTrace(L"HostCreateBrowser done identifier=" + std::to_wstring(identifier) +
+               L" pointer=" +
                std::to_wstring(reinterpret_cast<uintptr_t>(browser.get())));
-    return browser ? browser.get() : nullptr;
+    return static_cast<uintptr_t>(identifier);
 }
 
-void HostNavigate(void* raw, const wchar_t* url) {
+void HostNavigate(uintptr_t raw, const wchar_t* url) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
-    WriteTrace(std::wstring(L"HostNavigate browser=") +
-               std::to_wstring(reinterpret_cast<uintptr_t>(raw)) + L" url=" +
-               std::wstring(url ? url : L""));
+    WriteTrace(std::wstring(L"HostNavigate browser=") + std::to_wstring(raw) +
+               L" url=" + std::wstring(url ? url : L""));
     if (b && url && b->GetMainFrame()) b->GetMainFrame()->LoadURL(ierb::ToUtf8(url));
 }
 
-void HostGoBack(void* raw) {
+void HostGoBack(uintptr_t raw) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (b) b->GoBack();
 }
 
-void HostGoForward(void* raw) {
+void HostGoForward(uintptr_t raw) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (b) b->GoForward();
 }
 
-void HostStop(void* raw) {
+void HostStop(uintptr_t raw) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (b) b->StopLoad();
 }
 
-void HostReload(void* raw) {
+void HostReload(uintptr_t raw) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (b) b->Reload();
 }
 
-void HostResize(void* raw, int width, int height) {
+void HostResize(uintptr_t raw, int width, int height) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (!b || width <= 0 || height <= 0) return;
     CefWindowHandle hwnd = b->GetHost()->GetWindowHandle();
@@ -498,36 +518,36 @@ void HostResize(void* raw, int width, int height) {
     b->GetHost()->WasResized();
 }
 
-void HostSetActiveBrowser(void* raw) {
+void HostSetActiveBrowser(uintptr_t raw) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (g_client && b) g_client->SetActiveBrowser(b);
 }
 
-void HostShowDevTools(void* raw, HWND parent) {
+void HostShowDevTools(uintptr_t raw, HWND parent) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (g_client && b) g_client->ShowDevToolsFor(b, parent);
 }
 
-void HostZoom(void* raw, int step) {
+void HostZoom(uintptr_t raw, int step) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (!b) return;
     if (step == 0) { b->GetHost()->SetZoomLevel(0.0); return; }
     b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + step * 0.5);
 }
 
-void HostSetZoom(void* raw, double level) {
+void HostSetZoom(uintptr_t raw, double level) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (!b) return;
     b->GetHost()->SetZoomLevel(level);
 }
 
-void HostFocus(void* raw) {
+void HostFocus(uintptr_t raw) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (!b) return;
     b->GetHost()->SetFocus(true);
 }
 
-void HostCommand(void* raw, const wchar_t* command) {
+void HostCommand(uintptr_t raw, const wchar_t* command) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (!b || !command) return;
     std::wstring cmd(command);
@@ -543,7 +563,7 @@ void HostCommand(void* raw, const wchar_t* command) {
     }
 }
 
-void HostCloseBrowser(void* raw) {
+void HostCloseBrowser(uintptr_t raw) {
     CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
     if (b) b->GetHost()->TryCloseBrowser();
 }

@@ -21,7 +21,13 @@
 namespace ierb::engine {
 
 // An opaque handle to a tab that lives inside the content engine.
-using TabHandle = void*;
+//
+// The handle is a number and not a pointer on purpose.  A rendering engine
+// may hand out several different objects for the same tab - the engine and
+// its callbacks do not have to agree on one address - so the handle has to
+// be something both sides can derive on their own.  The Chromium adapter
+// uses the browser identifier that the engine publishes for every browser.
+using TabHandle = uintptr_t;
 
 // The result of a navigation request that the application layer forwards to
 // the engine.
@@ -38,8 +44,8 @@ public:
 
     // Creates a content tab inside the native view identified by `view` and
     // returns its handle.  `view` is an opaque native window handle that the
-    // engine uses as the parent of its rendering surface.  Returns nullptr
-    // when the engine could not create the tab.
+    // engine uses as the parent of its rendering surface.  Returns zero when
+    // the engine could not create the tab.
     virtual TabHandle CreateTab(uintptr_t view, const std::wstring& url) = 0;
 
     // Destroys the content tab.  The engine releases its resources; the

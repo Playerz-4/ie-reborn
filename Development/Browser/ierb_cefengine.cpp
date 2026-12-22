@@ -28,7 +28,7 @@ std::wstring ChromiumVersion() {
 class CefEngine : public engine::IContentEngine {
 public:
     engine::TabHandle CreateTab(uintptr_t view, const std::wstring& url) override {
-        if (!view) return nullptr;
+        if (!view) return 0;
         return HostCreateBrowser(reinterpret_cast<HWND>(view), url.c_str());
     }
 

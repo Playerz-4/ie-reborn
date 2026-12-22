@@ -46,7 +46,7 @@ struct Tab {
     // A stable identifier that survives reordering.
     int id = 0;
     // The engine tab, or nullptr when the engine could not create it.
-    engine::TabHandle handle = nullptr;
+    engine::TabHandle handle = 0;
     // The native child window that hosts the rendering surface.
     uintptr_t view = 0;
     // The URL the tab shows.
@@ -248,6 +248,10 @@ private:
     theme::Theme theme_;
     extensions::Registry extensions_;
     uintptr_t frame_handle_ = 0;
+    // The tab that is waiting for its engine handle.  The engine reports the
+    // creation of a browser and the start of the load while it is still
+    // creating the browser, so the tab does not know its handle yet.
+    int pending_tab_ = -1;
     bool proof_of_concept_ = false;
 };
 

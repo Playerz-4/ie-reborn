@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <map>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "include/cef_app.h"
@@ -30,23 +31,28 @@ void TraceEngine(const std::wstring& message);
 void SetEngineTracePath(const std::wstring& path);
 void TraceEngine(const std::wstring& message);
 
-// Host API used by the standalone IE11-style frame (opaque CefBrowser*).
-void* HostCreateBrowser(HWND parent, const wchar_t* url);
-void HostNavigate(void* browser, const wchar_t* url);
-void HostGoBack(void* browser);
-void HostGoForward(void* browser);
-void HostStop(void* browser);
-void HostReload(void* browser);
-void HostResize(void* browser, int width, int height);
-void HostSetActiveBrowser(void* browser);
-void HostShowDevTools(void* browser, HWND parent);
-void HostZoom(void* browser, int step);
+// Host API used by the standalone IE11-style frame.
+//
+// A browser is addressed by the identifier that the engine publishes for it,
+// not by the address of an object.  The engine and its callbacks do not
+// agree on one address for a browser, so an address would be a handle that
+// the application layer cannot match against the callbacks it receives.
+uintptr_t HostCreateBrowser(HWND parent, const wchar_t* url);
+void HostNavigate(uintptr_t browser, const wchar_t* url);
+void HostGoBack(uintptr_t browser);
+void HostGoForward(uintptr_t browser);
+void HostStop(uintptr_t browser);
+void HostReload(uintptr_t browser);
+void HostResize(uintptr_t browser, int width, int height);
+void HostSetActiveBrowser(uintptr_t browser);
+void HostShowDevTools(uintptr_t browser, HWND parent);
+void HostZoom(uintptr_t browser, int step);
 // Sets an absolute zoom level (1.0 == 100%).
-void HostSetZoom(void* browser, double level);
+void HostSetZoom(uintptr_t browser, double level);
 // Gives the rendering surface the keyboard focus.
-void HostFocus(void* browser);
-void HostCommand(void* browser, const wchar_t* command);
-void HostCloseBrowser(void* browser);
+void HostFocus(uintptr_t browser);
+void HostCommand(uintptr_t browser, const wchar_t* command);
+void HostCloseBrowser(uintptr_t browser);
 
 class IERebornApp : public CefApp, public CefBrowserProcessHandler {
 public:

@@ -7,6 +7,8 @@
 
 #include "ierb_test.h"
 
+#include <functional>
+
 #include "ierb_app.h"
 #include "ierb_engine.h"
 #include "ierb_session.h"
@@ -31,8 +33,11 @@ public:
     ierb::engine::TabHandle CreateTab(uintptr_t view, const std::wstring& url) override {
         created.push_back(url);
         views.push_back(view);
-        void* handle = reinterpret_cast<void*>(static_cast<uintptr_t>(100 + created.size()));
+        const ierb::engine::TabHandle handle = static_cast<ierb::engine::TabHandle>(
+            100 + created.size());
         handles.push_back(handle);
+        // The engine may report the browser while it is still creating it.
+        if (on_create) on_create(handle);
         return handle;
     }
 
@@ -93,8 +98,10 @@ public:
 
     std::vector<std::wstring> created;
     std::vector<uintptr_t> views;
-    std::vector<void*> handles;
-    std::vector<void*> destroyed;
+    std::vector<ierb::engine::TabHandle> handles;
+    // Called with the new handle while the tab is being created.
+    std::function<void(ierb::engine::TabHandle)> on_create;
+    std::vector<ierb::engine::TabHandle> destroyed;
     std::vector<std::wstring> navigated;
     std::vector<std::wstring> commands;
     int back_count = 0;
@@ -247,7 +254,7 @@ TEST(App, TitleChangesAreOwnedByTheApplicationLayer) {
     Application app;
     app.SetEngine(&engine);
     app.AddTab(L"https://a.example", 1);
-    void* handle = engine.handles[0];
+    const ierb::engine::TabHandle handle = engine.handles[0];
 
     app.OnTitleChanged(handle, L"Example Domain");
     EXPECT_EQ(app.Active()->title, std::wstring(L"Example Domain"));
@@ -258,7 +265,7 @@ TEST(App, LoadStateIsTracked) {
     Application app;
     app.SetEngine(&engine);
     app.AddTab(L"https://a.example", 1);
-    void* handle = engine.handles[0];
+    const ierb::engine::TabHandle handle = engine.handles[0];
 
     app.OnLoadStateChanged(handle, true, false, false);
     EXPECT_TRUE(app.Active()->load_state == LoadState::Loading);
@@ -663,4 +670,24 @@ TEST(App, TheFrameWindowHandleIsPublished) {
     ierb::session::State read;
     EXPECT_TRUE(ierb::session::Read(path, &read, &error));
     EXPECT_EQ(read.frame_handle, static_cast<uint64_t>(0x1234ABCD));
+}
+
+TEST(App, ATabAdoptsTheBrowserThatTheEngineReportsWhileItCreatesIt) {
+    // The engine reports the browser and the start of the load while it is
+    // still creating the browser.  The tab has to adopt the handle, or the
+    // application layer loses every event of that load.
+    FakeEngine engine;
+    Application app;
+    app.SetEngine(&engine);
+    engine.on_create = [&app](ierb::engine::TabHandle handle) {
+        app.OnBrowserCreated(handle, L"New Tab");
+        app.OnLoadStateChanged(handle, true, false, false);
+    };
+
+    app.AddTab(L"https://example.com", 1);
+    const Tab* tab = app.Active();
+    EXPECT_TRUE(tab != nullptr);
+    EXPECT_EQ(tab->handle, static_cast<ierb::engine::TabHandle>(101));
+    EXPECT_EQ(tab->load_state, LoadState::Loading);
+    EXPECT_TRUE(tab->loading);
 }

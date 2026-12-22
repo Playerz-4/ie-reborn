@@ -917,32 +917,32 @@ HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeco
     return hwnd;
 }
 
-void OnBrowserCreated(void* browser, const std::wstring& title) {
+void OnBrowserCreated(uintptr_t browser, const std::wstring& title) {
     if (!g_frame.hwnd) return;
     ierb::app::Application::Instance().OnBrowserCreated(browser, title);
     UpdateTitle();
 }
 
-void OnTitleChanged(void* browser, const std::wstring& title) {
+void OnTitleChanged(uintptr_t browser, const std::wstring& title) {
     if (!g_frame.hwnd) return;
     ierb::app::Application::Instance().OnTitleChanged(browser, title);
     UpdateTitle();
 }
 
-void OnLoadStateChanged(void* browser, bool isLoading, bool canGoBack, bool canGoForward) {
+void OnLoadStateChanged(uintptr_t browser, bool isLoading, bool canGoBack, bool canGoForward) {
     if (!g_frame.hwnd) return;
     ierb::app::Application::Instance().OnLoadStateChanged(
         browser, isLoading, canGoBack, canGoForward);
     UpdateTitle();
 }
 
-void OnLoadEnd(void* browser, const std::wstring& url) {
+void OnLoadEnd(uintptr_t browser, const std::wstring& url) {
     if (!g_frame.hwnd) return;
     ierb::app::Application::Instance().OnLoadEnd(browser, url);
     UpdateTitle();
 }
 
-void OnBrowserClosed(void* browser) {
+void OnBrowserClosed(uintptr_t browser) {
     if (!g_frame.hwnd) return;
     // The application layer owns the tab; the frame owns the native view.
     ierb::app::Tab* tab = g_app.FindByHandle(browser);

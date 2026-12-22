@@ -73,8 +73,12 @@ int Application::AddTab(const std::wstring& url, uintptr_t view, bool select) {
     const int index = static_cast<int>(tabs_.size()) - 1;
 
     if (engine_) {
+        // The engine may report the browser before CreateTab returns, so the
+        // tab is announced as the one that waits for the handle.
+        pending_tab_ = index;
         engine::TabHandle handle = engine_->CreateTab(view, decision.url);
-        tabs_[static_cast<size_t>(index)].handle = handle;
+        pending_tab_ = -1;
+        if (handle) tabs_[static_cast<size_t>(index)].handle = handle;
     }
 
     if (select) active_index_ = index;
@@ -153,6 +157,16 @@ Tab* Application::FindByHandle(engine::TabHandle handle) {
     if (!handle) return nullptr;
     for (Tab& tab : tabs_) {
         if (tab.handle == handle) return &tab;
+    }
+    // The engine reports the creation of a browser, and the start of the
+    // load, while it is still creating the browser.  The tab that waits for
+    // the handle adopts it, so that no event is lost.
+    if (pending_tab_ >= 0 && pending_tab_ < static_cast<int>(tabs_.size())) {
+        Tab& tab = tabs_[static_cast<size_t>(pending_tab_)];
+        if (!tab.handle) {
+            tab.handle = handle;
+            return &tab;
+        }
     }
     return nullptr;
 }

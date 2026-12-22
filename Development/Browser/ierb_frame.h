@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <string>
+#include <cstdint>
 
 namespace ierb::frame {
 
@@ -22,11 +23,11 @@ HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeco
 void EnableAutomation(bool enabled);
 
 // Notifications sent by the CEF host back to the frame (opaque CefBrowser*).
-void OnBrowserCreated(void* browser, const std::wstring& title);
-void OnTitleChanged(void* browser, const std::wstring& title);
-void OnLoadStateChanged(void* browser, bool isLoading, bool canGoBack, bool canGoForward);
-void OnLoadEnd(void* browser, const std::wstring& url);
-void OnBrowserClosed(void* browser);
+void OnBrowserCreated(uintptr_t browser, const std::wstring& title);
+void OnTitleChanged(uintptr_t browser, const std::wstring& title);
+void OnLoadStateChanged(uintptr_t browser, bool isLoading, bool canGoBack, bool canGoForward);
+void OnLoadEnd(uintptr_t browser, const std::wstring& url);
+void OnBrowserClosed(uintptr_t browser);
 void OnFrameClosed();
 
 } // namespace ierb::frame
