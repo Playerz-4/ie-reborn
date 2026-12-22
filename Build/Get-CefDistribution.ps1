@@ -138,20 +138,22 @@ function Test-Distribution([string]$Root) {
         }
     }
 
-    # The C++ wrapper library is a directory whose exact layout differs
-    # between distribution flavours, so look for the directory and for a
-    # wrapper source inside it instead of a fixed file name.
-    $wrapper = Get-ChildItem -Path $Root -Directory -Filter 'libcef_dll_wrapper' -Recurse -ErrorAction SilentlyContinue |
-               Select-Object -First 1
-    if (-not $wrapper) {
+    # The find_package(CEF) module is what the build uses to locate the SDK.
+    $findModule = Get-ChildItem -Path $Root -Recurse -Filter 'FindCEF.cmake' -File -ErrorAction SilentlyContinue |
+                  Select-Object -First 1
+    if (-not $findModule) {
         $listing = (Get-ChildItem -Path $Root -Force | Select-Object -ExpandProperty Name) -join ', '
-        Stop-WithError "The extracted CEF distribution does not contain a 'libcef_dll_wrapper' directory. Root contains: $listing"
+        Stop-WithError "The extracted CEF distribution does not contain 'FindCEF.cmake'. Root contains: $listing"
     }
-    $wrapperSource = Get-ChildItem -Path $wrapper.FullName -Filter '*.cc' -File -ErrorAction SilentlyContinue |
+    Write-Step "find module   : $($findModule.FullName)"
+
+    # The C++ wrapper library is a directory whose name and layout differ
+    # between distribution flavours, so look for the wrapper source itself.
+    $wrapperSource = Get-ChildItem -Path $Root -Recurse -Filter 'libcef_dll_wrapper.cc' -File -ErrorAction SilentlyContinue |
                      Select-Object -First 1
     if (-not $wrapperSource) {
-        $listing = (Get-ChildItem -Path $wrapper.FullName -Force | Select-Object -ExpandProperty Name) -join ', '
-        Stop-WithError "The CEF wrapper directory does not contain a wrapper source. It contains: $listing"
+        $listing = (Get-ChildItem -Path $Root -Force | Select-Object -ExpandProperty Name) -join ', '
+        Stop-WithError "The extracted CEF distribution does not contain the C++ wrapper source. Root contains: $listing"
     }
     Write-Step "wrapper       : $($wrapperSource.FullName)"
 

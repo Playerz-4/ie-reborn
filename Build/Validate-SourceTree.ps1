@@ -135,17 +135,22 @@ $unregistered = @()
 Get-ChildItem -Path $devRoot -Recurse -Include '*.cpp' -File |
     Where-Object { $_.FullName -notmatch 'Rejected-WebView2' } |
     ForEach-Object {
-        # A source file is registered by the CMakeLists.txt next to it, which
-        # refers to it by file name.
-        $own = Join-Path $_.DirectoryName 'CMakeLists.txt'
+        # A source file is registered either by the CMakeLists.txt next to it
+        # (the portable libraries) or by Development/CMakeLists.txt (the
+        # browser components).  Both refer to the file by name.
         $relative = $_.FullName.Substring($devRoot.Length + 1).Replace('\', '/')
-        if (-not (Test-Path $own)) {
-            $unregistered += "$relative (no CMakeLists.txt in its directory)"
-            return
+        $own = Join-Path $_.DirectoryName 'CMakeLists.txt'
+        $candidates = @()
+        if (Test-Path $own) { $candidates += $own }
+        $candidates += (Join-Path $devRoot 'CMakeLists.txt')
+
+        $found = $false
+        foreach ($candidate in $candidates) {
+            $text = Get-Content $candidate -Raw
+            if ($text -match [regex]::Escape($_.Name)) { $found = $true; break }
         }
-        $text = Get-Content $own -Raw
-        if ($text -notmatch [regex]::Escape($_.Name)) {
-            $unregistered += "$relative (not listed in $(Split-Path -Leaf $own))"
+        if (-not $found) {
+            $unregistered += "$relative (not listed in any CMakeLists.txt)"
         }
     }
 if ($unregistered.Count -gt 0) {
