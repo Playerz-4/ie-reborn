@@ -125,12 +125,11 @@ function Test-Archive([string]$Path, $File) {
 }
 
 function Test-Distribution([string]$Root) {
-    # Headers and sources the build definitely needs.
+    # Headers the build definitely needs.
     $required = @(
         'include/cef_app.h',
         'include/cef_client.h',
-        'include/cef_version_info.h',
-        'libcef_dll_wrapper/CMakeLists.txt'
+        'include/cef_version_info.h'
     )
     foreach ($relative in $required) {
         $path = Join-Path $Root $relative
@@ -138,6 +137,23 @@ function Test-Distribution([string]$Root) {
             Stop-WithError "The extracted CEF distribution is incomplete: '$relative' is missing."
         }
     }
+
+    # The C++ wrapper library is a directory whose exact layout differs
+    # between distribution flavours, so look for the directory and for a
+    # wrapper source inside it instead of a fixed file name.
+    $wrapper = Get-ChildItem -Path $Root -Directory -Filter 'libcef_dll_wrapper' -Recurse -ErrorAction SilentlyContinue |
+               Select-Object -First 1
+    if (-not $wrapper) {
+        $listing = (Get-ChildItem -Path $Root -Force | Select-Object -ExpandProperty Name) -join ', '
+        Stop-WithError "The extracted CEF distribution does not contain a 'libcef_dll_wrapper' directory. Root contains: $listing"
+    }
+    $wrapperSource = Get-ChildItem -Path $wrapper.FullName -Filter '*.cc' -File -ErrorAction SilentlyContinue |
+                     Select-Object -First 1
+    if (-not $wrapperSource) {
+        $listing = (Get-ChildItem -Path $wrapper.FullName -Force | Select-Object -ExpandProperty Name) -join ', '
+        Stop-WithError "The CEF wrapper directory does not contain a wrapper source. It contains: $listing"
+    }
+    Write-Step "wrapper       : $($wrapperSource.FullName)"
 
     # The runtime library and the bootstrap executable may live in Release/,
     # Debug/ or next to the sources, depending on the distribution layout.

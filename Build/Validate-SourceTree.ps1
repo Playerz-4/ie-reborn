@@ -131,22 +131,25 @@ if (Test-Path $pinPath) {
 # ---------------------------------------------------------------------------
 Write-Host "`nSource registration"
 $devRoot = Join-Path $Root 'Development'
-$cmakeFiles = @(Get-ChildItem -Path $devRoot -Recurse -Filter 'CMakeLists.txt' -File |
-    Where-Object { $_.FullName -notmatch 'Rejected-WebView2' })
-$cmakeText = ($cmakeFiles | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-
 $unregistered = @()
 Get-ChildItem -Path $devRoot -Recurse -Include '*.cpp' -File |
     Where-Object { $_.FullName -notmatch 'Rejected-WebView2' } |
     ForEach-Object {
-        # Sources are registered relative to the Development/ directory.
+        # A source file is registered by the CMakeLists.txt next to it, which
+        # refers to it by file name.
+        $own = Join-Path $_.DirectoryName 'CMakeLists.txt'
         $relative = $_.FullName.Substring($devRoot.Length + 1).Replace('\', '/')
-        if ($cmakeText -notmatch [regex]::Escape($relative)) {
-            $unregistered += $relative
+        if (-not (Test-Path $own)) {
+            $unregistered += "$relative (no CMakeLists.txt in its directory)"
+            return
+        }
+        $text = Get-Content $own -Raw
+        if ($text -notmatch [regex]::Escape($_.Name)) {
+            $unregistered += "$relative (not listed in $(Split-Path -Leaf $own))"
         }
     }
 if ($unregistered.Count -gt 0) {
-    Write-Fail "Source files are not registered in Development/CMakeLists.txt: $($unregistered -join ', ')"
+    Write-Fail "Source files are not registered in the build: $($unregistered -join ', ')"
 } else {
     Write-Ok 'Every development source file is registered in the build.'
 }
