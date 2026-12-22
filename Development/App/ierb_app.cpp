@@ -270,7 +270,8 @@ void Application::OnLoadStateChanged(engine::TabHandle handle, bool loading,
     tab->can_go_forward = can_go_forward;
     if (loading) {
         tab->load_state = session::LoadState::Loading;
-    } else if (tab->load_state == session::LoadState::Loading) {
+    } else if (tab->load_state != session::LoadState::Error) {
+        // The engine reported that the load has finished.
         tab->load_state = session::LoadState::Complete;
     }
 }

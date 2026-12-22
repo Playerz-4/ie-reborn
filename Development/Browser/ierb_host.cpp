@@ -154,11 +154,26 @@ void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is
                                           bool canGoBack, bool canGoForward) {
     if (m_container) {
         SendStatus(isLoading ? L"Loading..." : L"Done");
-    } else {
-        ierb::app::Application::Instance().OnLoadStateChanged(
-            browser.get(), isLoading, canGoBack, canGoForward);
-        ierb::frame::OnLoadStateChanged(browser.get(), isLoading, canGoBack, canGoForward);
+        return;
     }
+
+    ierb::app::Application::Instance().OnLoadStateChanged(
+        browser.get(), isLoading, canGoBack, canGoForward);
+    ierb::frame::OnLoadStateChanged(browser.get(), isLoading, canGoBack, canGoForward);
+
+    // The load has finished: the document of the tab is complete.  This is
+    // the point at which the Blink/V8 probe is injected.  It runs inside the
+    // rendered document, so it can only succeed when the content area really
+    // is a Blink document with a working V8 runtime.
+    if (isLoading || !browser) return;
+    CefRefPtr<CefFrame> frame = browser->GetMainFrame();
+    if (!frame) return;
+
+    ierb::frame::OnLoadEnd(browser.get(), ierb::ToWString(frame->GetURL().ToString()));
+
+    if (!ierb::browser::EngineProbeEnabled()) return;
+    frame->ExecuteJavaScript(ierb::app::Application::ProbeScript().c_str(),
+                             frame->GetURL(), 0);
 }
 
 void IERebornClient::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
@@ -169,25 +184,6 @@ void IERebornClient::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
     if (!m_container && browser) {
         ierb::app::Application::Instance().OnLoadError(browser.get(), text);
     }
-}
-
-void IERebornClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                               int64_t httpStatusCode) {
-    if (m_container || !browser || !frame) return;
-
-    // Only the main frame carries the document of the tab.
-    CefRefPtr<CefFrame> mainFrame = browser->GetMainFrame();
-    if (!mainFrame || frame.get() != mainFrame.get()) return;
-
-    const std::wstring url = ierb::ToWString(frame->GetURL().ToString());
-    ierb::frame::OnLoadEnd(browser.get(), url);
-
-    // The Blink/V8 probe.  It runs inside the rendered document, so it can
-    // only succeed when the content area really is a Blink document with a
-    // working V8 runtime.
-    if (!ierb::browser::EngineProbeEnabled()) return;
-    frame->ExecuteJavaScript(ierb::app::Application::ProbeScript().c_str(),
-                             frame->GetURL(), 0);
 }
 
 void IERebornClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {

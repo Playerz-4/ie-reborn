@@ -55,9 +55,12 @@ using System;
 using System.Runtime.InteropServices;
 
 public static class IerbWindow {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    // The native COPYDATASTRUCT is { DWORD dwData; DWORD cbData; PVOID lpData; }.
+    // The fields must keep their native widths, otherwise the message is not
+    // delivered correctly on a 64 bit runner.
+    [StructLayout(LayoutKind.Sequential)]
     public struct COPYDATASTRUCT {
-        public IntPtr dwData;
+        public uint dwData;
         public int cbData;
         public IntPtr lpData;
     }
@@ -78,12 +81,15 @@ $script:IERB_COMMAND  = $script:WM_APP + 5
 $script:IERB_NEWTAB   = $script:WM_APP + 14
 
 function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
+    # The browser expects the native CopyDataText structure, which is a
+    # wchar_t[4096].  The payload therefore always has to be 8192 bytes.
+    $size = 8192
     $payload = $text.PadRight(4096, [char]0)
     $bytes = [System.Text.Encoding]::Unicode.GetBytes($payload)
     $copy = [IerbWindow+COPYDATASTRUCT]::new()
-    $copy.dwData = [IntPtr]$command
-    $copy.cbData = $bytes.Length
-    $copy.lpData = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
+    $copy.dwData = [uint32]$command
+    $copy.cbData = $size
+    $copy.lpData = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($size)
     try {
         [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $copy.lpData, $bytes.Length)
         $null = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA, [IntPtr]::Zero, $copy.lpData)

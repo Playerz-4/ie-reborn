@@ -70,8 +70,6 @@ public:
 
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading,
                               bool canGoBack, bool canGoForward) override;
-    void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-                   int64_t httpStatusCode) override;
     void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                      ErrorCode errorCode, const CefString& errorText,
                      const CefString& failedUrl) override;

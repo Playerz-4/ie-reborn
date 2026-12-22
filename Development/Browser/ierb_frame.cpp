@@ -601,7 +601,7 @@ LRESULT CALLBACK TabStripWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         HDC dc = BeginPaint(hwnd, &ps);
         RECT cr = {0};
         GetClientRect(hwnd, &cr);
-        const ierb::app::Theme& theme = g_app.Theme();
+        const ierb::theme::Theme& theme = g_app.Theme();
         HBRUSH bgBr = CreateSolidBrush(ThemeColor(theme.tab_background));
         FillRect(dc, &cr, bgBr);
         DeleteObject(bgBr);
