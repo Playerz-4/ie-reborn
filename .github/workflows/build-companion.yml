@@ -66,7 +66,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          $root = "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}"
+          $root = (Resolve-Path "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}").Path
+          if (-not (Test-Path (Join-Path $root 'cmake\FindCEF.cmake'))) { throw "FindCEF.cmake missing under $root" }
           cmake -S Development\companion -B build\companion-${{ matrix.arch }} -A ${{ matrix.cmake_arch }} "-DCEF_ROOT=$root" -DUSE_SANDBOX=ON -DUSE_ATL=OFF 2>&1 | Tee-Object -FilePath build\logs\configure-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
 
@@ -85,7 +86,18 @@ jobs:
           py -3 Development\companion\verify_artifact.py "build\companion-${{ matrix.arch }}\Release" "${{ matrix.arch }}" "build\hashes-${{ matrix.arch }}.txt" 2>&1 | Tee-Object -FilePath build\logs\verify-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Artifact verification failed with exit code $LASTEXITCODE" }
 
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: IERebornCompanion-${{ matrix.arch }}-logs
+          path: |
+            build/logs/*-${{ matrix.arch }}.log
+            build/hashes-${{ matrix.arch }}.txt
+          if-no-files-found: warn
+
       - name: Upload companion artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: IERebornCompanion-${{ matrix.arch }}
