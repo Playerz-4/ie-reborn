@@ -304,8 +304,6 @@ void Show(Kind kind, HWND owner) {
 
     int buttonWidth = 78;
     int gap = 8;
-    int total = state.buttonCount * buttonWidth + (state.buttonCount - 1) * gap;
-    int start = (width - total) / 2;
     for (int i = 0; i < state.buttonCount; ++i) {
         int row = i < 4 ? 0 : 1;
         int col = i < 4 ? i : i - 4;
