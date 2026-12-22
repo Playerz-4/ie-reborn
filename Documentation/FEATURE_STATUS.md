@@ -13,14 +13,17 @@ Legend:
 |---|---|---|
 | Original archive extracted and inspected | Implemented and tested | `Build/Validate-SourceTree.ps1` verifies the SHA-256 on every CI run. Analysis in `Documentation/ORIGINAL_FILES.md`. |
 | PE inspection of the original binaries | Implemented and tested | `Development/scripts/inspect-pe.py`, standard library only, read-only. |
-| Authentic IE frame, tabs, address bar, toolbar, favourites, menus, status bar | Built | Provided by the untouched Microsoft `iexplore.exe` / `ieframe.dll`. |
-| IE add-in (BHO) container and HWND discovery | Built | `Development/AddIn/ierb_bho.cpp`; compiles for x64 and x86 in CI. |
+| Native IE11-style frame, tabs, address bar, toolbar, favourites, menus, status bar | Built | `Development/Browser/ierb_frame.cpp`; the browser's own code, not Microsoft's. |
+| IE add-in (BHO) container and HWND discovery | Built | `Development/AddIn/ierb_bho.cpp`; compiles for x64 and x86 in CI. It is the legacy overlay path, not the shipping browser. |
 | Out-of-process Chromium browser host | Built | `Development/Browser/`; CEF 156 via the sandboxed bootstrap. |
-| Blink and V8 rendering | Built | Supplied by the Chromium runtime. |
+| Blink and V8 rendering | Implemented and tested | The proof of concept loads a real HTTPS page and probes the rendered document. |
 | Chromium sandbox | Built | `no_sandbox` stays 0; the host refuses to start without a sandbox object. |
 | Source tree validation | Implemented and tested | `Build/Validate-SourceTree.ps1`. |
 | Chromium API surface check | Built | `Build/Check-CefApi.ps1` verifies 18 headers and the symbols the project calls. |
 | Chromium download with checksum verification | Implemented and tested | `Build/Get-CefDistribution.ps1`; the "Acquire Chromium" job is green in CI. |
+| **The proof of concept** | **Implemented and tested** | `Build/Poc-Test.ps1` drives the shipping binary and verifies the frame, a real HTTPS page, the Blink/V8 probe, the navigation buttons and the tab system. It runs in the *Windows Tests* workflow. |
+| **The observable session state** | **Implemented and tested** | The application layer publishes a JSON state; the proof of concept reads it. It carries a `closed` flag, so a reader can tell a browser that stopped from one that never started. |
+| **The automation channels** | **Implemented and tested** | The command file and the `WM_COPYDATA` window message run the same code as the tool bar buttons; the proof of concept drives both. |
 | **HTTPS-first navigation policy** | **Implemented and tested** | `Development/Chromium/ierb_urlpolicy.*`; 27 test cases. |
 | Default to HTTPS for a bare host | Implemented and tested | Verified by unit test. |
 | HTTP to HTTPS upgrade of eligible navigations | Implemented and tested | Applied in the frame, in the host and in `OnBeforeBrowse`. |
@@ -39,16 +42,17 @@ Legend:
 | DevTools panels | Built | Elements, Console, Sources, Network, Performance, Memory, Application come from the Chromium frontend. |
 | Lighthouse | **Unfinished** | The Chromium Embedded Framework does not bundle the Lighthouse frontend. The panel is reported as unavailable instead of being advertised. |
 | CRX2 and CRX3 validation and unpack | Built | `Development/Extensions/Install-Crx.ps1`; rejects malformed headers and zip-slip paths. |
-| Unpacked extension loading | Built | `--load-extension` from `extensions.txt`. |
-| Extension management interface | Partial | The add-ons dialog edits the extension paths; there is no `chrome://extensions` parity. |
+| Unpacked extension loading | Built | `--load-extension` from the extension records. |
+| Durable extension installation | Implemented and tested | The records hold the enabled state of every extension, so the installation survives a restart. |
+| Extension management interface | Built | The add-on manager lists the installed extensions with their state and can add, remove, enable and disable them. There is no `chrome://extensions` parity. |
 | Manifest V3 behaviour | Unverified | Depends on what CEF 156 supports for each extension. |
 | Toolbar pinning of extensions | Unfinished | No fake buttons are created. |
 | Browser level themes | Partial | The theme dialog stores a theme and an accent colour. The IE frame itself can not be skinned through a Chrome theme API, so only the browser's own controls change. |
 | Theme previews, installation and removal | Unfinished | The storage exists; the preview and the install flow do not. |
 | Add-ons menu | Built | Per-user, reversible IE extension buttons with real icons. |
-| Browser start-up, shutdown and restart | Partial | The host starts, runs a message loop and shuts down. The smoke test covers the start and the shutdown. |
-| Page rendering and JavaScript execution | Unverified | They are Chromium's behaviour; no automated test drives a real page yet. |
-| Navigation | Partial | The policy is tested; the end to end navigation is not. |
+| Browser start-up, shutdown and restart | Partial | The host starts, runs a message loop, closes every browser and shuts down; the smoke test covers the start and the shutdown. |
+| Page rendering and JavaScript execution | Implemented and tested | The proof of concept probes the rendered document: user agent, ready state, CSS Grid, ES2015 and WebAssembly. |
+| Navigation | Implemented and tested | The proof of concept navigates to a real HTTPS website and goes back and forward in the history. |
 | Pinning to the toolbar, full add-on parity | Unfinished | — |
 
 ## What is not claimed
@@ -56,6 +60,10 @@ Legend:
 * Lighthouse is **not** available and is not advertised.
 * No feature is described as working without a test or a build log.
 * The IE frame overlay is **experimental**: Trident still runs underneath the
-  Chromium content. See `Documentation/LIMITATIONS.md`.
+  Chromium content, and it is a separate path from the shipping browser.
+  See `Documentation/LIMITATIONS.md`.
 * The browsers' own controls are themed; the Microsoft frame is not, because
   Microsoft code cannot be re-skinned by an add-on.
+* The proof of concept proves what it checks: a real HTTPS page, a Blink
+  document with a working V8 runtime, the navigation buttons, the tab system
+  and the automation channels. It does not prove that every website works.
