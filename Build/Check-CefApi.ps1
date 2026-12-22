@@ -129,7 +129,7 @@ $symbols = @(
 # Some symbols were renamed between Chromium releases.  Each entry lists the
 # accepted spellings; the check passes when at least one of them exists.
 $symbolAlternatives = [ordered]@{
-    'the sandbox information type' = @('cef_sandbox_win_t', 'CefSandboxInfo')
+    'the sandbox information type' = @('cef_sandbox_win_t', 'CefScopedSandboxInfo', 'CefSandboxInfo')
 }
 
 foreach ($symbol in $symbols) {
