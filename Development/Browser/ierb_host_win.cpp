@@ -173,7 +173,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     // The engine trace.  It records every engine event, so that the
     // behaviour of the content engine can be read from outside the process.
     const std::wstring traceFile = ArgValue(lpCmdLine, L"trace-file");
-    if (!traceFile.empty()) ierb::browser::SetEngineTracePath(traceFile);
+    if (!traceFile.empty()) SetEngineTracePath(traceFile);
 
     // The proof of concept mode turns the Blink/V8 probe on, opens the
     // automation channel and lets the browser close itself after a while.
@@ -186,9 +186,10 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
         ierb::frame::EnableAutomation(true);
         application.SetProofOfConceptMode(true);
     }
-    ierb::browser::TraceEngine(L"start poc=" +
-                               (application.ProofOfConceptMode() ? L"1" : L"0") +
-                               L" timeout=" + std::to_wstring(g_autoCloseSeconds));
+    TraceEngine(std::wstring(L"start poc=") +
+                (application.ProofOfConceptMode() ? L"1" : L"0") +
+                L" timeout=" + std::to_wstring(g_autoCloseSeconds) +
+                L" cmd=" + std::wstring(GetCommandLineW()));
 
     int exitCode = CefExecuteProcess(args, app, sandbox_info);
     if (exitCode >= 0) return exitCode;

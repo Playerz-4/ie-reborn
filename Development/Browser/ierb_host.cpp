@@ -20,22 +20,36 @@ bool g_hostClassRegistered = false;
 std::wstring g_tracePath;
 
 // Appends one line to the engine trace.  The trace is the record of what the
-// content engine did, read from outside the browser process.
+// content engine did, read from outside the browser process.  It is written
+// as UTF-8 with a byte order mark, so that every reader shows the text.
 void WriteTrace(const std::wstring& message) {
     if (g_tracePath.empty()) return;
+
+    // The first line creates the file and writes the byte order mark.
+    bool created = false;
     HANDLE file = CreateFileW(g_tracePath.c_str(), FILE_APPEND_DATA,
                               FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+                              CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file != INVALID_HANDLE_VALUE) {
+        created = true;
+    } else {
+        file = CreateFileW(g_tracePath.c_str(), FILE_APPEND_DATA,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    }
     if (file == INVALID_HANDLE_VALUE) return;
+
     SYSTEMTIME now;
     GetLocalTime(&now);
     wchar_t stamp[32];
     swprintf_s(stamp, L"%02d:%02d:%02d.%03d", now.wHour, now.wMinute, now.wSecond,
                now.wMilliseconds);
-    const std::wstring line = stamp + L" " + message + L"\r\n";
+    const std::wstring line = std::wstring(stamp) + L" " + message + L"\r\n";
+    std::string bytes;
+    if (created) bytes = "\xEF\xBB\xBF";
+    bytes += ierb::ToUtf8(line);
     DWORD written = 0;
-    WriteFile(file, line.c_str(), static_cast<DWORD>(line.size() * sizeof(wchar_t)),
-              &written, NULL);
+    WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, NULL);
     CloseHandle(file);
 }
 
