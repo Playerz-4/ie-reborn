@@ -425,7 +425,13 @@ void IERebornClient::ControlDownload(uint32_t id, const std::wstring& action) {
 }
 
 void IERebornClient::Close() {
-    if (m_browser) m_browser->GetHost()->TryCloseBrowser();
+    // Every browser has to be closed before CefShutdown() is called, so that
+    // no renderer is left behind.  The list is copied first, because closing
+    // a browser removes it from the list.
+    const std::vector<CefRefPtr<CefBrowser>> browsers = m_browsers;
+    for (const CefRefPtr<CefBrowser>& browser : browsers) {
+        if (browser) browser->GetHost()->TryCloseBrowser();
+    }
 }
 
 void IERebornClient::WriteDownloadRecord(CefRefPtr<CefDownloadItem> item, const std::wstring& state) {

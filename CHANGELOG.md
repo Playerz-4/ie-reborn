@@ -155,6 +155,8 @@ installed into the build tree.
   build: the command id is a pointer sized value. The system read the
   fields at the wrong offsets, so the message carried the byte count in the
   command id and never carried a command at all.
+* The browser only closed the active browser when it shut down, so the
+  other tabs left their renderer behind. Every browser is closed now.
 * The source tree validator compared repository relative paths against
   `CMakeLists.txt` entries, which are relative to `Development/`.
 * The Chromium distribution check required a `libcef_dll_wrapper` directory
