@@ -187,8 +187,10 @@ $script:messageReport = New-Object System.Collections.Generic.List[string]
 $script:messageReport.Add("the sending window is $script:senderWindow")
 $script:messageReport.Add("the message structure is $([IerbWindow]::StructureSize()) bytes and the process is $([IntPtr]::Size) bytes wide")
 $windowError = [IerbWindow]::WindowError()
-if ($windowError) {
+if ($script:senderWindow -eq [IntPtr]::Zero) {
     $script:messageReport.Add("the sending window could not be created: $windowError")
+} elseif ($windowError) {
+    $script:messageReport.Add("the sending window was created by the fallback: $windowError")
 }
 $script:WM_COPYDATA = 0x004A
 $script:WM_APP = 0x8000

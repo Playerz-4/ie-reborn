@@ -29,6 +29,13 @@ bool SetExtensionPaths(const std::vector<std::wstring>& paths);
 bool AddExtensionPath(const std::wstring& path);
 bool RemoveExtensionPath(const std::wstring& path);
 
+// The installed extensions, one record per line.  A record is
+// "enabled|kind|path"; the kind is "dir" or "crx".  The records are the
+// durable state of the extension installation: they survive a restart and
+// they carry the enabled state of every extension.
+std::vector<std::wstring> ExtensionRecords();
+bool SaveExtensionRecords(const std::vector<std::wstring>& records);
+
 // Persisted HTTP Strict Transport Security policies.
 urlpolicy::HstsStore LoadHsts();
 bool SaveHsts(const urlpolicy::HstsStore& store);

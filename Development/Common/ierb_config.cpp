@@ -43,6 +43,17 @@ std::wstring EncodeValue(const std::wstring& s) {
     return out;
 }
 
+// The path of an extension record.
+//
+// A record is "enabled|kind|path".  A line that only holds a path was
+// written by an older version and names an unpacked extension.
+std::wstring PathOfRecord(const std::wstring& record) {
+    const size_t first = record.find(L'|');
+    if (first == std::wstring::npos) return record;
+    const size_t second = record.find(L'|', first + 1);
+    return second == std::wstring::npos ? record : record.substr(second + 1);
+}
+
 } // namespace
 
 std::wstring Root() {
@@ -119,35 +130,51 @@ bool WriteValue(const std::wstring& key, const std::wstring& value) {
     return WriteLines(ProfileFile(), lines);
 }
 
-std::vector<std::wstring> ExtensionPaths() {
-    auto lines = ReadLines(ExtensionsFile());
-    std::vector<std::wstring> paths;
-    for (auto line : lines) {
-        line = Trim(line);
-        if (line.empty() || line[0] == L'#') continue;
-        paths.push_back(line);
+std::vector<std::wstring> ExtensionRecords() {
+    std::vector<std::wstring> records;
+    for (const auto& line : ReadLines(ExtensionsFile())) {
+        const std::wstring record = Trim(line);
+        if (record.empty() || record[0] == L'#') continue;
+        records.push_back(record);
     }
+    return records;
+}
+
+bool SaveExtensionRecords(const std::vector<std::wstring>& records) {
+    std::vector<std::wstring> lines;
+    lines.push_back(L"# One extension per line: enabled|kind|path");
+    for (const auto& record : records) lines.push_back(record);
+    return WriteLines(ExtensionsFile(), lines);
+}
+
+std::vector<std::wstring> ExtensionPaths() {
+    std::vector<std::wstring> paths;
+    for (const auto& record : ExtensionRecords()) paths.push_back(PathOfRecord(record));
     return paths;
 }
 
 bool SetExtensionPaths(const std::vector<std::wstring>& paths) {
-    std::vector<std::wstring> lines;
-    lines.push_back(L"# One unpacked extension directory per line.");
-    for (const auto& path : paths) lines.push_back(path);
-    return WriteLines(ExtensionsFile(), lines);
+    std::vector<std::wstring> records;
+    for (const auto& path : paths) records.push_back(L"1|dir|" + path);
+    return SaveExtensionRecords(records);
 }
 
 bool AddExtensionPath(const std::wstring& path) {
-    auto paths = ExtensionPaths();
-    if (std::find(paths.begin(), paths.end(), path) != paths.end()) return true;
-    paths.push_back(path);
-    return SetExtensionPaths(paths);
+    auto records = ExtensionRecords();
+    for (const auto& record : records) {
+        if (PathOfRecord(record) == path) return true;
+    }
+    records.push_back(L"1|dir|" + path);
+    return SaveExtensionRecords(records);
 }
 
 bool RemoveExtensionPath(const std::wstring& path) {
-    auto paths = ExtensionPaths();
-    paths.erase(std::remove(paths.begin(), paths.end(), path), paths.end());
-    return SetExtensionPaths(paths);
+    auto records = ExtensionRecords();
+    std::vector<std::wstring> kept;
+    for (const auto& record : records) {
+        if (PathOfRecord(record) != path) kept.push_back(record);
+    }
+    return SaveExtensionRecords(kept);
 }
 
 urlpolicy::HstsStore LoadHsts() {

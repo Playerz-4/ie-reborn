@@ -356,7 +356,7 @@ Chromium and not to the Windows shell:
 | Navigation rules (HTTPS-first, HSTS) | IE Reborn | `ierb::urlpolicy` |
 | Favourites / bookmarks | IE Reborn | `ierb::app::Application` + `%USERPROFILE%\Favorites` |
 | Downloads (state, history, resume/cancel) | IE Reborn | `Development/Downloads` |
-| Extensions (CRX install, enable/disable) | IE Reborn | `ierb::extensions::Registry` + `Development/Extensions` |
+| Extensions (CRX install, enable/disable) | IE Reborn | `ierb::extensions::Registry` + `Development/Extensions` + the add-on manager (the manager adds unpacked directories; a CRX package is unpacked by `Development/Extensions/Install-Crx.ps1`) |
 | Themes (import, apply, export) | IE Reborn | `ierb::theme` |
 | Profiles (per-profile cache, settings) | IE Reborn | `Development/Profiles` |
 | DevTools policy (shortcuts, panels) | IE Reborn | `Development/DevTools` |
@@ -484,7 +484,7 @@ different order of magnitude. An honest estimate for a small team:
 | Visual fidelity of the chrome | 2–4 weeks | per-pixel comparison against real IE11 screenshots; DPI awareness; high contrast; RTL |
 | Favourites manager (import/export, tree, favourites bar editing) | 3–5 weeks | the current implementation reads the Windows `.url` shortcuts only |
 | Download manager (real UI, resume, "ask where to save") | 2–3 weeks | the state machine exists; the UI does not |
-| Extension manager (real CRX install, permissions, update) | 4–6 weeks | the CRX unpacker exists; the store, the permission UI and the update path do not |
+| Extension manager (real CRX install, permissions, update) | 4–6 weeks | the registry is persisted (the enabled state of every extension survives a restart) and the add-on manager can add, remove, enable and disable extensions; the store, the permission UI and the update path do not exist |
 | Theme manager (import, gallery, per-window) | 1–2 weeks | the format and the import/export exist |
 | Profiles (UI, migration, isolation) | 2–3 weeks | the isolation exists; the UI does not |
 | Site compatibility and web platform testing | ongoing | the engine's own compatibility, plus the classic chrome's own quirks (dialogs, `window.open`, ActiveX-free fallbacks) |

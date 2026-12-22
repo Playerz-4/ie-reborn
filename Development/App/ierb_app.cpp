@@ -350,6 +350,7 @@ session::State Application::Snapshot() const {
     state.tab_count = static_cast<int>(tabs_.size());
     state.active_tab = tabs_.empty() ? 0 : active_index_;
     state.frame_handle = static_cast<uint64_t>(frame_handle_);
+    state.closed = closed_;
 
     const Tab* tab = Active();
     if (tab) {
@@ -376,12 +377,43 @@ bool Application::PublishSession(std::wstring* error) {
     return session::Write(session_path_, Snapshot(), error);
 }
 
+void Application::Close() {
+    closed_ = true;
+    PublishSession(nullptr);
+}
+
 // ---------------------------------------------------------------------------
 // Extensions
 // ---------------------------------------------------------------------------
 
 void Application::SetExtensionPaths(const std::vector<std::wstring>& paths) {
     extensions_ = extensions::Registry::FromPaths(paths);
+}
+
+void Application::LoadExtensionRecords(const std::vector<std::wstring>& records) {
+    extensions_ = extensions::Registry::Deserialize(records);
+}
+
+std::vector<std::wstring> Application::ExtensionRecords() const {
+    return extensions_.Serialize();
+}
+
+bool Application::AddExtension(const std::wstring& path) {
+    if (path.empty()) return false;
+    for (const auto& entry : extensions_.All()) {
+        if (text::AsciiLower(entry.path) == text::AsciiLower(path)) return false;
+    }
+    extensions::Registry updated = extensions::Registry::FromPaths({path});
+    for (const auto& entry : updated.All()) extensions_.Add(entry);
+    return true;
+}
+
+bool Application::RemoveExtension(const std::wstring& path) {
+    return extensions_.Remove(path);
+}
+
+bool Application::SetExtensionEnabled(const std::wstring& path, bool enabled) {
+    return extensions_.SetEnabled(path, enabled);
 }
 
 // ---------------------------------------------------------------------------

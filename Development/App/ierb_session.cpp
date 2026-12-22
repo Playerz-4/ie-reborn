@@ -141,6 +141,7 @@ std::wstring Serialize(const State& state) {
     out += L",\"probe_modern_js\":" + std::wstring(state.probe.modern_js ? L"true" : L"false");
     out += L",\"probe_webassembly\":" + std::wstring(state.probe.webassembly ? L"true" : L"false");
     out += L",\"probe_node_count\":" + std::to_wstring(state.probe.node_count);
+    out += L",\"closed\":" + std::wstring(state.closed ? L"true" : L"false");
     out += L"}";
     return out;
 }
@@ -178,6 +179,7 @@ bool Deserialize(const std::wstring& line, State* out) {
     state.probe.modern_js = JsonBool(trimmed, L"probe_modern_js", false);
     state.probe.webassembly = JsonBool(trimmed, L"probe_webassembly", false);
     state.probe.node_count = static_cast<int>(JsonInt(trimmed, L"probe_node_count", 0));
+    state.closed = JsonBool(trimmed, L"closed", false);
 
     *out = state;
     return true;

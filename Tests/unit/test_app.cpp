@@ -385,6 +385,35 @@ TEST(Session, StateRoundTrips) {
     EXPECT_TRUE(parsed.probe.not_trident);
     EXPECT_TRUE(parsed.probe.modern_css);
     EXPECT_EQ(parsed.probe.node_count, 88);
+    EXPECT_FALSE(parsed.closed);
+}
+
+TEST(Session, TheClosedStateSurvivesTheRoundTrip) {
+    State state;
+    state.url = L"https://example.com/";
+    state.closed = true;
+
+    State parsed;
+    EXPECT_TRUE(ierb::session::Deserialize(ierb::session::Serialize(state), &parsed));
+    EXPECT_TRUE(parsed.closed);
+}
+
+TEST(Session, TheApplicationPublishesTheClosedState) {
+    const std::wstring path = ierb::test::TempPath(L"ierb_session_closed");
+    Application& application = Application::Instance();
+    application.SetSessionPath(path);
+    EXPECT_FALSE(application.Closed());
+
+    application.Close();
+    EXPECT_TRUE(application.Closed());
+
+    // The file says that the browser stopped, so that a reader can tell a
+    // browser that shut down from a browser that never started.
+    State parsed;
+    EXPECT_TRUE(ierb::session::Read(path, &parsed, nullptr));
+    EXPECT_TRUE(parsed.closed);
+
+    application.SetSessionPath(L"");
 }
 
 TEST(Session, MalformedStateIsRejected) {
@@ -592,6 +621,55 @@ TEST(Extensions, EntriesCanBeRemovedAndToggled) {
     EXPECT_EQ(registry.EnabledPaths().size(), static_cast<size_t>(1));
     EXPECT_TRUE(registry.Remove(L"C:\\ext\\demo"));
     EXPECT_EQ(registry.size(), static_cast<size_t>(0));
+}
+
+TEST(Extensions, LegacyRecordsAreReadAsEnabledExtensions) {
+    // A file that was written before the extension manager existed only
+    // holds the path of every extension.
+    const std::vector<std::wstring> lines = {
+        L"# One extension per line",
+        L"C:\\ext\\demo",
+        L"  C:\\ext\\other  "
+    };
+    const ierb::extensions::Registry registry = ierb::extensions::Registry::Deserialize(lines);
+    EXPECT_EQ(registry.size(), static_cast<size_t>(2));
+    EXPECT_EQ(registry.EnabledPaths().size(), static_cast<size_t>(2));
+    EXPECT_EQ(registry.All()[0].path, std::wstring(L"C:\\ext\\demo"));
+    EXPECT_TRUE(registry.All()[0].enabled);
+    EXPECT_EQ(registry.All()[1].path, std::wstring(L"C:\\ext\\other"));
+}
+
+TEST(Extensions, TheApplicationKeepsTheInstalledExtensions) {
+    ierb::app::Application& application = ierb::app::Application::Instance();
+
+    application.LoadExtensionRecords({
+        L"1|dir|C:\\ext\\demo",
+        L"0|crx|C:\\ext\\package.crx"
+    });
+    EXPECT_EQ(application.Extensions().size(), static_cast<size_t>(2));
+    EXPECT_EQ(application.Extensions().EnabledPaths().size(), static_cast<size_t>(1));
+
+    // The records are the durable state: they carry the enabled state of
+    // every extension.
+    const std::vector<std::wstring> records = application.ExtensionRecords();
+    EXPECT_EQ(records.size(), static_cast<size_t>(2));
+    EXPECT_EQ(records[0], std::wstring(L"1|dir|C:\\ext\\demo"));
+    EXPECT_EQ(records[1], std::wstring(L"0|crx|C:\\ext\\package.crx"));
+
+    // The installation survives a restart.
+    application.LoadExtensionRecords(records);
+    EXPECT_EQ(application.Extensions().size(), static_cast<size_t>(2));
+    EXPECT_EQ(application.Extensions().EnabledPaths().size(), static_cast<size_t>(1));
+
+    EXPECT_TRUE(application.SetExtensionEnabled(L"C:\\ext\\package.crx", true));
+    EXPECT_EQ(application.Extensions().EnabledPaths().size(), static_cast<size_t>(2));
+    EXPECT_TRUE(application.SetExtensionEnabled(L"C:\\ext\\missing", true) == false);
+
+    EXPECT_TRUE(application.RemoveExtension(L"C:\\ext\\demo"));
+    EXPECT_EQ(application.Extensions().size(), static_cast<size_t>(1));
+    EXPECT_TRUE(application.RemoveExtension(L"C:\\ext\\demo") == false);
+
+    application.LoadExtensionRecords({});
 }
 
 TEST(Extensions, InvalidCrxPackagesAreRejected) {

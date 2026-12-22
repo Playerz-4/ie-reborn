@@ -93,6 +93,10 @@ struct State {
     std::wstring engine_version;
     // The Blink/V8 probe result of the active page.
     Probe probe;
+    // True when the browser has shut down.  The state of a closed browser
+    // is published once, so that a reader can tell a browser that stopped
+    // from a browser that never started.
+    bool closed = false;
 };
 
 // Serialises the state to a single line JSON object.

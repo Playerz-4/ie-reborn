@@ -153,7 +153,9 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     static ierb::engine::IContentEngine* contentEngine = ierb::browser::CreateCefEngine();
     application.SetEngine(contentEngine);
     application.SetHstsStore(ierb::config::LoadHsts());
-    application.SetExtensionPaths(ierb::config::ExtensionPaths());
+    // The installed extensions, including their enabled state, are read
+    // from the file that the add-on manager writes.
+    application.LoadExtensionRecords(ierb::config::ExtensionRecords());
 
     // The observable session file.  It lets a test (or a person) verify from
     // outside the process what the browser really did.

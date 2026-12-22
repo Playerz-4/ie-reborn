@@ -62,6 +62,38 @@ Windows, so the same sources are verified in both places.
 The runner reports passed, failed and skipped counts separately and exits
 non-zero when anything failed.
 
+#### The proof of concept
+
+`Development/Documentation/PROOF_OF_CONCEPT.md` describes the proof of
+concept that drives the *shipping* binary from the outside. It verifies
+that a classic IE11-style window exists, that the address bar reaches a
+real HTTPS website, that the page is a Blink document with a working V8
+runtime (modern CSS, ES2015 and WebAssembly are probed inside the
+document), that the navigation buttons work and that the tab system works.
+
+The browser publishes its state to a JSON file, so the test can verify what
+the browser really did instead of what it claims. The state carries a
+`closed` flag: the browser publishes the state one last time when it shuts
+down, so that a reader can tell a browser that stopped from a browser that
+never started.
+
+Two automation channels drive the browser, and both run exactly the code
+the tool bar buttons run:
+
+* the command file (`--command-file=<path>`), which is polled by the frame,
+* the window message (`WM_COPYDATA`), which carries the command between
+  processes.
+
+#### Durable extension installation
+
+The installed extensions are persisted, including the enabled state of every
+extension. The records live in `extensions.txt` and hold one extension per
+line: `enabled|kind|path`. A file that an older version wrote only holds
+the paths; such an extension is read as an enabled, unpacked extension.
+
+The add-on manager lists the installed extensions with their state and can
+add, remove, enable and disable them.
+
 #### CI
 
 Three workflows replace the previous single one:
@@ -118,6 +150,11 @@ installed into the build tree.
 
 ### Fixed
 
+* The proof of concept sent its window message with a 16 byte
+  `COPYDATASTRUCT`, while the native structure is 24 bytes long on a 64 bit
+  build: the command id is a pointer sized value. The system read the
+  fields at the wrong offsets, so the message carried the byte count in the
+  command id and never carried a command at all.
 * The source tree validator compared repository relative paths against
   `CMakeLists.txt` entries, which are relative to `Development/`.
 * The Chromium distribution check required a `libcef_dll_wrapper` directory

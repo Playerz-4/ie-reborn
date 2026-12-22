@@ -77,6 +77,12 @@ The application layer writes its state to a JSON file:
 The file is written atomically (write to a temporary file, then rename), so a
 reader never sees a half-written state. See `Development/App/ierb_session.*`.
 
+The state carries the URL, the title, the load state, the history buttons, the
+tabs, the engine and the result of the Blink/V8 probe. It also carries a
+`closed` flag: the browser publishes the state one last time when it shuts
+down, so that a reader can tell a browser that stopped from a browser that
+never started.
+
 ### 2.3 The automation channel
 
 In proof of concept mode (`--poc`) the frame runs the commands of a test.

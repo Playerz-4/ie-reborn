@@ -1,4 +1,5 @@
 #include "ierb_dialogs.h"
+#include "ierb_app.h"
 #include "ierb_config.h"
 #include <algorithm>
 #include <cctype>
@@ -73,9 +74,10 @@ std::wstring ButtonCaption(Kind kind, int index) {
             }
         case Kind::Addons:
             switch (index) {
-                case 0: return L"Add folder";
+                case 0: return L"Add extension";
                 case 1: return L"Remove";
-                case 2: return L"Open folder";
+                case 2: return L"Enable";
+                case 3: return L"Open folder";
                 default: return L"Close";
             }
         case Kind::Profile:
@@ -95,7 +97,7 @@ std::wstring ButtonCaption(Kind kind, int index) {
 int ButtonCount(Kind kind) {
     switch (kind) {
         case Kind::Downloads: return 8;
-        case Kind::Addons: return 4;
+        case Kind::Addons: return 5;
         case Kind::Profile: return 2;
         case Kind::Themes: return 5;
     }
@@ -151,9 +153,11 @@ void ReloadList(State* state) {
             state->ids.push_back(JsonId(line));
         }
     } else if (state->kind == Kind::Addons) {
-        for (const auto& path : config::ExtensionPaths()) {
-            SendMessageW(state->list, LB_ADDSTRING, 0, (LPARAM)path.c_str());
-            state->values.push_back(path);
+        for (const auto& entry : app::Application::Instance().Extensions().All()) {
+            std::wstring text = entry.path;
+            text += entry.enabled ? L"  [enabled]" : L"  [disabled]";
+            SendMessageW(state->list, LB_ADDSTRING, 0, (LPARAM)text.c_str());
+            state->values.push_back(entry.path);
         }
     } else if (state->kind == Kind::Profile) {
         wchar_t user[256] = {0};
@@ -187,6 +191,22 @@ int SelectedIndex(State* state) {
     return (int)SendMessageW(state->list, LB_GETCURSEL, 0, 0);
 }
 
+// The caption of the button that enables or disables the selected
+// extension.  It follows the selection, because the button toggles the
+// extension that is selected.
+void UpdateToggleCaption(State* state) {
+    if (!state || state->kind != Kind::Addons || state->buttonCount < 3) return;
+    const int selected = SelectedIndex(state);
+    bool enabled = false;
+    if (selected >= 0 && selected < (int)state->values.size()) {
+        for (const auto& entry : app::Application::Instance().Extensions().All()) {
+            if (entry.path == state->values[selected]) { enabled = entry.enabled; break; }
+        }
+    }
+    const std::wstring caption = enabled ? L"Disable" : L"Enable";
+    SetWindowTextW(state->buttons[2], caption.c_str());
+}
+
 void HandleButton(State* state, int index) {
     if (!state) return;
     int selected = SelectedIndex(state);
@@ -208,10 +228,27 @@ void HandleButton(State* state, int index) {
     } else if (state->kind == Kind::Addons) {
         if (index == 0) {
             std::wstring folder = SelectFolder(state->hwnd);
-            if (!folder.empty()) config::AddExtensionPath(folder);
-        } else if (index == 1 && !value.empty()) config::RemoveExtensionPath(value);
-        else if (index == 2 && !value.empty()) ShellExecuteW(state->hwnd, L"open", value.c_str(), NULL, NULL, SW_SHOWNORMAL);
-        else if (index == 3) { DestroyWindow(state->hwnd); return; }
+            if (!folder.empty() && app::Application::Instance().AddExtension(folder)) {
+                config::SaveExtensionRecords(app::Application::Instance().ExtensionRecords());
+            }
+        } else if (index == 1 && !value.empty()) {
+            app::Application::Instance().RemoveExtension(value);
+            config::SaveExtensionRecords(app::Application::Instance().ExtensionRecords());
+        } else if (index == 2 && !value.empty()) {
+            // The button toggles the extension: an enabled extension is
+            // disabled and a disabled one is enabled.
+            bool enabled = false;
+            for (const auto& entry : app::Application::Instance().Extensions().All()) {
+                if (entry.path == value) { enabled = entry.enabled; break; }
+            }
+            app::Application::Instance().SetExtensionEnabled(value, !enabled);
+            config::SaveExtensionRecords(app::Application::Instance().ExtensionRecords());
+        } else if (index == 3 && !value.empty()) {
+            ShellExecuteW(state->hwnd, L"open", value.c_str(), NULL, NULL, SW_SHOWNORMAL);
+        } else if (index == 4) {
+            DestroyWindow(state->hwnd);
+            return;
+        }
     } else if (state->kind == Kind::Profile) {
         if (index == 0) ShellExecuteW(state->hwnd, L"open", (config::Root() + L"\\Profiles").c_str(), NULL, NULL, SW_SHOWNORMAL);
         else { DestroyWindow(state->hwnd); return; }
@@ -233,6 +270,7 @@ void HandleButton(State* state, int index) {
         config::WriteValue(L"theme", key);
     }
     ReloadList(state);
+    UpdateToggleCaption(state);
 }
 
 LRESULT CALLBACK DialogWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -247,7 +285,11 @@ LRESULT CALLBACK DialogWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_COMMAND) {
         int id = LOWORD(wp);
         if (id == kList && HIWORD(wp) == LBN_DBLCLK) {
-            HandleButton(state, state->kind == Kind::Downloads ? 1 : state->kind == Kind::Addons ? 2 : 0);
+            HandleButton(state, state->kind == Kind::Downloads ? 1 : state->kind == Kind::Addons ? 3 : 0);
+            return 0;
+        }
+        if (id == kList && HIWORD(wp) == LBN_SELCHANGE) {
+            UpdateToggleCaption(state);
             return 0;
         }
         if (id >= kButtonBase && id < kButtonBase + state->buttonCount) {
@@ -285,7 +327,9 @@ void Show(Kind kind, HWND owner) {
 
     RECT ownerRect = {0, 0, 0, 0};
     if (owner && IsWindow(owner)) GetWindowRect(owner, &ownerRect);
-    int width = 520, height = 330;
+    // The add-on manager is taller, because it explains that the changes
+    // are loaded with the next start.
+    int width = 520, height = kind == Kind::Addons ? 360 : 330;
     int x = ownerRect.left + (ownerRect.right - ownerRect.left - width) / 2;
     int y = ownerRect.top + (ownerRect.top == 0 ? 80 : (ownerRect.bottom - ownerRect.top - height) / 2);
     if (x < 0) x = 0;
@@ -317,6 +361,13 @@ void Show(Kind kind, HWND owner) {
     }
 
     ReloadList(&state);
+    if (kind == Kind::Addons) {
+        CreateWindowExW(0, L"STATIC",
+            L"The extensions are loaded the next time IE Reborn starts.",
+            WS_CHILD | WS_VISIBLE | SS_LEFT, 12, 318, width - 36, 18,
+            hwnd, NULL, GetModuleHandleW(NULL), NULL);
+        UpdateToggleCaption(&state);
+    }
     ShowWindow(hwnd, SW_SHOW);
     UpdateWindow(hwnd);
     bool ownerEnabled = owner && IsWindow(owner) && IsWindowEnabled(owner);

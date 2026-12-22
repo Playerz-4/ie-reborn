@@ -195,11 +195,19 @@ Registry Registry::Deserialize(const std::vector<std::wstring>& lines) {
         const std::wstring line = text::Trim(raw);
         if (line.empty() || line[0] == L'#') continue;
         const std::vector<std::wstring> fields = text::Split(line, L'|');
-        if (fields.size() < 3) continue;
         Entry entry;
-        entry.enabled = fields[0] == L"1" || text::AsciiLower(fields[0]) == L"true";
-        entry.kind = text::AsciiLower(fields[1]) == L"crx" ? Kind::Crx : Kind::Unpacked;
-        entry.path = fields[2];
+        if (fields.size() >= 3) {
+            entry.enabled = fields[0] == L"1" || text::AsciiLower(fields[0]) == L"true";
+            entry.kind = text::AsciiLower(fields[1]) == L"crx" ? Kind::Crx : Kind::Unpacked;
+            entry.path = fields[2];
+        } else {
+            // A file that was written before the extension manager existed
+            // only holds the path of every extension.  Such an extension is
+            // an unpacked one, and it is enabled.
+            entry.enabled = true;
+            entry.kind = Kind::Unpacked;
+            entry.path = fields.empty() ? line : fields[0];
+        }
         entry.name = entry.path;
         const size_t slash = entry.path.find_last_of(L"\\/");
         if (slash != std::wstring::npos) entry.name = entry.path.substr(slash + 1);

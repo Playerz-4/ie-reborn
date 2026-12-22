@@ -123,6 +123,14 @@ public:
     // fills `error` when the file could not be written.
     bool PublishSession(std::wstring* error);
 
+    // True when the browser has shut down.
+    bool Closed() const { return closed_; }
+
+    // Marks the browser as closed and publishes the state one last time.
+    // A reader can then tell a browser that stopped from a browser that
+    // never started.
+    void Close();
+
     // ---------------------------------------------------------------------
     // Tabs
     // ---------------------------------------------------------------------
@@ -204,6 +212,27 @@ public:
     // Builds the registry from a list of installed paths.
     void SetExtensionPaths(const std::vector<std::wstring>& paths);
 
+    // Loads the registry from the persisted records.  A record is one line
+    // of the extension file: "enabled|kind|path".  A line that only holds
+    // a path is an extension that an older version wrote; it is enabled.
+    void LoadExtensionRecords(const std::vector<std::wstring>& records);
+
+    // The records that describe the installed extensions.  They are written
+    // to the extension file, so that the installation survives a restart.
+    std::vector<std::wstring> ExtensionRecords() const;
+
+    // Adds an unpacked directory or a CRX package.  The function returns
+    // false when the extension is already installed.
+    bool AddExtension(const std::wstring& path);
+
+    // Removes an installed extension.  The function returns false when the
+    // extension is not installed.
+    bool RemoveExtension(const std::wstring& path);
+
+    // Enables or disables an installed extension.  The function returns
+    // false when the extension is not installed.
+    bool SetExtensionEnabled(const std::wstring& path, bool enabled);
+
     // ---------------------------------------------------------------------
     // Themes
     // ---------------------------------------------------------------------
@@ -253,6 +282,7 @@ private:
     // creating the browser, so the tab does not know its handle yet.
     int pending_tab_ = -1;
     bool proof_of_concept_ = false;
+    bool closed_ = false;
 };
 
 } // namespace ierb::app

@@ -1086,6 +1086,9 @@ void OnBrowserClosed(uintptr_t browser) {
 }
 
 void OnFrameClosed() {
+    // The state is published one last time, so that a reader can tell a
+    // browser that stopped from a browser that never started.
+    g_app.Close();
     CefQuitMessageLoop();
 }
 
