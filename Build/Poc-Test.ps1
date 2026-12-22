@@ -72,12 +72,66 @@ public static class IerbWindow {
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr FindWindowW(string cls, string name);
 
+    // A window message that carries data between processes needs the handle
+    // of the sending window, so that the system knows which process the data
+    // belongs to.  The test therefore creates one window of its own.
+    public delegate IntPtr WindowProc(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WNDCLASSEX {
+        public uint cbSize;
+        public uint style;
+        public IntPtr lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        [MarshalAs(UnmanagedType.LPWStr)] public string lpszMenuName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string lpszClassName;
+        public IntPtr hIconSm;
+    }
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern ushort RegisterClassExW(ref WNDCLASSEX wc);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr CreateWindowExW(uint exStyle, string cls, string name,
+                                                 uint style, int x, int y, int width,
+                                                 int height, IntPtr parent, IntPtr menu,
+                                                 IntPtr instance, IntPtr param);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr GetModuleHandleW(string name);
+
+    // The delegate has to stay alive for as long as the window exists.
+    private static WindowProc s_wndProc = delegate(IntPtr h, uint m, IntPtr w, IntPtr l) {
+        return IntPtr.Zero;
+    };
+    private static IntPtr s_messageWindow = IntPtr.Zero;
+
+    public static IntPtr MessageWindow() {
+        if (s_messageWindow != IntPtr.Zero) return s_messageWindow;
+        WNDCLASSEX wc = new WNDCLASSEX();
+        wc.cbSize = (uint)Marshal.SizeOf(typeof(WNDCLASSEX));
+        wc.lpfnWndProc = Marshal.GetFunctionPointerForDelegate(s_wndProc);
+        wc.hInstance = GetModuleHandleW(null);
+        wc.lpszClassName = "IerbPoCMessageWindow";
+        if (RegisterClassExW(ref wc) == 0) return IntPtr.Zero;
+        s_messageWindow = CreateWindowExW(0, "IerbPoCMessageWindow", null, 0,
+                                          0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero,
+                                          wc.hInstance, IntPtr.Zero);
+        return s_messageWindow;
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wparam,
                                               IntPtr lparam);
 }
 '@
 
+$script:senderWindow = [IerbWindow]::MessageWindow()
 $script:WM_COPYDATA = 0x004A
 $script:WM_APP = 0x8000
 $script:IERB_NAVIGATE = $script:WM_APP + 2
@@ -102,7 +156,8 @@ function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
     try {
         [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $copy.lpData, $bytes.Length)
         [System.Runtime.InteropServices.Marshal]::StructureToPtr($copy, $struct, $false)
-        $null = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA, [IntPtr]::Zero, $struct)
+        $null = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA,
+                                          $script:senderWindow, $struct)
     } finally {
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($struct)
         [System.Runtime.InteropServices.Marshal]::FreeHGlobal($copy.lpData)
@@ -321,7 +376,7 @@ try {
     # -- 4. the navigation buttons ------------------------------------------
     $expectedUrl = $SecondUrl
     Send-Command 'navigate' $SecondUrl
-    $state = Wait-Session { param($s) $s.url -eq $expectedUrl } 90 'the second page to load' 
+    $state = Wait-Session { param($s) $s.url -eq $expectedUrl -and $s.state -eq 'complete' } 90 'the second page to load' 
     if ($null -eq $state) {
         Publish-Diagnostic 'the second page never finished loading' ((Get-Content $sessionFile -Raw).Trim())
         Publish-Trace
@@ -355,6 +410,14 @@ try {
     Send-Automation $window $script:IERB_COMMAND 'select:0'
     $state = Wait-Session { param($s) $s.active_tab -eq 0 } 30 'the first tab to be selected'
     Assert-True ($null -ne $state -and $state.active_tab -eq 0) 'the first tab was selected again through the window message channel'
+
+    if (Test-Path $traceFile) {
+        $traceLines = @(Get-Content $traceFile -ErrorAction SilentlyContinue)
+        if ($traceLines.Count -gt 0) {
+            $traceText = ($traceLines | Select-Object -Last 40) -join ' / '
+            Write-Host "::notice title=Proof of concept engine trace::$(Format-Annotation $traceText)"
+        }
+    }
 
     $state = Read-Session
     if ($state) {
