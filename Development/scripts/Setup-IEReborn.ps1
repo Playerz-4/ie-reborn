@@ -27,7 +27,7 @@ function Test-Stage([string]$Arch) {
     return $true
 }
 
-if (-not $SkipDownload -and (-not (Test-Stage 'x64') -or -not (Test-Stage 'x86'))) {
+if (-not $SkipDownload) {
     $gh = Find-Gh
     Write-Host "Finding latest successful build for $Repo..."
     $run = & $gh run list --repo $Repo --workflow 'Build IE Reborn' --status success --limit 1 --json databaseId,url
@@ -43,8 +43,11 @@ if (-not $SkipDownload -and (-not (Test-Stage 'x64') -or -not (Test-Stage 'x86')
     & $gh run download $runInfo.databaseId --repo $Repo --name IEReborn-x64 --name IEReborn-x86 --dir $temp
     if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed.' }
 
-    New-Item -ItemType Directory -Force (Join-Path $stageRoot 'x64') | Out-Null
-    New-Item -ItemType Directory -Force (Join-Path $stageRoot 'x86') | Out-Null
+    foreach ($arch in @('x64', 'x86')) {
+        $dest = Join-Path $stageRoot $arch
+        if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
+        New-Item -ItemType Directory -Force $dest | Out-Null
+    }
     Copy-Item -Path (Join-Path $temp 'IEReborn-x64\*') -Destination (Join-Path $stageRoot 'x64') -Recurse -Force
     Copy-Item -Path (Join-Path $temp 'IEReborn-x86\*') -Destination (Join-Path $stageRoot 'x86') -Recurse -Force
     Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
