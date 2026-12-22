@@ -1,6 +1,7 @@
 #include "companion_handler.h"
 #include "companion_log.h"
 
+#include "include/cef_app.h"
 #include "include/wrapper/cef_helpers.h"
 
 #include <sstream>

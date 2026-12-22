@@ -17,6 +17,7 @@ class CompanionWindow {
   bool Create(int nCmdShow, const std::wstring& initial_url);
   void AttachBrowser(CefRefPtr<CefBrowser> browser);
   void OnBrowserClosed();
+  void Close();
 
   void Navigate(const std::wstring& url);
   void GoBack();
@@ -43,7 +44,6 @@ class CompanionWindow {
   void Layout();
   RECT WebBounds() const;
   void UpdateButtonStates();
-  void Close();
 
   HWND hwnd_ = nullptr;
   HWND back_button_ = nullptr;
