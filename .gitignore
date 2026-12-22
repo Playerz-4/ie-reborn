@@ -4,6 +4,7 @@ Development/backups/
 build/
 artifact/
 smoke/
+poc/
 
 # Downloaded Chromium (CEF) distributions - fetched by Build/Get-CefDistribution.ps1
 # or by the GitHub Actions workflows.  Never committed.

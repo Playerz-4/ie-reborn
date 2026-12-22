@@ -1,12 +1,13 @@
 #include "ierb_frame.h"
+#include "ierb_app.h"
 #include "ierb_config.h"
 #include "ierb_dialogs.h"
 #include "ierb_host.h"
-#include "ierb_urlpolicy.h"
 #include <algorithm>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <cstdio>
+#include <cwchar>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <vector>
@@ -37,6 +38,7 @@ const int kIdProfile   = 115;
 const int kIdThemes    = 116;
 const int kIdFavStart  = 3000;
 const int kIdFavMax    = 20;
+const int kIdAutoClose = 4000;
 
 const int kMenuNewTab      = 2001;
 const int kMenuNewWindow   = 2002;
@@ -65,20 +67,6 @@ const int kMenuAbout       = 2041;
 const int kMenuFavStart    = 2100;
 const int kMenuFavMax      = 2200;
 
-struct Tab {
-    void* browser = nullptr;
-    HWND content = nullptr;
-    std::wstring url;
-    std::wstring title = L"New Tab";
-    bool loading = false;
-    bool canBack = false;
-    bool canForward = false;
-    // True when the current page was loaded over a connection that is not
-    // encrypted.  The status bar surfaces this instead of pretending the
-    // page is secure.
-    bool insecure = false;
-};
-
 struct FrameState {
     HWND hwnd = nullptr;
     HWND tabStrip = nullptr;
@@ -102,46 +90,38 @@ struct FrameState {
     HFONT fontTab = nullptr;
     HICON iconSmall = nullptr;
     HICON iconLarge = nullptr;
-    std::vector<Tab> tabs;
-    size_t active = 0;
     bool showFavorites = true;
     bool showStatus = true;
     bool fullScreen = false;
     int zoomPercent = 100;
     std::wstring statusText = L"Done";
-    std::wstring favoritesUrls[kIdFavMax];
-    std::wstring favoritesNames[kIdFavMax];
-    int favoriteCount = 0;
 };
 
 FrameState g_frame;
 
-const COLORREF kTabBg       = RGB(216, 229, 243);
-const COLORREF kChromeBg    = RGB(240, 245, 251);
-const COLORREF kAccent      = RGB(0, 120, 215);
-const COLORREF kTabActive   = RGB(255, 255, 255);
-const COLORREF kText        = RGB(32, 44, 60);
+// The automation channel is off by default.  The proof of concept turns it
+// on so that a test can drive the browser from outside the process.
+bool g_automation = false;
+
+// The application layer owns the tab model, the navigation rules, the
+// favourites, the themes and the observable session state.  The frame is the
+// native Win32 view on top of it; it never talks to Chromium directly.
+ierb::app::Application& g_app = ierb::app::Application::Instance();
+
+// Converts an RGB triple of the active theme into a Win32 colour.
+COLORREF ThemeColor(uint32_t rgb) {
+    return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
+const ierb::app::Tab* ActiveTab() {
+    return g_app.Active();
+}
 
 std::wstring Trim(const std::wstring& s) {
     size_t a = s.find_first_not_of(L" \t\r\n");
     if (a == std::wstring::npos) return L"";
     size_t b = s.find_last_not_of(L" \t\r\n");
     return s.substr(a, b - a + 1);
-}
-
-// Navigation entry point of the HTTPS-first policy.
-//
-// Rules (see Documentation/HTTPS_POLICY.md):
-//   * a bare host becomes https://
-//   * an eligible http:// navigation is upgraded to https://
-//   * loopback / private-range hosts keep http:// so that local development
-//     servers keep working
-//   * hosts pinned by HSTS are always https://
-//   * nothing is ever silently accepted without TLS
-std::wstring NormalizeUrl(const std::wstring& raw) {
-    ierb::urlpolicy::Options options;
-    options.hsts = ierb::config::LoadHsts();
-    return ierb::urlpolicy::Evaluate(raw, options).url;
 }
 
 HICON LoadIconFromFile(const std::wstring& path, int index, bool large) {
@@ -180,37 +160,36 @@ void SetStatusBarText(int part, const std::wstring& text) {
 }
 
 void UpdateStatus() {
-    if (!g_frame.tabs.empty()) {
-        const Tab& t = g_frame.tabs[g_frame.active];
-        SetStatusBarText(1, t.loading ? L"Loading..." : g_frame.statusText);
+    const ierb::app::Tab* t = ActiveTab();
+    if (t) {
+        SetStatusBarText(1, t->loading ? L"Loading..." : g_frame.statusText);
     }
     // The right hand pane states the engine and, when the page was loaded
     // over a plain HTTP connection, that the connection is not encrypted.
-    std::wstring zoom = L"Chromium (CEF)  |  " + std::to_wstring(g_frame.zoomPercent) + L"%";
-    if (!g_frame.tabs.empty()) {
-        const Tab& t = g_frame.tabs[g_frame.active];
-        if (t.insecure) zoom += L"  |  Not secure";
-    }
+    std::wstring zoom = L"Chromium (Blink/V8)  |  " +
+                        std::to_wstring(g_frame.zoomPercent) + L"%";
+    if (t && t->insecure) zoom += L"  |  Not secure";
     SetStatusBarText(2, zoom);
 }
 
 void UpdateTitle() {
-    if (!g_frame.hwnd || g_frame.tabs.empty()) return;
-    const Tab& t = g_frame.tabs[g_frame.active];
-    std::wstring title = t.title.empty() ? L"New Tab" : t.title;
+    if (!g_frame.hwnd) return;
+    const ierb::app::Tab* t = ActiveTab();
+    std::wstring title = (t && !t->title.empty()) ? t->title : L"New Tab";
     SetWindowTextW(g_frame.hwnd, (title + L" - IE Reborn (Internet Explorer)").c_str());
-    SetWindowTextW(g_frame.address, t.url.c_str());
-    EnableWindow(g_frame.btnBack, t.canBack ? TRUE : FALSE);
-    EnableWindow(g_frame.btnForward, t.canForward ? TRUE : FALSE);
-    EnableWindow(g_frame.btnStop, t.loading ? TRUE : FALSE);
-    EnableWindow(g_frame.btnRefresh, t.loading ? FALSE : TRUE);
+    // The address bar is only refreshed while the user is not typing in it.
+    if (g_frame.address && GetFocus() != g_frame.address) {
+        SetWindowTextW(g_frame.address, t ? t->url.c_str() : L"");
+    }
+    EnableWindow(g_frame.btnBack, (t && t->can_go_back) ? TRUE : FALSE);
+    EnableWindow(g_frame.btnForward, (t && t->can_go_forward) ? TRUE : FALSE);
+    EnableWindow(g_frame.btnStop, (t && t->loading) ? TRUE : FALSE);
+    EnableWindow(g_frame.btnRefresh, (t && t->loading) ? FALSE : TRUE);
     UpdateStatus();
     InvalidateRect(g_frame.tabStrip, NULL, TRUE);
-}
-
-Tab* ActiveTab() {
-    if (g_frame.tabs.empty() || g_frame.active >= g_frame.tabs.size()) return nullptr;
-    return &g_frame.tabs[g_frame.active];
+    // Publish the observable state so that a test can verify what the
+    // browser really did.
+    g_app.PublishSession(nullptr);
 }
 
 struct TabGeometry {
@@ -221,7 +200,7 @@ struct TabGeometry {
 
 TabGeometry GetTabGeometry(int width) {
     TabGeometry geo;
-    size_t count = g_frame.tabs.size();
+    size_t count = g_app.Tabs().size();
     int tabWidth = 190;
     if (count > 0) tabWidth = std::min(220, std::max(110, (width - 48) / static_cast<int>(count)));
     int x = 6;
@@ -237,30 +216,14 @@ TabGeometry GetTabGeometry(int width) {
 }
 
 void NavigateActive(const std::wstring& raw) {
-    Tab* t = ActiveTab();
-    if (!t) return;
-    ierb::urlpolicy::Options options;
-    options.hsts = ierb::config::LoadHsts();
-    ierb::urlpolicy::Decision decision = ierb::urlpolicy::Evaluate(raw, options);
-    t->url = decision.url;
-    t->insecure = decision.insecure;
-    if (t->browser) HostNavigate(t->browser, decision.url.c_str());
+    if (!ActiveTab()) return;
+    g_app.NavigateActive(raw);
     UpdateTitle();
     SetFocus(g_frame.address);
 }
 
 void AddTab(const std::wstring& url, bool select = true) {
-    if (g_frame.tabs.size() >= 16) return;
-    Tab t;
-    ierb::urlpolicy::Options options;
-    options.hsts = ierb::config::LoadHsts();
-    ierb::urlpolicy::Decision decision = ierb::urlpolicy::Evaluate(url, options);
-    t.url = decision.url;
-    t.insecure = decision.insecure;
-    t.title = L"New Tab";
-    g_frame.tabs.push_back(t);
-    size_t index = g_frame.tabs.size() - 1;
-    Tab& ref = g_frame.tabs[index];
+    if (g_app.Tabs().size() >= 16) return;
     RECT rc = {0, 0, 800, 600};
     if (g_frame.hwnd) {
         RECT cr = {0};
@@ -270,53 +233,78 @@ void AddTab(const std::wstring& url, bool select = true) {
         rc.right = std::max<LONG>(800, cr.right);
         rc.bottom = std::max<LONG>(600, cr.bottom - contentTop);
     }
-    ref.content = CreateWindowExW(0, L"STATIC", NULL, WS_CHILD | WS_CLIPCHILDREN,
+    HWND view = CreateWindowExW(0, L"STATIC", NULL, WS_CHILD | WS_CLIPCHILDREN,
         0, 0, rc.right, rc.bottom, g_frame.hwnd, NULL, GetModuleHandleW(NULL), NULL);
-    ref.browser = HostCreateBrowser(ref.content, ref.url.c_str());
-    if (ref.browser) ierb::frame::OnBrowserCreated(ref.browser, L"New Tab");
+    if (!view) return;
+
+    // The application layer creates the engine tab and owns the tab state.
+    const int id = g_app.AddTab(url, reinterpret_cast<uintptr_t>(view), select);
+    if (id < 0) {
+        DestroyWindow(view);
+        return;
+    }
+    ierb::app::Tab* tab = g_app.Find(id);
+    if (tab && tab->handle) {
+        ierb::frame::OnBrowserCreated(tab->handle, L"New Tab");
+    }
     if (select) {
-        g_frame.active = index;
-        if (ref.browser) HostSetActiveBrowser(ref.browser);
-        ShowWindow(ref.content, SW_SHOW);
+        if (tab && tab->handle) HostSetActiveBrowser(tab->handle);
+        ShowWindow(view, SW_SHOW);
         UpdateTitle();
     } else {
-        ShowWindow(ref.content, SW_HIDE);
+        ShowWindow(view, SW_HIDE);
     }
 }
 
 void SelectTab(size_t index) {
-    if (index >= g_frame.tabs.size()) return;
-    if (g_frame.active < g_frame.tabs.size())
-        ShowWindow(g_frame.tabs[g_frame.active].content, SW_HIDE);
-    g_frame.active = index;
-    ShowWindow(g_frame.tabs[index].content, SW_SHOW);
-    if (g_frame.tabs[index].browser) HostSetActiveBrowser(g_frame.tabs[index].browser);
+    if (index >= g_app.Tabs().size()) return;
+    const int id = g_app.IdAt(index);
+    const ierb::app::Tab* previous = ActiveTab();
+    if (previous && previous->view) {
+        ShowWindow(reinterpret_cast<HWND>(previous->view), SW_HIDE);
+    }
+    g_app.SelectTab(id);
+    const ierb::app::Tab* tab = g_app.Find(id);
+    if (!tab) return;
+    if (tab->view) ShowWindow(reinterpret_cast<HWND>(tab->view), SW_SHOW);
+    if (tab->handle) HostSetActiveBrowser(tab->handle);
     UpdateTitle();
 }
 
 void CloseTab(size_t index) {
-    if (index >= g_frame.tabs.size()) return;
-    void* browser = g_frame.tabs[index].browser;
-    if (browser) {
-        // The browser's close notification removes the tab and its content window.
-        HostCloseBrowser(browser);
-        return;
-    }
-    if (g_frame.tabs[index].content) DestroyWindow(g_frame.tabs[index].content);
-    g_frame.tabs.erase(g_frame.tabs.begin() + static_cast<ptrdiff_t>(index));
-    if (g_frame.tabs.empty()) {
-        if (g_frame.hwnd) PostMessageW(g_frame.hwnd, WM_CLOSE, 0, 0);
-        return;
-    }
-    if (g_frame.active >= g_frame.tabs.size()) g_frame.active = g_frame.tabs.size() - 1;
-    for (size_t i = 0; i < g_frame.tabs.size(); ++i)
-        ShowWindow(g_frame.tabs[i].content, i == g_frame.active ? SW_SHOW : SW_HIDE);
-    if (g_frame.tabs[g_frame.active].browser)
-        HostSetActiveBrowser(g_frame.tabs[g_frame.active].browser);
+    if (index >= g_app.Tabs().size()) return;
+    const int id = g_app.IdAt(index);
+    // The application layer asks the engine to close the tab.  The tab and
+    // its native view disappear when the engine confirms the close.
+    g_app.CloseTab(id);
     UpdateTitle();
 }
 
+// The navigation commands.  The tool bar buttons and the automation channel
+// run exactly the same code, so a test that drives the commands verifies the
+// buttons as well.
+void DoBack() {
+    const ierb::app::Tab* t = ActiveTab();
+    if (t && t->handle) HostGoBack(t->handle);
+}
+
+void DoForward() {
+    const ierb::app::Tab* t = ActiveTab();
+    if (t && t->handle) HostGoForward(t->handle);
+}
+
+void DoStop() {
+    const ierb::app::Tab* t = ActiveTab();
+    if (t && t->handle) HostStop(t->handle);
+}
+
+void DoReload() {
+    const ierb::app::Tab* t = ActiveTab();
+    if (t && t->handle) HostReload(t->handle);
+}
+
 void LoadFavorites() {
+    g_app.ClearFavorites();
     wchar_t profile[MAX_PATH] = {0};
     if (!SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_PROFILE, NULL, 0, profile))) return;
     std::wstring root = std::wstring(profile) + L"\\Favorites";
@@ -324,7 +312,7 @@ void LoadFavorites() {
     HANDLE h = FindFirstFileW((root + L"\\*.url").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     do {
-        if (g_frame.favoriteCount >= kIdFavMax) break;
+        if (g_app.Favorites().size() >= static_cast<size_t>(kIdFavMax)) break;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         std::wstring file = root + L"\\" + fd.cFileName;
         std::wstring name = fd.cFileName;
@@ -343,9 +331,7 @@ void LoadFavorites() {
             fclose(fp);
         }
         if (!url.empty()) {
-            g_frame.favoritesUrls[g_frame.favoriteCount] = url;
-            g_frame.favoritesNames[g_frame.favoriteCount] = name;
-            ++g_frame.favoriteCount;
+            g_app.AddFavorite(name, url);
         }
     } while (FindNextFileW(h, &fd));
     FindClose(h);
@@ -387,8 +373,8 @@ void Layout() {
         ShowWindow(g_frame.favorites, SW_SHOW);
         MoveWindow(g_frame.favorites, 0, y, width, kFavoritesHeight, TRUE);
         int fx = 8;
-        for (int i = 0; i < g_frame.favoriteCount; ++i) {
-            HWND b = GetDlgItem(g_frame.hwnd, kIdFavStart + i);
+        for (size_t i = 0; i < g_app.Favorites().size(); ++i) {
+            HWND b = GetDlgItem(g_frame.hwnd, kIdFavStart + static_cast<int>(i));
             if (b) {
                 ShowWindow(b, SW_SHOW);
                 MoveWindow(b, fx, y + 3, 110, 22, TRUE);
@@ -398,8 +384,8 @@ void Layout() {
         y += kFavoritesHeight;
     } else {
         ShowWindow(g_frame.favorites, SW_HIDE);
-        for (int i = 0; i < g_frame.favoriteCount; ++i) {
-            HWND b = GetDlgItem(g_frame.hwnd, kIdFavStart + i);
+        for (size_t i = 0; i < g_app.Favorites().size(); ++i) {
+            HWND b = GetDlgItem(g_frame.hwnd, kIdFavStart + static_cast<int>(i));
             if (b) ShowWindow(b, SW_HIDE);
         }
     }
@@ -411,9 +397,9 @@ void Layout() {
     }
 
     int contentH = std::max(1, height - y - statusH);
-    for (const Tab& t : g_frame.tabs) {
-        if (t.content) MoveWindow(t.content, 0, y, width, contentH, TRUE);
-        if (t.browser) HostResize(t.browser, width, contentH);
+    for (const ierb::app::Tab& t : g_app.Tabs()) {
+        if (t.view) MoveWindow(reinterpret_cast<HWND>(t.view), 0, y, width, contentH, TRUE);
+        if (t.handle) HostResize(t.handle, width, contentH);
     }
 }
 
@@ -452,8 +438,11 @@ void CreateMenuBar(HWND hwnd) {
     HMENU fav = CreatePopupMenu();
     AppendMenuW(fav, MF_STRING, kMenuOptions, L"Organize Favorites...");
     AppendMenuW(fav, MF_SEPARATOR, 0, NULL);
-    for (int i = 0; i < g_frame.favoriteCount && kMenuFavStart + i < kMenuFavMax; ++i)
-        AppendMenuW(fav, MF_STRING, kMenuFavStart + i, g_frame.favoritesNames[i].c_str());
+    for (size_t i = 0; i < g_app.Favorites().size() &&
+                       kMenuFavStart + static_cast<int>(i) < kMenuFavMax; ++i) {
+        AppendMenuW(fav, MF_STRING, kMenuFavStart + static_cast<int>(i),
+                    g_app.Favorites()[i].name.c_str());
+    }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(fav), L"Favorites");
 
     HMENU tools = CreatePopupMenu();
@@ -490,7 +479,7 @@ void ShowToolsMenu(HWND hwnd) {
 }
 
 void HandleMenu(int id) {
-    Tab* t = ActiveTab();
+    const ierb::app::Tab* t = ActiveTab();
     switch (id) {
         case kMenuNewTab: AddTab(L"about:blank"); break;
         case kMenuNewWindow: {
@@ -518,34 +507,34 @@ void HandleMenu(int id) {
         }
         case kMenuSaveAs:
         case kMenuPrint:
-            if (t && t->browser) HostCommand(t->browser, id == kMenuSaveAs ? L"saveas" : L"print");
+            if (t && t->handle) HostCommand(t->handle, id == kMenuSaveAs ? L"saveas" : L"print");
             break;
         case kMenuCloseTab:
-            if (!g_frame.tabs.empty()) CloseTab(g_frame.active);
+            if (!g_app.Tabs().empty()) CloseTab(static_cast<size_t>(g_app.ActiveIndex()));
             break;
         case kMenuExit:
             PostMessageW(g_frame.hwnd, WM_CLOSE, 0, 0);
             break;
         case kMenuCopy:
-            if (t && t->content) SendMessageW(t->content, WM_COPY, 0, 0);
+            if (t && t->handle) HostCommand(t->handle, L"copy");
             break;
         case kMenuSelectAll:
-            if (t && t->browser) HostCommand(t->browser, L"selectall");
+            if (t && t->handle) HostCommand(t->handle, L"selectall");
             break;
         case kMenuStop:
-            if (t && t->browser) HostStop(t->browser);
+            if (t && t->handle) HostStop(t->handle);
             break;
         case kMenuRefresh:
-            if (t && t->browser) HostReload(t->browser);
+            if (t && t->handle) HostReload(t->handle);
             break;
         case kMenuZoomIn:
-            if (t && t->browser) { HostZoom(t->browser, +1); g_frame.zoomPercent += 10; UpdateStatus(); }
+            if (t && t->handle) { HostZoom(t->handle, +1); g_frame.zoomPercent += 10; UpdateStatus(); }
             break;
         case kMenuZoomOut:
-            if (t && t->browser) { HostZoom(t->browser, -1); g_frame.zoomPercent -= 10; UpdateStatus(); }
+            if (t && t->handle) { HostZoom(t->handle, -1); g_frame.zoomPercent -= 10; UpdateStatus(); }
             break;
         case kMenuZoomReset:
-            if (t && t->browser) { HostZoom(t->browser, 0); g_frame.zoomPercent = 100; UpdateStatus(); }
+            if (t && t->handle) { HostZoom(t->handle, 0); g_frame.zoomPercent = 100; UpdateStatus(); }
             break;
         case kMenuFavBar:
             g_frame.showFavorites = !g_frame.showFavorites;
@@ -572,7 +561,7 @@ void HandleMenu(int id) {
         case kMenuProfile: ierb::dialogs::ShowProfileDialog(g_frame.hwnd); break;
         case kMenuThemes: ierb::dialogs::ShowThemesDialog(g_frame.hwnd); break;
         case kMenuDevTools:
-            if (t && t->browser) HostShowDevTools(t->browser, g_frame.hwnd);
+            if (t && t->handle) HostShowDevTools(t->handle, g_frame.hwnd);
             break;
         case kMenuOptions:
             MessageBoxW(g_frame.hwnd,
@@ -588,8 +577,9 @@ void HandleMenu(int id) {
                 L"About IE Reborn", MB_OK | MB_ICONINFORMATION);
             break;
         default:
-            if (id >= kMenuFavStart && id < kMenuFavStart + g_frame.favoriteCount) {
-                NavigateActive(g_frame.favoritesUrls[id - kMenuFavStart]);
+            if (id >= kMenuFavStart &&
+                id < kMenuFavStart + static_cast<int>(g_app.Favorites().size())) {
+                NavigateActive(g_app.Favorites()[static_cast<size_t>(id - kMenuFavStart)].url);
             }
             break;
     }
@@ -611,28 +601,30 @@ LRESULT CALLBACK TabStripWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         HDC dc = BeginPaint(hwnd, &ps);
         RECT cr = {0};
         GetClientRect(hwnd, &cr);
-        HBRUSH bgBr = CreateSolidBrush(kTabBg);
+        const ierb::app::Theme& theme = g_app.Theme();
+        HBRUSH bgBr = CreateSolidBrush(ThemeColor(theme.tab_background));
         FillRect(dc, &cr, bgBr);
         DeleteObject(bgBr);
         TabGeometry geo = GetTabGeometry(cr.right);
         for (size_t i = 0; i < geo.tabs.size(); ++i) {
             const RECT& r = geo.tabs[i];
-            bool active = (i == g_frame.active);
-            HBRUSH br = CreateSolidBrush(active ? kTabActive : RGB(228, 238, 249));
+            bool active = (static_cast<int>(i) == g_app.ActiveIndex());
+            HBRUSH br = CreateSolidBrush(active ? ThemeColor(theme.tab_active_background)
+                                                : ThemeColor(theme.tab_background));
             FillRect(dc, &r, br);
             DeleteObject(br);
             if (active) {
-                HPEN pen = CreatePen(PS_SOLID, 2, kAccent);
+                HPEN pen = CreatePen(PS_SOLID, 2, ThemeColor(theme.accent));
                 HPEN old = reinterpret_cast<HPEN>(SelectObject(dc, pen));
                 MoveToEx(dc, r.left + 1, r.top + 1, NULL);
                 LineTo(dc, r.right - 1, r.top + 1);
                 SelectObject(dc, old);
                 DeleteObject(pen);
             }
-            std::wstring title = i < g_frame.tabs.size() ? g_frame.tabs[i].title : L"New Tab";
+            std::wstring title = i < g_app.Tabs().size() ? g_app.Tabs()[i].title : L"New Tab";
             if (title.size() > 22) title = title.substr(0, 21) + L"\u2026";
             SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, kText);
+            SetTextColor(dc, ThemeColor(theme.text));
             RECT textRect = { r.left + 8, r.top + 4, geo.closeButtons[i].left - 4, r.bottom - 2 };
             DrawTextW(dc, title.c_str(), -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             DrawTextW(dc, L"\u00d7", 1, &geo.closeButtons[i], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -641,7 +633,7 @@ LRESULT CALLBACK TabStripWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         FillRect(dc, &geo.newTab, plusBr);
         DeleteObject(plusBr);
         SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, kAccent);
+        SetTextColor(dc, ThemeColor(theme.accent));
         DrawTextW(dc, L"+", 1, &geo.newTab, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         EndPaint(hwnd, &ps);
         return 0;
@@ -726,9 +718,10 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 0, 0, 100, kFavoritesHeight,
                 hwnd, NULL, GetModuleHandleW(NULL), NULL);
             SendMessageW(g_frame.favorites, WM_SETFONT, reinterpret_cast<WPARAM>(g_frame.fontUi), TRUE);
-            for (int i = 0; i < g_frame.favoriteCount; ++i) {
-                HWND b = MakeButton(hwnd, kIdFavStart + i, g_frame.favoritesNames[i].substr(0, 16),
-                    0, 0, 110, 22, g_frame.fontUi);
+            for (size_t i = 0; i < g_app.Favorites().size(); ++i) {
+                const std::wstring& label = g_app.Favorites()[i].name;
+                HWND b = MakeButton(hwnd, kIdFavStart + static_cast<int>(i),
+                    label.substr(0, 16), 0, 0, 110, 22, g_frame.fontUi);
                 ShowWindow(b, SW_HIDE);
             }
 
@@ -741,15 +734,48 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             UpdateStatus();
             return 0;
         }
+        case WM_COPYDATA: {
+            // The automation channel.  It is only open when the proof of
+            // concept mode asked for it.
+            if (!g_automation) return 0;
+            auto* cds = reinterpret_cast<COPYDATASTRUCT*>(lp);
+            if (!cds || !cds->lpData || cds->cbData < sizeof(ierb::CopyDataText)) return 1;
+            const auto* data = reinterpret_cast<const ierb::CopyDataText*>(cds->lpData);
+            const std::wstring text(data->text);
+            if (cds->dwData == ierb::IERB_NAVIGATE) {
+                NavigateActive(text);
+            } else if (cds->dwData == ierb::IERB_NEWTAB) {
+                AddTab(text, true);
+            } else if (cds->dwData == ierb::IERB_COMMAND) {
+                if (text == L"back") DoBack();
+                else if (text == L"forward") DoForward();
+                else if (text == L"stop") DoStop();
+                else if (text == L"reload") DoReload();
+                else if (text.compare(0, 7, L"select:") == 0) {
+                    const int index = static_cast<int>(wcstol(text.c_str() + 7, nullptr, 10));
+                    if (index >= 0) SelectTab(static_cast<size_t>(index));
+                } else if (text == L"devtools") {
+                    const ierb::app::Tab* t = ActiveTab();
+                    if (t && t->handle) HostShowDevTools(t->handle, hwnd);
+                }
+            }
+            return 1;
+        }
         case WM_SIZE:
             Layout();
+            return 0;
+        case WM_TIMER:
+            if (wp == kIdAutoClose) {
+                KillTimer(hwnd, kIdAutoClose);
+                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            }
             return 0;
         case WM_PAINT: {
             PAINTSTRUCT ps;
             HDC dc = BeginPaint(hwnd, &ps);
             RECT cr = {0};
             GetClientRect(hwnd, &cr);
-            HBRUSH bgBr = CreateSolidBrush(kChromeBg);
+            HBRUSH bgBr = CreateSolidBrush(ThemeColor(g_app.Theme().chrome_background));
             FillRect(dc, &cr, bgBr);
             DeleteObject(bgBr);
             EndPaint(hwnd, &ps);
@@ -760,22 +786,24 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             int id = LOWORD(wp);
             int code = HIWORD(wp);
-            if (id >= kIdFavStart && id < kIdFavStart + g_frame.favoriteCount && code == BN_CLICKED) {
-                NavigateActive(g_frame.favoritesUrls[id - kIdFavStart]);
+            if (id >= kIdFavStart &&
+                id < kIdFavStart + static_cast<int>(g_app.Favorites().size()) &&
+                code == BN_CLICKED) {
+                NavigateActive(g_app.Favorites()[static_cast<size_t>(id - kIdFavStart)].url);
                 return 0;
             }
             switch (id) {
                 case kIdBack:
-                    if (ActiveTab() && ActiveTab()->browser) HostGoBack(ActiveTab()->browser);
+                    DoBack();
                     return 0;
                 case kIdForward:
-                    if (ActiveTab() && ActiveTab()->browser) HostGoForward(ActiveTab()->browser);
+                    DoForward();
                     return 0;
                 case kIdStop:
-                    if (ActiveTab() && ActiveTab()->browser) HostStop(ActiveTab()->browser);
+                    DoStop();
                     return 0;
                 case kIdRefresh:
-                    if (ActiveTab() && ActiveTab()->browser) HostReload(ActiveTab()->browser);
+                    DoReload();
                     return 0;
                 case kIdHome:
                     NavigateActive(L"https://www.msn.com/");
@@ -800,21 +828,24 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
             bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
             if (wp == VK_F12 || (ctrl && shift && wp == 'I')) {
-                if (ActiveTab() && ActiveTab()->browser) HostShowDevTools(ActiveTab()->browser, hwnd);
+                if (ActiveTab() && ActiveTab()->handle) HostShowDevTools(ActiveTab()->handle, hwnd);
                 return 0;
             }
             if (wp == VK_F5) {
-                if (ActiveTab() && ActiveTab()->browser) HostReload(ActiveTab()->browser);
+                DoReload();
                 return 0;
             }
             if (wp == VK_F11) { HandleMenu(kMenuFullScreen); return 0; }
             if (wp == VK_ESCAPE) {
-                if (ActiveTab() && ActiveTab()->browser) HostStop(ActiveTab()->browser);
+                DoStop();
                 return 0;
             }
             if (ctrl) {
                 if (wp == 'T') { AddTab(L"about:blank"); return 0; }
-                if (wp == 'W') { if (!g_frame.tabs.empty()) CloseTab(g_frame.active); return 0; }
+                if (wp == 'W') {
+                    if (!g_app.Tabs().empty()) CloseTab(static_cast<size_t>(g_app.ActiveIndex()));
+                    return 0;
+                }
                 if (wp == 'N') { HandleMenu(kMenuNewWindow); return 0; }
                 if (wp == 'O') { HandleMenu(kMenuOpen); return 0; }
                 if (wp == 'J') { ierb::dialogs::ShowDownloadsDialog(hwnd); return 0; }
@@ -840,7 +871,11 @@ LRESULT CALLBACK FrameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 namespace ierb::frame {
 
-HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl) {
+void EnableAutomation(bool enabled) {
+    g_automation = enabled;
+}
+
+HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl, int autoCloseSeconds) {
     WNDCLASSEXW tabClass = {0};
     tabClass.cbSize = sizeof(tabClass);
     tabClass.lpfnWndProc = TabStripWndProc;
@@ -867,59 +902,63 @@ HWND CreateFrame(int nCmdShow, const std::wstring& initialUrl) {
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
     AddTab(initialUrl, true);
+
+    // Publish the initial state so that a reader of the session file always
+    // finds a valid document, even before the first navigation finished.
+    g_app.PublishSession(nullptr);
+
+    if (autoCloseSeconds > 0) {
+        SetTimer(hwnd, kIdAutoClose, static_cast<UINT>(autoCloseSeconds) * 1000, NULL);
+    }
     return hwnd;
 }
 
 void OnBrowserCreated(void* browser, const std::wstring& title) {
     if (!g_frame.hwnd) return;
-    for (Tab& t : g_frame.tabs) {
-        if (t.browser == browser) {
-            t.title = title;
-            break;
-        }
-    }
+    ierb::app::Application::Instance().OnBrowserCreated(browser, title);
     UpdateTitle();
 }
 
 void OnTitleChanged(void* browser, const std::wstring& title) {
     if (!g_frame.hwnd) return;
-    for (Tab& t : g_frame.tabs) {
-        if (t.browser == browser) { t.title = title; break; }
-    }
+    ierb::app::Application::Instance().OnTitleChanged(browser, title);
     UpdateTitle();
 }
 
 void OnLoadStateChanged(void* browser, bool isLoading, bool canGoBack, bool canGoForward) {
     if (!g_frame.hwnd) return;
-    for (Tab& t : g_frame.tabs) {
-        if (t.browser == browser) {
-            t.loading = isLoading;
-            t.canBack = canGoBack;
-            t.canForward = canGoForward;
-            break;
-        }
-    }
+    ierb::app::Application::Instance().OnLoadStateChanged(
+        browser, isLoading, canGoBack, canGoForward);
+    UpdateTitle();
+}
+
+void OnLoadEnd(void* browser, const std::wstring& url) {
+    if (!g_frame.hwnd) return;
+    ierb::app::Application::Instance().OnLoadEnd(browser, url);
     UpdateTitle();
 }
 
 void OnBrowserClosed(void* browser) {
     if (!g_frame.hwnd) return;
-    for (size_t i = 0; i < g_frame.tabs.size(); ++i) {
-        if (g_frame.tabs[i].browser == browser) {
-            if (g_frame.tabs[i].content) DestroyWindow(g_frame.tabs[i].content);
-            g_frame.tabs.erase(g_frame.tabs.begin() + static_cast<ptrdiff_t>(i));
-            break;
-        }
+    // The application layer owns the tab; the frame owns the native view.
+    ierb::app::Tab* tab = g_app.FindByHandle(browser);
+    if (tab && tab->view) {
+        DestroyWindow(reinterpret_cast<HWND>(tab->view));
     }
-    if (g_frame.tabs.empty()) {
+    g_app.RemoveByHandle(browser);
+    if (g_app.Tabs().empty()) {
         PostMessageW(g_frame.hwnd, WM_CLOSE, 0, 0);
         return;
     }
-    if (g_frame.active >= g_frame.tabs.size()) g_frame.active = g_frame.tabs.size() - 1;
-    for (size_t i = 0; i < g_frame.tabs.size(); ++i)
-        ShowWindow(g_frame.tabs[i].content, i == g_frame.active ? SW_SHOW : SW_HIDE);
-    if (g_frame.tabs[g_frame.active].browser)
-        HostSetActiveBrowser(g_frame.tabs[g_frame.active].browser);
+    for (size_t i = 0; i < g_app.Tabs().size(); ++i) {
+        const ierb::app::Tab& t = g_app.Tabs()[i];
+        if (t.view) {
+            ShowWindow(reinterpret_cast<HWND>(t.view),
+                       static_cast<int>(i) == g_app.ActiveIndex() ? SW_SHOW : SW_HIDE);
+        }
+    }
+    const ierb::app::Tab* active = g_app.Active();
+    if (active && active->handle) HostSetActiveBrowser(active->handle);
     UpdateTitle();
 }
 

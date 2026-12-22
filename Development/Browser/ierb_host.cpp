@@ -3,6 +3,8 @@
 #include "ierb_urlpolicy.h"
 #include "ierb_dialogs.h"
 #include "ierb_frame.h"
+#include "ierb_app.h"
+#include "ierb_cefengine.h"
 #include <algorithm>
 #include <cstdio>
 #include <map>
@@ -115,7 +117,10 @@ void IERebornApp::OnBeforeCommandLineProcessing(const CefString& process_type,
     if (!process_type.empty() || !command_line) return;
     command_line->AppendSwitch("enable-extensions");
     command_line->AppendSwitch("no-startup-window");
-    auto paths = ierb::config::ExtensionPaths();
+
+    // The extension list is owned by the IE Reborn application layer.  The
+    // engine only receives the directories it has to load.
+    auto paths = ierb::app::Application::Instance().Extensions().EnabledPaths();
     if (paths.empty()) return;
     std::wstring joined;
     for (size_t i = 0; i < paths.size(); ++i) {
@@ -150,21 +155,63 @@ void IERebornClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool is
     if (m_container) {
         SendStatus(isLoading ? L"Loading..." : L"Done");
     } else {
+        ierb::app::Application::Instance().OnLoadStateChanged(
+            browser.get(), isLoading, canGoBack, canGoForward);
         ierb::frame::OnLoadStateChanged(browser.get(), isLoading, canGoBack, canGoForward);
     }
 }
 
-void IERebornClient::OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+void IERebornClient::OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                  ErrorCode, const CefString& errorText, const CefString& failedUrl) {
     std::wstring text = L"Error loading " + ierb::ToWString(failedUrl.ToString()) + L": " +
                         ierb::ToWString(errorText.ToString());
     SendStatus(text);
+    if (!m_container && browser) {
+        ierb::app::Application::Instance().OnLoadError(browser.get(), text);
+    }
+}
+
+void IERebornClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                               int64_t httpStatusCode) {
+    if (m_container || !browser || !frame) return;
+
+    // Only the main frame carries the document of the tab.
+    CefRefPtr<CefFrame> mainFrame = browser->GetMainFrame();
+    if (!mainFrame || frame.get() != mainFrame.get()) return;
+
+    const std::wstring url = ierb::ToWString(frame->GetURL().ToString());
+    ierb::frame::OnLoadEnd(browser.get(), url);
+
+    // The Blink/V8 probe.  It runs inside the rendered document, so it can
+    // only succeed when the content area really is a Blink document with a
+    // working V8 runtime.
+    if (!ierb::browser::EngineProbeEnabled()) return;
+    frame->ExecuteJavaScript(ierb::app::Application::ProbeScript().c_str(),
+                             frame->GetURL(), 0);
 }
 
 void IERebornClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) {
     std::wstring t = ierb::ToWString(title.ToString());
-    if (m_container) ierb::SendText(m_container, ierb::IERB_TITLE, t);
-    else ierb::frame::OnTitleChanged(browser.get(), t);
+    if (m_container) {
+        ierb::SendText(m_container, ierb::IERB_TITLE, t);
+        return;
+    }
+    // The application layer owns the tab state.  It also recognises the
+    // document title that the Blink/V8 probe borrows and turns it into an
+    // observable proof that the content area is a real Blink document.
+    const std::wstring probePrefix = ierb::app::Application::ProbePrefix();
+    ierb::app::Application::Instance().OnTitleChanged(browser.get(), t);
+    if (t.compare(0, probePrefix.size(), probePrefix) == 0) {
+        // Give the page its own title back.
+        CefRefPtr<CefFrame> frame = browser ? browser->GetMainFrame() : nullptr;
+        if (frame) {
+            frame->ExecuteJavaScript(
+                L"try{document.title=window.__ierbOriginalTitle||'';}catch(e){}",
+                frame->GetURL(), 0);
+        }
+        return;
+    }
+    ierb::frame::OnTitleChanged(browser.get(), t);
 }
 
 bool IERebornClient::OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
@@ -399,6 +446,18 @@ void HostZoom(void* raw, int step) {
     if (!b) return;
     if (step == 0) { b->GetHost()->SetZoomLevel(0.0); return; }
     b->GetHost()->SetZoomLevel(b->GetHost()->GetZoomLevel() + step * 0.5);
+}
+
+void HostSetZoom(void* raw, double level) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (!b) return;
+    b->GetHost()->SetZoomLevel(level);
+}
+
+void HostFocus(void* raw) {
+    CefRefPtr<CefBrowser> b = FindOwnedBrowser(raw);
+    if (!b) return;
+    b->GetHost()->SetFocus(true);
 }
 
 void HostCommand(void* raw, const wchar_t* command) {

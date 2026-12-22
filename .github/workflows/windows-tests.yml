@@ -185,6 +185,22 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Proof of concept test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The proof of concept verifies from the outside of the process that
+          # the browser shows a classic IE11-style window, navigates to a real
+          # HTTPS website, renders it with Blink and V8, and that the
+          # navigation buttons and the tab system work.
+          try {
+            ./Build/Poc-Test.ps1 -BuildDir 'build/x64/Release'
+          } catch {
+            Write-Host "::error title=Proof of concept failed::$($_.Exception.Message)"
+            throw
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Upload the integration artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -193,5 +209,6 @@ jobs:
           path: |
             build/x64/Release/*.log
             smoke/
+            poc/
           if-no-files-found: ignore
           retention-days: 14

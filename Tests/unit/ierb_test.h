@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <cstring>
 #include <functional>
 #include <sstream>
@@ -55,9 +56,15 @@ inline std::wstring TempPath(const wchar_t* prefix) {
     static unsigned long counter = 0;
     const long long stamp = static_cast<long long>(
         std::chrono::steady_clock::now().time_since_epoch().count());
-    std::wostringstream out;
-    out << prefix << L"_" << stamp << L"_" << counter++;
-    return out.str();
+    std::wostringstream name;
+    name << prefix << L"_" << stamp << L"_" << counter++;
+
+    // The files go into the system temporary directory, so that a test run
+    // never leaves anything behind in the working copy.
+    std::error_code ec;
+    std::filesystem::path directory = std::filesystem::temp_directory_path(ec);
+    if (ec) directory = std::filesystem::current_path(ec);
+    return (directory / name.str()).wstring();
 }
 
 inline int RunAll(int argc, char** argv) {    std::string filter;

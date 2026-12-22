@@ -15,6 +15,7 @@ add_executable(IERebornTests
 
 target_include_directories(IERebornTests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/unit
+  ${CMAKE_SOURCE_DIR}/Development/App
   ${CMAKE_SOURCE_DIR}/Development/Chromium
   ${CMAKE_SOURCE_DIR}/Development/Profiles
   ${CMAKE_SOURCE_DIR}/Development/Downloads
@@ -22,6 +23,7 @@ target_include_directories(IERebornTests PRIVATE
 )
 
 target_link_libraries(IERebornTests PRIVATE
+  IERebornApp
   IERebornPolicy
   IERebornProfiles
   IERebornDownloads

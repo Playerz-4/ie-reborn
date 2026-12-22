@@ -1,4 +1,6 @@
 #include "ierb_host.h"
+#include "ierb_app.h"
+#include "ierb_cefengine.h"
 #include "ierb_config.h"
 #include "ierb_dialogs.h"
 #include "ierb_frame.h"
@@ -7,6 +9,7 @@
 #include "include/cef_version_info.h"
 #include "include/wrapper/cef_library_loader.h"
 #include <cstdlib>
+#include <cwchar>
 #include <shellapi.h>
 #include <string>
 
@@ -23,10 +26,32 @@ std::wstring ArgValue(LPCWSTR cmdLine, const wchar_t* name) {
     pos += prefix.size();
     size_t end = line.find(L" --", pos);
     std::wstring value = line.substr(pos, end == std::wstring::npos ? std::wstring::npos : end - pos);
+    // The value may be quoted, either on its own ("--name=value") or because
+    // the whole argument was quoted ("--name=value with spaces").
     if (value.size() >= 2 && value.front() == L'"' && value.back() == L'"') {
         value = value.substr(1, value.size() - 2);
+    } else if (!value.empty() && value.back() == L'"') {
+        value.pop_back();
     }
     return value;
+}
+
+// True when the command line contains the given switch, with or without a
+// value.  "--poc" does not match "--poc-timeout".
+bool HasSwitch(LPCWSTR cmdLine, const wchar_t* name) {
+    if (!cmdLine) return false;
+    const std::wstring line(cmdLine);
+    const std::wstring prefix = std::wstring(L"--") + name;
+    size_t pos = line.find(prefix);
+    while (pos != std::wstring::npos) {
+        const size_t after = pos + prefix.size();
+        if (after >= line.size() || line[after] == L' ' || line[after] == L'\t' ||
+            line[after] == L'=' || line[after] == L'"') {
+            return true;
+        }
+        pos = line.find(prefix, pos + 1);
+    }
+    return false;
 }
 
 HWND HwndFromHex(const std::wstring& value) {
@@ -61,6 +86,10 @@ std::wstring SanitizeProfileName(const std::wstring& value) {
     }
     return name.empty() ? L"Default" : name;
 }
+
+// The number of seconds after which the browser closes itself.  It is used by
+// the proof of concept so that an automated run terminates on its own.
+int g_autoCloseSeconds = 0;
 
 void ConfigureSettings(CefSettings& settings) {
     std::wstring dir = ierb::GetModuleDir(GetModuleHandleW(NULL));
@@ -112,6 +141,42 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
         }
     }
 
+    // The application layer is set up before Chromium is initialised, because
+    // the browser process command line - which carries the extension
+    // directories the engine has to load - is prepared while the command
+    // line is processed.
+    ierb::app::Application& application = ierb::app::Application::Instance();
+    static ierb::engine::IContentEngine* contentEngine = ierb::browser::CreateCefEngine();
+    application.SetEngine(contentEngine);
+    application.SetHstsStore(ierb::config::LoadHsts());
+    application.SetExtensionPaths(ierb::config::ExtensionPaths());
+
+    // The observable session file.  It lets a test (or a person) verify from
+    // outside the process what the browser really did.
+    const std::wstring sessionFile = ArgValue(lpCmdLine, L"session-file");
+    if (!sessionFile.empty()) application.SetSessionPath(sessionFile);
+
+    // An importable theme.
+    const std::wstring themeFile = ArgValue(lpCmdLine, L"theme");
+    if (!themeFile.empty()) {
+        std::wstring themeError;
+        if (!application.ImportTheme(themeFile, &themeError)) {
+            OutputDebugStringW((L"IE Reborn: the theme could not be imported: " +
+                                themeError).c_str());
+        }
+    }
+
+    // The proof of concept mode turns the Blink/V8 probe on, opens the
+    // automation channel and lets the browser close itself after a while.
+    const std::wstring timeoutText = ArgValue(lpCmdLine, L"poc-timeout");
+    if (!timeoutText.empty()) {
+        g_autoCloseSeconds = static_cast<int>(std::wcstol(timeoutText.c_str(), nullptr, 10));
+    }
+    if (HasSwitch(lpCmdLine, L"poc") || g_autoCloseSeconds > 0) {
+        ierb::browser::SetEngineProbeEnabled(true);
+        ierb::frame::EnableAutomation(true);
+    }
+
     int exitCode = CefExecuteProcess(args, app, sandbox_info);
     if (exitCode >= 0) return exitCode;
 
@@ -148,8 +213,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
             ierb::SendText(container, ierb::IERB_HOST_READY, hex);
         }
     } else {
-        // Standalone IE Reborn application: native IE11-style frame + CEF content.
-        if (!ierb::frame::CreateFrame(nCmdShow, url)) return 3;
+        if (!ierb::frame::CreateFrame(nCmdShow, url, g_autoCloseSeconds)) return 3;
     }
 
     CefRunMessageLoop();

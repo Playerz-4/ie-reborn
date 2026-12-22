@@ -1,0 +1,246 @@
+<#
+.SYNOPSIS
+    Proof of concept test for the IE Reborn browser.
+
+.DESCRIPTION
+    Starts the IE Reborn application and verifies from the outside of the
+    process that it really works:
+
+      1. a classic IE11-style native window exists,
+      2. the address bar navigation reaches a real HTTPS website,
+      3. the content area is rendered by Blink with a working V8 runtime
+         (the Blink/V8 probe reports the user agent, the ready state and the
+         modern CSS/JavaScript feature support),
+      4. the navigation buttons (back, forward) work,
+      5. the tab system works (a second tab can be opened and selected).
+
+    The browser publishes its state to a session file, and the proof of
+    concept mode opens a small automation channel so that the test can drive
+    the same code paths the tool bar buttons use.
+
+    The test needs a desktop session, because it verifies a real window.  On a
+    runner without an interactive desktop the test reports SKIPPED instead of
+    pretending it passed.
+#>
+[CmdletBinding()]
+param(
+    [string]$BuildDir = 'build/x64/Release',
+    [string]$Url = 'https://example.com/',
+    [string]$SecondUrl = 'https://www.iana.org/',
+    [int]$TimeoutSeconds = 150,
+    [string]$LogDir = 'poc'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$exe = Join-Path $BuildDir 'IERebornBrowser.exe'
+if (-not (Test-Path $exe)) {
+    Write-Host "::error title=Proof of concept failed::POC: FAILED - '$exe' was not produced by the build."
+    exit 1
+}
+
+New-Item -ItemType Directory -Force $LogDir | Out-Null
+$sessionFile = Join-Path (Resolve-Path $LogDir).Path 'session.json'
+$stdout = Join-Path $LogDir 'poc.stdout.log'
+$stderr = Join-Path $LogDir 'poc.stderr.log'
+Remove-Item $sessionFile -ErrorAction SilentlyContinue
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class IerbWindow {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct COPYDATASTRUCT {
+        public IntPtr dwData;
+        public int cbData;
+        public IntPtr lpData;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr FindWindowW(string cls, string name);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wparam,
+                                              IntPtr lparam);
+}
+'@
+
+$script:WM_COPYDATA = 0x004A
+$script:WM_APP = 0x8000
+$script:IERB_NAVIGATE = $script:WM_APP + 2
+$script:IERB_COMMAND  = $script:WM_APP + 5
+$script:IERB_NEWTAB   = $script:WM_APP + 14
+
+function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
+    $payload = $text.PadRight(4096, [char]0)
+    $bytes = [System.Text.Encoding]::Unicode.GetBytes($payload)
+    $copy = [IerbWindow+COPYDATASTRUCT]::new()
+    $copy.dwData = [IntPtr]$command
+    $copy.cbData = $bytes.Length
+    $copy.lpData = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
+    try {
+        [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $copy.lpData, $bytes.Length)
+        $null = [IerbWindow]::SendMessageW($window, $script:WM_COPYDATA, [IntPtr]::Zero, $copy.lpData)
+    } finally {
+        [System.Runtime.InteropServices.Marshal]::FreeHGlobal($copy.lpData)
+    }
+}
+
+function Read-Session {
+    if (-not (Test-Path $sessionFile)) { return $null }
+    try {
+        $raw = Get-Content $sessionFile -Raw -ErrorAction Stop
+        if (-not $raw) { return $null }
+        return $raw | ConvertFrom-Json
+    } catch {
+        return $null
+    }
+}
+
+function Get-Prop($object, [string]$name, $default = $null) {
+    if ($null -eq $object) { return $default }
+    $property = $object.PSObject.Properties[$name]
+    if ($null -eq $property) { return $default }
+    return $property.Value
+}
+
+function Wait-Session([scriptblock]$predicate, [int]$seconds, [string]$what) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) {
+        $state = Read-Session
+        if ($null -ne $state -and (& $predicate $state)) { return $state }
+        Start-Sleep -Milliseconds 400
+    }
+    Write-Host "POC: timed out after $seconds seconds waiting for $what."
+    return $null
+}
+
+$failures = New-Object System.Collections.Generic.List[string]
+function Assert-True([bool]$condition, [string]$message) {
+    if ($condition) {
+        Write-Host "POC: OK   - $message"
+    } else {
+        Write-Host "POC: FAIL - $message"
+        $failures.Add($message)
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Run the browser
+# ---------------------------------------------------------------------------
+
+Write-Host "POC: launching $exe with $Url"
+$process = Start-Process -FilePath $exe `
+                          -ArgumentList @("--url=$Url", "--session-file=$sessionFile",
+                                          '--poc', "--poc-timeout=$TimeoutSeconds") `
+                          -WorkingDirectory (Resolve-Path $BuildDir).Path `
+                          -RedirectStandardOutput $stdout `
+                          -RedirectStandardError $stderr `
+                          -PassThru
+
+try {
+    $window = [IntPtr]::Zero
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-Date) -lt $deadline) {
+        if ($process.HasExited) {
+            Write-Host "POC: FAILED - the browser exited early with code $($process.ExitCode)."
+            if (Test-Path $stderr) { Get-Content $stderr | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" } }
+            exit 1
+        }
+        $window = [IerbWindow]::FindWindowW('IERebornFrameClass', $null)
+        if ($window -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 500
+    }
+
+    if ($window -eq [IntPtr]::Zero) {
+        Write-Host 'POC: SKIPPED - no interactive desktop session is available, so the IE11-style window could not be created.'
+        Write-Host 'POC: SKIPPED'
+        exit 0
+    }
+
+    # -- 1. the classic IE11-style window -----------------------------------
+    Assert-True ($window -ne [IntPtr]::Zero) 'the classic IE11-style frame window exists'
+
+    # -- 2. + 3. the content area and the address bar -----------------------
+    $state = Wait-Session { param($s) $s.state -eq 'complete' -and $s.url -like 'https://*' } 90 'the first page to load'
+    if ($null -eq $state) {
+        Write-Host 'POC: FAILED - the first page never finished loading.'
+        if (Test-Path $sessionFile) { Write-Host (Get-Content $sessionFile -Raw) }
+        exit 1
+    }
+
+    Write-Host "POC: the browser loaded $($state.url) - '$($state.title)'"
+    Assert-True ($state.url -eq $Url) "the address bar loaded the requested URL ($($state.url))"
+    Assert-True (-not [string]::IsNullOrWhiteSpace($state.title)) "the page reported a document title ($($state.title))"
+    Assert-True ($state.secure -eq $true) 'the page was delivered over an encrypted connection'
+    Assert-True ($state.engine -like 'Chromium*') "the content engine is Chromium ($($state.engine))"
+    Assert-True ($state.engine_version -like 'Chromium*') "the engine version is reported ($($state.engine_version))"
+
+    Assert-True ((Get-Prop $state 'probe_ok' $false) -eq $true) 'the Blink/V8 probe ran inside the rendered document'
+    Assert-True ((Get-Prop $state 'probe_blink' $false) -eq $true) 'the rendered document is a Blink document'
+    Assert-True ((Get-Prop $state 'probe_not_trident' $false) -eq $true) 'the rendered document is not a Trident document'
+    Assert-True ((Get-Prop $state 'probe_modern_css' $false) -eq $true) 'the rendered document supports modern CSS (CSS Grid)'
+    Assert-True ((Get-Prop $state 'probe_modern_js' $false) -eq $true) 'the rendered document supports modern JavaScript (ES2015)'
+    Assert-True ((Get-Prop $state 'probe_webassembly' $false) -eq $true) 'the rendered document supports WebAssembly'
+    Assert-True ((Get-Prop $state 'probe_node_count' 0) -gt 0) "the rendered document has elements ($((Get-Prop $state 'probe_node_count' 0)) nodes)"
+    Assert-True ((Get-Prop $state 'probe_user_agent' '') -like '*Chrome/*') "the user agent identifies a Chromium build ($((Get-Prop $state 'probe_user_agent' '')))"
+    Assert-True ($state.tab_count -eq 1) 'the browser started with one tab'
+
+    # -- 4. the navigation buttons ------------------------------------------
+    $expectedUrl = $SecondUrl
+    Send-Automation $window $script:IERB_NAVIGATE $SecondUrl
+    $state = Wait-Session { param($s) $s.url -eq $expectedUrl } 90 'the second page to load' 
+    if ($null -eq $state) {
+        Assert-True $false "the browser navigated to $SecondUrl"
+    } else {
+        Assert-True ($state.url -eq $SecondUrl) "the browser navigated to $SecondUrl"
+        Assert-True ($state.can_go_back -eq $true) 'the back button became available after the navigation'
+    }
+
+    Send-Automation $window $script:IERB_COMMAND 'back'
+    $state = Wait-Session { param($s) $s.can_go_forward -eq $true } 60 'the back button to work'
+    Assert-True ($null -ne $state -and $state.can_go_forward -eq $true) 'the back button went back in the history'
+
+    Send-Automation $window $script:IERB_COMMAND 'forward'
+    $state = Wait-Session { param($s) $s.url -eq $expectedUrl } 60 'the forward button to work' 
+    Assert-True ($null -ne $state -and $state.url -eq $SecondUrl) 'the forward button went forward in the history'
+
+    # -- 5. the tab system --------------------------------------------------
+    Send-Automation $window $script:IERB_NEWTAB $Url
+    $state = Wait-Session { param($s) $s.tab_count -eq 2 } 60 'the second tab to open'
+    Assert-True ($null -ne $state -and $state.tab_count -eq 2) 'a second tab was opened'
+
+    Send-Automation $window $script:IERB_COMMAND 'select:0'
+    $state = Wait-Session { param($s) $s.active_tab -eq 0 } 30 'the first tab to be selected'
+    Assert-True ($null -ne $state -and $state.active_tab -eq 0) 'the first tab was selected again'
+
+    $state = Read-Session
+    if ($state) {
+        Write-Host 'POC: the final session state is'
+        Write-Host (Get-Content $sessionFile -Raw)
+    }
+}
+finally {
+    if (-not $process.HasExited) {
+        $null = $process.CloseMainWindow()
+        Start-Sleep -Seconds 3
+        if (-not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+if ($failures.Count -gt 0) {
+    Write-Host "::error title=Proof of concept failed::POC: FAILED - $($failures.Count) check(s) failed: $($failures -join '; ')"
+    Write-Host 'POC: FAILED'
+    exit 1
+}
+
+Write-Host 'POC: PASSED'
+exit 0

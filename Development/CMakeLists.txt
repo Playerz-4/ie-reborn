@@ -24,6 +24,18 @@ add_compile_definitions(
   CEF_API_VERSION=CEF_API_VERSION_LAST
 )
 
+# The pinned Chromium version is compiled into the browser so that the
+# application layer can report the engine it is running on without needing
+# any Chromium header.  The runtime value is confirmed by the Blink/V8 probe,
+# which reports navigator.userAgent.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Chromium/chromium-version.json" IERB_CHROMIUM_PIN)
+string(REGEX MATCH "\"chromium_version\"[^\"]*\"([^\"]+)\"" IERB_CHROMIUM_MATCH "${IERB_CHROMIUM_PIN}")
+if(NOT IERB_CHROMIUM_MATCH)
+  message(FATAL_ERROR "The Chromium pin file does not define chromium_version.")
+endif()
+set(IERB_CHROMIUM_VERSION "${CMAKE_MATCH_1}")
+message(STATUS "IE Reborn: pinned Chromium version ${IERB_CHROMIUM_VERSION}")
+
 if(GEN_NINJA OR GEN_MAKEFILES)
   set(IERB_OUT_DIR "${CMAKE_BINARY_DIR}/${CMAKE_BUILD_TYPE}")
 else()
@@ -81,8 +93,14 @@ target_link_libraries(IERebornBHO
 # Browser host: CEF client DLL loaded by the CEF bootstrap executable.
 # ---------------------------------------------------------------------------
 add_library(IERebornBrowser SHARED
+  App/ierb_app.h
+  App/ierb_engine.h
+  App/ierb_session.h
+  App/ierb_theme.h
   Browser/ierb_frame.h
   Browser/ierb_frame.cpp
+  Browser/ierb_cefengine.h
+  Browser/ierb_cefengine.cpp
   Browser/ierb_host.h
   Browser/ierb_host.cpp
   Browser/ierb_host_win.cpp
@@ -93,6 +111,7 @@ add_library(IERebornBrowser SHARED
   Interface/ierb_dialogs.cpp
 )
 target_include_directories(IERebornBrowser PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/App
   ${CMAKE_CURRENT_SOURCE_DIR}/Browser
   ${CMAKE_CURRENT_SOURCE_DIR}/Common
   ${CMAKE_CURRENT_SOURCE_DIR}/Chromium
@@ -101,7 +120,11 @@ target_include_directories(IERebornBrowser PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/Downloads
   ${CMAKE_CURRENT_SOURCE_DIR}/DevTools
 )
+target_compile_definitions(IERebornBrowser PRIVATE
+  IERB_CHROMIUM_VERSION="${IERB_CHROMIUM_VERSION}"
+)
 target_link_libraries(IERebornBrowser
+  IERebornApp
   IERebornPolicy
   IERebornProfiles
   IERebornDownloads

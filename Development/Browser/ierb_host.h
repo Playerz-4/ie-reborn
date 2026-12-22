@@ -27,6 +27,10 @@ void HostResize(void* browser, int width, int height);
 void HostSetActiveBrowser(void* browser);
 void HostShowDevTools(void* browser, HWND parent);
 void HostZoom(void* browser, int step);
+// Sets an absolute zoom level (1.0 == 100%).
+void HostSetZoom(void* browser, double level);
+// Gives the rendering surface the keyboard focus.
+void HostFocus(void* browser);
 void HostCommand(void* browser, const wchar_t* command);
 void HostCloseBrowser(void* browser);
 
@@ -66,6 +70,8 @@ public:
 
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading,
                               bool canGoBack, bool canGoForward) override;
+    void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                   int64_t httpStatusCode) override;
     void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                      ErrorCode errorCode, const CefString& errorText,
                      const CefString& failedUrl) override;

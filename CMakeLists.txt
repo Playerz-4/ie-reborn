@@ -38,6 +38,7 @@ endif()
 
 # Portable, platform independent libraries.
 add_subdirectory(Development/Chromium)
+add_subdirectory(Development/App)
 add_subdirectory(Development/Profiles)
 add_subdirectory(Development/Downloads)
 add_subdirectory(Development/DevTools)

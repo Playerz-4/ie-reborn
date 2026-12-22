@@ -18,7 +18,10 @@ enum {
     IERB_TITLE         = WM_APP + 10,
     IERB_LOADSTATE     = WM_APP + 11,
     IERB_DOWNLOAD      = WM_APP + 12,
-    IERB_ERROR         = WM_APP + 13
+    IERB_ERROR         = WM_APP + 13,
+    // Opens a new tab with the URL in the payload.  Used by the proof of
+    // concept automation channel.
+    IERB_NEWTAB        = WM_APP + 14
 };
 
 struct CopyDataText {
