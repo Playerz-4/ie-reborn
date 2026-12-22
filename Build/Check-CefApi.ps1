@@ -154,6 +154,15 @@ foreach ($entry in $symbolAlternatives.GetEnumerator()) {
         Write-Host "  [ok]   $($entry.Key) ($matched) -> $relative"
     } else {
         $missing.Add("$($entry.Key) is not declared anywhere in the Chromium SDK (looked for: $($entry.Value -join ', '))")
+        # Show what the header actually declares, so the next step is obvious.
+        $sandboxHeader = Join-Path $CefRoot 'include/cef_sandbox_win.h'
+        if (Test-Path $sandboxHeader) {
+            Write-Host "  ..    cef_sandbox_win.h declares:"
+            Get-Content $sandboxHeader |
+                Where-Object { $_ -match '^\s*(class|struct|typedef|CefBootstrap)' } |
+                Select-Object -First 20 |
+                ForEach-Object { Write-Host "          $_" }
+        }
     }
 }
 
