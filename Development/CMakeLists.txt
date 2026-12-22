@@ -72,6 +72,7 @@ set_target_properties(IERebornBHO PROPERTIES
 )
 SET_LIBRARY_TARGET_PROPERTIES(IERebornBHO)
 target_link_libraries(IERebornBHO
+  IERebornPolicy
   delayimp.lib
   ole32.lib oleaut32.lib oleacc.lib user32.lib shell32.lib shlwapi.lib uuid.lib
 )
