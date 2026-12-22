@@ -101,6 +101,12 @@ public:
     void SetFrameHandle(uintptr_t handle) { frame_handle_ = handle; }
     uintptr_t FrameHandle() const { return frame_handle_; }
 
+    // The proof of concept mode.  It turns the Blink/V8 probe on, opens the
+    // automation channel and adapts the engine to a machine without a
+    // desktop (a build agent).
+    void SetProofOfConceptMode(bool enabled) { proof_of_concept_ = enabled; }
+    bool ProofOfConceptMode() const { return proof_of_concept_; }
+
     // ---------------------------------------------------------------------
     // Session publication
     // ---------------------------------------------------------------------
@@ -242,6 +248,7 @@ private:
     theme::Theme theme_;
     extensions::Registry extensions_;
     uintptr_t frame_handle_ = 0;
+    bool proof_of_concept_ = false;
 };
 
 } // namespace ierb::app

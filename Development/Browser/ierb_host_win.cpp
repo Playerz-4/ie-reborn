@@ -109,7 +109,11 @@ void ConfigureSettings(CefSettings& settings) {
     CefString(&settings.resources_dir_path) = dir;
     CefString(&settings.locales_dir_path) = dir + L"\\locales";
     CefString(&settings.log_file) = root + L"\\cef.log";
-    settings.log_severity = LOGSEVERITY_WARNING;
+    // The proof of concept mode logs verbosely, because a build agent is
+    // exactly the place where the engine has to be diagnosed.
+    settings.log_severity = ierb::app::Application::Instance().ProofOfConceptMode()
+                                ? LOGSEVERITY_INFO
+                                : LOGSEVERITY_WARNING;
 }
 
 } // namespace
@@ -175,6 +179,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     if (HasSwitch(lpCmdLine, L"poc") || g_autoCloseSeconds > 0) {
         ierb::browser::SetEngineProbeEnabled(true);
         ierb::frame::EnableAutomation(true);
+        application.SetProofOfConceptMode(true);
     }
 
     int exitCode = CefExecuteProcess(args, app, sandbox_info);

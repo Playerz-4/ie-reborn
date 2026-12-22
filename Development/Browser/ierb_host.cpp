@@ -118,6 +118,15 @@ void IERebornApp::OnBeforeCommandLineProcessing(const CefString& process_type,
     command_line->AppendSwitch("enable-extensions");
     command_line->AppendSwitch("no-startup-window");
 
+    if (ierb::app::Application::Instance().ProofOfConceptMode()) {
+        // A build agent has no desktop and no graphics device.  Without these
+        // two switches Chromium throttles the renderer - the window is
+        // reported as occluded - and the page never finishes loading.  They
+        // only affect rendering; the sandbox is not touched.
+        command_line->AppendSwitch("disable-gpu");
+        command_line->AppendSwitch("disable-features=CalculateNativeWinOcclusion");
+    }
+
     // The extension list is owned by the IE Reborn application layer.  The
     // engine only receives the directories it has to load.
     auto paths = ierb::app::Application::Instance().Extensions().EnabledPaths();

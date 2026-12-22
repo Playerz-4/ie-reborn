@@ -107,6 +107,21 @@ function Publish-Diagnostic([string]$title, [string]$text) {
     Write-Host "::notice title=Proof of concept diagnostic::$(Format-Annotation ($title + ' :: ' + $text))"
 }
 
+# Lists the child processes of the browser.  The renderer processes are the
+# children, so the list shows whether the engine could start them at all.
+function Get-ChildProcesses([int]$parentId) {
+    try {
+        $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $parentId" -ErrorAction Stop)
+    } catch {
+        return @()
+    }
+    return @($children | ForEach-Object {
+        $command = $_.CommandLine
+        if ($command -and $command.Length -gt 200) { $command = $command.Substring(0, 200) }
+        "$($_.ProcessId) $($_.Name) $command"
+    })
+}
+
 function Read-Session {
     if (-not (Test-Path $sessionFile)) { return $null }
     try {
@@ -233,8 +248,9 @@ try {
         Publish-Diagnostic 'the first page never finished loading' $detail
         $cefLogLoad = Join-Path $env:LOCALAPPDATA 'IE-Reborn/cef.log'
         if (Test-Path $cefLogLoad) {
-            Publish-Diagnostic 'the Chromium log' ((Get-Content $cefLogLoad | Select-Object -Last 30) -join ' / ')
+            Publish-Diagnostic 'the Chromium log' ((Get-Content $cefLogLoad | Select-Object -Last 60) -join ' / ')
         }
+        Publish-Diagnostic 'the child processes of the browser' ((Get-ChildProcesses $process.Id) -join ' / ')
         Write-Host '::error title=Proof of concept failed::the first page never finished loading.'
         exit 1
     }
