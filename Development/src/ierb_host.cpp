@@ -113,6 +113,7 @@ void IERebornApp::OnBeforeCommandLineProcessing(const CefString& process_type,
                                                 CefRefPtr<CefCommandLine> command_line) {
     if (!process_type.empty() || !command_line) return;
     command_line->AppendSwitch("enable-extensions");
+    command_line->AppendSwitch("no-startup-window");
     auto paths = ierb::config::ExtensionPaths();
     if (paths.empty()) return;
     std::wstring joined;
@@ -209,6 +210,7 @@ void IERebornClient::CreateBrowser(HWND parent, const std::wstring& url) {
     if (parent && IsWindow(parent)) GetClientRect(parent, &rc);
     CefWindowInfo info;
     info.SetAsChild(parent, CefRect(0, 0, rc.right, rc.bottom));
+    info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     CefBrowserSettings settings;
     CefBrowserHost::CreateBrowser(info, this, ierb::ToUtf8(url), settings, nullptr, nullptr);
 }
@@ -313,6 +315,7 @@ void* HostCreateBrowser(HWND parent, const wchar_t* url) {
     GetClientRect(parent, &rc);
     CefWindowInfo info;
     info.SetAsChild(parent, CefRect(0, 0, std::max(1, (int)rc.right), std::max(1, (int)rc.bottom)));
+    info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     CefBrowserSettings settings;
     CefRefPtr<CefBrowser> browser = CefBrowserHost::CreateBrowserSync(
         info, g_client, ierb::ToUtf8(url ? url : L"about:blank"), settings, nullptr, nullptr);
