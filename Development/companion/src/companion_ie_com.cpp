@@ -149,6 +149,69 @@ bool IEComController::AttachToFrame(HWND ie_frame) {
   return true;
 }
 
+void IEComController::Refresh() {
+  if (!ie_frame_ || !IsWindow(ie_frame_)) return;
+  IShellWindows* shell = nullptr;
+  HRESULT hr = CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_IShellWindows, (void**)&shell);
+  if (FAILED(hr) || !shell) return;
+  long count = 0;
+  shell->get_Count(&count);
+  int added = 0;
+  for (long i = 0; i < count; ++i) {
+    VARIANT idx; VariantInit(&idx); idx.vt = VT_I4; idx.lVal = i;
+    IDispatch* disp = nullptr;
+    hr = shell->Item(idx, &disp);
+    if (FAILED(hr) || !disp) continue;
+    IWebBrowser2* wb = nullptr;
+    hr = disp->QueryInterface(IID_IWebBrowser2, (void**)&wb);
+    disp->Release();
+    if (FAILED(hr) || !wb) continue;
+    SHANDLE_PTR hwnd = 0;
+    wb->get_HWND(&hwnd);
+    if (reinterpret_cast<HWND>(hwnd) != ie_frame_) { wb->Release(); continue; }
+
+    // Skip if already advised (identity via IUnknown).
+    IUnknown* unkNew = nullptr;
+    wb->QueryInterface(IID_IUnknown, (void**)&unkNew);
+    bool known = false;
+    for (auto* existing : browsers_) {
+      IUnknown* unkOld = nullptr;
+      existing->QueryInterface(IID_IUnknown, (void**)&unkOld);
+      if (unkOld && unkNew && unkOld == unkNew) known = true;
+      if (unkOld) unkOld->Release();
+      if (known) break;
+    }
+    if (unkNew) unkNew->Release();
+    if (known) { wb->Release(); continue; }
+
+    browsers_.push_back(wb);
+    if (!browser_) browser_ = wb;
+    IConnectionPointContainer* cpc = nullptr;
+    hr = wb->QueryInterface(IID_IConnectionPointContainer, (void**)&cpc);
+    if (SUCCEEDED(hr) && cpc) {
+      IConnectionPoint* cp = nullptr;
+      hr = cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp);
+      if (SUCCEEDED(hr) && cp) {
+        IEComSink* sink = new IEComSink(this);
+        DWORD cookie = 0;
+        hr = cp->Advise(sink, &cookie);
+        if (SUCCEEDED(hr)) {
+          cps_.push_back(cp);
+          cookies_.push_back(cookie);
+          sinks_.push_back(sink);
+          added++;
+        } else {
+          sink->Release();
+          cp->Release();
+        }
+      }
+      cpc->Release();
+    }
+  }
+  shell->Release();
+  if (added > 0) { std::ostringstream out; out << "COM advised new count=" << added << " total=" << browsers_.size(); LogLine(out.str()); }
+}
+
 void IEComController::Detach() {
   for (size_t i = 0; i < cps_.size(); ++i) {
     if (cps_[i] && i < cookies_.size() && cookies_[i]) cps_[i]->Unadvise(cookies_[i]);
@@ -182,12 +245,13 @@ bool IEComController::SetAddressBarText(const std::wstring& url) {
   EnumChildWindows(ie_frame_, [](HWND hwnd, LPARAM lp) -> BOOL {
     auto* c = reinterpret_cast<Ctx*>(lp);
     wchar_t cls[128] = {}; GetClassNameW(hwnd, cls, 128);
+    if (wcscmp(cls, L"Edit") != 0 && wcscmp(cls, L"Address Band Root") != 0) {
+      // keep scanning; IE may use different control classes
+    }
     if (wcscmp(cls, L"Edit") != 0) return TRUE;
-    // Prefer address bar edit (parent chain contains Address Band Root titled Address Bar)
     HWND parent = GetParent(hwnd);
     wchar_t pcls[128] = {}; wchar_t ptitle[256] = {};
     if (parent) { GetClassNameW(parent, pcls, 128); GetWindowTextW(parent, ptitle, 256); }
-    // Also check grandparent
     HWND gp = parent ? GetParent(parent) : nullptr;
     wchar_t gpcls[128] = {}; wchar_t gptitle[256] = {};
     if (gp) { GetClassNameW(gp, gpcls, 128); GetWindowTextW(gp, gptitle, 256); }
@@ -198,7 +262,14 @@ bool IEComController::SetAddressBarText(const std::wstring& url) {
     return FALSE;
   }, reinterpret_cast<LPARAM>(&ctx));
   if (!ctx.edit) return false;
-  // Avoid triggering navigation by setting text only.
+  // Do not overwrite while the user is typing.
+  HWND focus = GetFocus();
+  if (focus == ctx.edit || IsChild(ctx.edit, focus)) return false;
+  // Avoid unnecessary updates.
+  int len = GetWindowTextLengthW(ctx.edit);
+  std::wstring current(static_cast<size_t>(len), L'\0');
+  if (len > 0) GetWindowTextW(ctx.edit, &current[0], len + 1);
+  if (current == url) return true;
   SendMessageW(ctx.edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(url.c_str()));
   return true;
 }

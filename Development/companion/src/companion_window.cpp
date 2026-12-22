@@ -199,7 +199,15 @@ void CompanionWindow::SetActiveBrowser(CefRefPtr<CefBrowser> browser) {
   HWND browser_hwnd = browser ? browser->GetHost()->GetWindowHandle() : nullptr;
   if (browser_hwnd) {
     ShowWindow(browser_hwnd, SW_SHOW);
-    SetFocus(browser_hwnd);
+    // Ensure browser fills overlay client area immediately.
+    RECT client = {};
+    GetClientRect(hwnd_, &client);
+    int w = client.right - client.left;
+    int h = client.bottom - client.top;
+    if (w > 0 && h > 0) {
+      browser->GetHost()->NotifyMoveOrResizeStarted();
+      SetWindowPos(browser_hwnd, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
   }
 }
 

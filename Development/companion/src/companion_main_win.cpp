@@ -80,6 +80,45 @@ std::wstring FirstUrlArg(int argc, LPWSTR* argv) {
   return L"";
 }
 
+std::wstring UrlEncodeComponent(const std::wstring& s) {
+  static const wchar_t* hex = L"0123456789ABCDEF";
+  std::wstring out;
+  for (wchar_t c : s) {
+    if ((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') ||
+        c == L'-' || c == L'_' || c == L'.' || c == L'~') {
+      out.push_back(c);
+    } else if (c == L' ') {
+      out += L"%20";
+    } else {
+      unsigned char b = static_cast<unsigned char>(c < 0x80 ? c : L'?');
+      out.push_back(L'%');
+      out.push_back(hex[(b >> 4) & 0xF]);
+      out.push_back(hex[b & 0xF]);
+    }
+  }
+  return out;
+}
+
+std::wstring NormalizeUrlOrSearch(const std::wstring& input) {
+  std::wstring s = input;
+  // trim
+  while (!s.empty() && (s.front() == L' ' || s.front() == L'\t')) s.erase(s.begin());
+  while (!s.empty() && (s.back() == L' ' || s.back() == L'\t')) s.pop_back();
+  if (s.empty()) return s;
+  // Already a URL with scheme
+  if (s.find(L"://") != std::wstring::npos) return s;
+  if (s.rfind(L"about:", 0) == 0) return s;
+  // If it looks like a domain (has dot, no spaces) or localhost, treat as URL.
+  bool hasSpace = s.find(L' ') != std::wstring::npos;
+  bool hasDot = s.find(L'.') != std::wstring::npos;
+  bool isLocalhost = (s == L"localhost" || s.rfind(L"localhost:", 0) == 0);
+  if (!hasSpace && (hasDot || isLocalhost)) {
+    return L"https://" + s;
+  }
+  // Otherwise treat as Bing search query.
+  return L"https://www.bing.com/search?q=" + UrlEncodeComponent(s);
+}
+
 void ConfigureSettings(CefSettings& settings, const std::wstring& module_dir) {
   wchar_t localAppData[MAX_PATH] = {};
   std::wstring profile;
@@ -317,10 +356,12 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     // Best-effort COM hook: cancel Trident navigations and route to active CEF tab.
     if (iecom.AttachToFrame(ie_frame)) {
       iecom.SetNavigateCallback([&tab_manager](const std::wstring& navUrl) {
+        std::wstring url = NormalizeUrlOrSearch(navUrl);
+        LogLineW(L"NAV route-to-chromium url=" + url);
         TabEntry* active = tab_manager.active();
         if (!active || !active->browser) return;
         CefRefPtr<CefFrame> frame = active->browser->GetMainFrame();
-        if (frame) frame->LoadURL(navUrl);
+        if (frame) frame->LoadURL(url);
       });
     }
     g_iecom = &iecom;
@@ -333,6 +374,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     g_initial_url = url;
     SetTimer(window.hwnd(), 0x4954 /*IT*/, 500, [](HWND, UINT, UINT_PTR, DWORD) {
       if (!g_tabs || !g_sync) return;
+      if (g_iecom) g_iecom->Refresh();
       auto live = IESyncController::EnumerateTabs(g_ie_frame);
       HWND active = IESyncController::FindActiveTab(g_ie_frame);
       if (live.empty() && active) live[active] = nullptr;

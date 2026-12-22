@@ -22,6 +22,7 @@ class IEComController {
   ~IEComController();
 
   bool AttachToFrame(HWND ie_frame);
+  void Refresh();
   void Detach();
   void SetNavigateCallback(NavigateCallback cb) { on_navigate_ = std::move(cb); }
   bool SetAddressBarText(const std::wstring& url);
