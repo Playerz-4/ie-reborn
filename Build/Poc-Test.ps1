@@ -109,6 +109,12 @@ function Read-Session {
     }
 }
 
+# Escapes a text so that it can be used in a workflow annotation.
+function Format-Annotation([string]$text) {
+    if ($null -eq $text) { return '' }
+    return $text.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+}
+
 function Get-Prop($object, [string]$name, $default = $null) {
     if ($null -eq $object) { return $default }
     $property = $object.PSObject.Properties[$name]
@@ -128,12 +134,16 @@ function Wait-Session([scriptblock]$predicate, [int]$seconds, [string]$what) {
 }
 
 $failures = New-Object System.Collections.Generic.List[string]
+$checks = New-Object System.Collections.Generic.List[string]
 function Assert-True([bool]$condition, [string]$message) {
     if ($condition) {
         Write-Host "POC: OK   - $message"
+        $checks.Add("OK: $message")
     } else {
         Write-Host "POC: FAIL - $message"
+        $checks.Add("FAIL: $message")
         $failures.Add($message)
+        Write-Host "::error title=Proof of concept check failed::$message"
     }
 }
 
@@ -166,6 +176,7 @@ try {
 
     if ($window -eq [IntPtr]::Zero) {
         Write-Host 'POC: SKIPPED - no interactive desktop session is available, so the IE11-style window could not be created.'
+        Write-Host '::notice title=Proof of concept result::SKIPPED - no interactive desktop session is available, so the IE11-style window could not be created.'
         Write-Host 'POC: SKIPPED'
         exit 0
     }
@@ -229,7 +240,10 @@ try {
     $state = Read-Session
     if ($state) {
         Write-Host 'POC: the final session state is'
-        Write-Host (Get-Content $sessionFile -Raw)
+        $sessionJson = (Get-Content $sessionFile -Raw).Trim()
+        Write-Host $sessionJson
+        if ($sessionJson.Length -gt 4000) { $sessionJson = $sessionJson.Substring(0, 4000) }
+        Write-Host "::notice title=Proof of concept session state::$(Format-Annotation $sessionJson)"
     }
 }
 finally {
@@ -241,6 +255,12 @@ finally {
         }
     }
 }
+
+# The report is published as a workflow annotation so that the result of the
+# proof of concept is visible in the pull request without opening the log.
+$summary = ($checks -join ' | ')
+if ($summary.Length -gt 60000) { $summary = $summary.Substring(0, 60000) }
+Write-Host "::notice title=Proof of concept result::$(Format-Annotation $summary)"
 
 if ($failures.Count -gt 0) {
     Write-Host "::error title=Proof of concept failed::POC: FAILED - $($failures.Count) check(s) failed: $($failures -join '; ')"
