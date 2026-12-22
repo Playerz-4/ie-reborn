@@ -153,16 +153,20 @@ foreach ($entry in $symbolAlternatives.GetEnumerator()) {
         $relative = $found.Substring($CefRoot.Length + 1).Replace('\', '/')
         Write-Host "  [ok]   $($entry.Key) ($matched) -> $relative"
     } else {
-        $missing.Add("$($entry.Key) is not declared anywhere in the Chromium SDK (looked for: $($entry.Value -join ', '))")
         # Show what the header actually declares, so the next step is obvious.
+        $detail = ''
         $sandboxHeader = Join-Path $CefRoot 'include/cef_sandbox_win.h'
         if (Test-Path $sandboxHeader) {
-            Write-Host "  ..    cef_sandbox_win.h declares:"
-            Get-Content $sandboxHeader |
-                Where-Object { $_ -match '^\s*(class|struct|typedef|CefBootstrap)' } |
-                Select-Object -First 20 |
-                ForEach-Object { Write-Host "          $_" }
+            $declarations = @(Get-Content $sandboxHeader |
+                Where-Object { $_ -match '^\s*(class|struct|typedef|CefBootstrap|CEF_EXPORT)' } |
+                Select-Object -First 12)
+            if ($declarations.Count -gt 0) {
+                $detail = ' | cef_sandbox_win.h declares: ' + ($declarations -join ' ~ ')
+            }
         }
+        $message = "$($entry.Key) is not declared anywhere in the Chromium SDK (looked for: $($entry.Value -join ', '))$detail"
+        $missing.Add($message)
+        Write-Host "::error title=Chromium API mismatch::$message"
     }
 }
 
