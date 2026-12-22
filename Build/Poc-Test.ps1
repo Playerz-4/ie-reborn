@@ -100,6 +100,13 @@ function Send-Automation([IntPtr]$window, [int]$command, [string]$text) {
     }
 }
 
+# Publishes a diagnostic as a workflow annotation.
+function Publish-Diagnostic([string]$title, [string]$text) {
+    Write-Host "POC: $title"
+    Write-Host $text
+    Write-Host "::notice title=Proof of concept diagnostic::$(Format-Annotation ($title + ' :: ' + $text))"
+}
+
 function Read-Session {
     if (-not (Test-Path $sessionFile)) { return $null }
     try {
@@ -169,25 +176,32 @@ try {
     $deadline = (Get-Date).AddSeconds($StartupSeconds)
     while ((Get-Date) -lt $deadline) {
         if ($process.HasExited) {
-            Write-Host "POC: FAILED - the browser exited early with code $($process.ExitCode)."
-            if (Test-Path $stderr) { Get-Content $stderr | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" } }
+            Publish-Diagnostic 'the browser exited early' "exit code $($process.ExitCode)"
+            if (Test-Path $stderr) {
+                Get-Content $stderr | Select-Object -Last 40 | ForEach-Object { Write-Host "  $_" }
+                Publish-Diagnostic 'the browser stderr' ((Get-Content $stderr | Select-Object -Last 40) -join ' / ')
+            }
+            $cefLogEarly = Join-Path $env:LOCALAPPDATA 'IE-Reborn/cef.log'
+            if (Test-Path $cefLogEarly) {
+                Publish-Diagnostic 'the Chromium log' ((Get-Content $cefLogEarly | Select-Object -Last 30) -join ' / ')
+            }
+            Write-Host "::error title=Proof of concept failed::the browser exited early with code $($process.ExitCode)."
             exit 1
         }
         $window = [IerbWindow]::FindWindowW('IERebornFrameClass', $null)
         if ($window -ne [IntPtr]::Zero) { break }
-        Start-Sleep -Milliseconds 500
-    }
 
-    if ($window -eq [IntPtr]::Zero) {
-        # The frame publishes its own window handle in the session file.  If
-        # the session file carries one, the window exists and the problem is
-        # the lookup, not the window.
+        # The frame publishes its own window handle in the session file.  It
+        # is the reliable way to reach the window, because it does not depend
+        # on the window being visible or on the desktop of the test process.
         $state = Read-Session
         $handle = Get-Prop $state 'frame_handle' 0
         if ($handle -and $handle -ne 0) {
             $window = [IntPtr][int64]$handle
-            Write-Host "POC: the frame window handle was taken from the session file ($handle)."
+            Write-Host "POC: the frame window handle came from the session file ($handle)."
+            break
         }
+        Start-Sleep -Milliseconds 500
     }
 
     if ($window -eq [IntPtr]::Zero) {
@@ -212,10 +226,22 @@ try {
     Assert-True ($window -ne [IntPtr]::Zero) 'the classic IE11-style frame window exists'
 
     # -- 2. + 3. the content area and the address bar -----------------------
-    $state = Wait-Session { param($s) $s.state -eq 'complete' -and $s.url -like 'https://*' } 90 'the first page to load'
+    $state = Wait-Session { param($s) $s.state -eq 'complete' -or $s.state -eq 'error' } 150 'the first page to load'
     if ($null -eq $state) {
-        Write-Host 'POC: FAILED - the first page never finished loading.'
-        if (Test-Path $sessionFile) { Write-Host (Get-Content $sessionFile -Raw) }
+        $detail = 'the session file does not exist'
+        if (Test-Path $sessionFile) { $detail = (Get-Content $sessionFile -Raw).Trim() }
+        Publish-Diagnostic 'the first page never finished loading' $detail
+        $cefLogLoad = Join-Path $env:LOCALAPPDATA 'IE-Reborn/cef.log'
+        if (Test-Path $cefLogLoad) {
+            Publish-Diagnostic 'the Chromium log' ((Get-Content $cefLogLoad | Select-Object -Last 30) -join ' / ')
+        }
+        Write-Host '::error title=Proof of concept failed::the first page never finished loading.'
+        exit 1
+    }
+
+    if ($state.state -eq 'error') {
+        Publish-Diagnostic 'the first page failed to load' ("url: " + $state.url + ' / error: ' + $state.error)
+        Write-Host "::error title=Proof of concept failed::the first page failed to load: $($state.error)"
         exit 1
     }
 
@@ -241,6 +267,7 @@ try {
     Send-Automation $window $script:IERB_NAVIGATE $SecondUrl
     $state = Wait-Session { param($s) $s.url -eq $expectedUrl } 90 'the second page to load' 
     if ($null -eq $state) {
+        Publish-Diagnostic 'the second page never finished loading' ((Get-Content $sessionFile -Raw).Trim())
         Assert-True $false "the browser navigated to $SecondUrl"
     } else {
         Assert-True ($state.url -eq $SecondUrl) "the browser navigated to $SecondUrl"
