@@ -5,6 +5,7 @@
 #include "companion_handler.h"
 #include <windows.h>
 #include <string>
+#include <map>
 
 namespace companion {
 
@@ -35,7 +36,11 @@ class IESyncController {
 
   HWND ie_frame() const { return ie_frame_; }
   HWND content_hwnd() const { return content_hwnd_; }
+  HWND active_tab_hwnd() const { return active_tab_hwnd_; }
   bool attached() const { return ie_frame_ != nullptr; }
+
+  static std::map<HWND, HWND> EnumerateTabs(HWND ie_frame);
+  static HWND FindActiveTab(HWND ie_frame);
 
  private:
   static void CALLBACK TimerProc(HWND hwnd, UINT msg, UINT_PTR id, DWORD time);
@@ -47,6 +52,7 @@ class IESyncController {
 
   HWND ie_frame_ = nullptr;
   HWND content_hwnd_ = nullptr;
+  HWND active_tab_hwnd_ = nullptr;
   CompanionWindow* window_ = nullptr;
   UINT_PTR timer_id_ = 0;
   RECT last_rect_ = {0, 0, 0, 0};

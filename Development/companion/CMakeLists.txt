@@ -63,6 +63,8 @@ add_library(IERebornCompanion SHARED
   src/companion_ie_sync.cpp
   src/companion_ie_com.h
   src/companion_ie_com.cpp
+  src/companion_tab_manager.h
+  src/companion_tab_manager.cpp
   src/companion_main_win.cpp
 )
 set_target_properties(IERebornCompanion PROPERTIES

@@ -1,6 +1,8 @@
 #include "companion_window.h"
 #include "companion_log.h"
 
+#include "include/cef_app.h"
+
 #include <commctrl.h>
 #include <string>
 #include <windowsx.h>
@@ -187,12 +189,17 @@ void CompanionWindow::SetOverlayBounds(int width, int height) {
 }
 
 void CompanionWindow::AttachBrowser(CefRefPtr<CefBrowser> browser) {
+  SetActiveBrowser(browser);
+  LogLine("WINDOW browser attached");
+}
+
+void CompanionWindow::SetActiveBrowser(CefRefPtr<CefBrowser> browser) {
   browser_ = browser;
   Layout();
   HWND browser_hwnd = browser ? browser->GetHost()->GetWindowHandle() : nullptr;
   if (browser_hwnd) {
+    ShowWindow(browser_hwnd, SW_SHOW);
     SetFocus(browser_hwnd);
-    LogLine("WINDOW browser attached");
   }
 }
 
@@ -346,6 +353,11 @@ LRESULT CompanionWindow::HandleMessage(HWND hwnd, UINT message, WPARAM wparam, L
 
     case WM_DESTROY:
       LogLine("WINDOW WM_DESTROY");
+      if (closing_) {
+        // Ensure CEF loop exits (multi-browser path; single-browser also calls
+        // CefQuitMessageLoop from OnBeforeClose which is harmless if repeated).
+        CefQuitMessageLoop();
+      }
       return 0;
 
     default:

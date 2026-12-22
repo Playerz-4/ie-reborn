@@ -1,6 +1,7 @@
 #include "companion_handler.h"
 #include "companion_ie_sync.h"
 #include "companion_ie_com.h"
+#include "companion_tab_manager.h"
 #include "companion_log.h"
 #include "companion_selftest.h"
 #include "companion_window.h"
@@ -25,6 +26,10 @@ namespace {
 
 IEComController* g_iecom = nullptr;
 CompanionHandler* g_handler = nullptr;
+TabManager* g_tabs = nullptr;
+IESyncController* g_sync = nullptr;
+HWND g_ie_frame = nullptr;
+std::wstring g_initial_url;
 
 void CALLBACK SyncUiTimerProc(HWND, UINT, UINT_PTR, DWORD) {
   if (!g_iecom || !g_handler) return;
@@ -230,31 +235,32 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     }
   }
 
-  CefRefPtr<CompanionHandler> handler = new CompanionHandler(&window);
+  CefRefPtr<CompanionHandler> handler;
   CefBrowserSettings browser_settings;
-  CefWindowInfo window_info;
-  RECT bounds = {0, 0, 1024, 720};
-  if (!overlay) {
-    bounds = {0, 40 + 28, 1024, 720};
-  }
-  window_info.SetAsChild(window.hwnd(), CefRect(bounds.left, bounds.top,
-                                                 bounds.right - bounds.left,
-                                                 bounds.bottom - bounds.top));
-  if (!CefBrowserHost::CreateBrowserSync(window_info, handler,
-                                         CefString(url.c_str()),
-                                         browser_settings, nullptr, nullptr)) {
-    LogLine("ERROR CreateBrowserSync failed");
-    window.Close();
-    CefRunMessageLoop();
-    CefShutdown();
-    CloseLog();
-    return 6;
-  }
-  LogLineW(L"BROWSER created initial_url=" + url);
+  TabManager tab_manager(&window, browser_settings);
 
   IESyncController sync;
   IEComController iecom;
-  if (overlay) {
+
+  if (!overlay) {
+    handler = new CompanionHandler(&window);
+    CefWindowInfo window_info;
+    RECT bounds = {0, 40 + 28, 1024, 720};
+    window_info.SetAsChild(window.hwnd(), CefRect(bounds.left, bounds.top,
+                                                   bounds.right - bounds.left,
+                                                   bounds.bottom - bounds.top));
+    if (!CefBrowserHost::CreateBrowserSync(window_info, handler,
+                                           CefString(url.c_str()),
+                                           browser_settings, nullptr, nullptr)) {
+      LogLine("ERROR CreateBrowserSync failed");
+      window.Close();
+      CefRunMessageLoop();
+      CefShutdown();
+      CloseLog();
+      return 6;
+    }
+    LogLineW(L"BROWSER created initial_url=" + url);
+  } else {
     HWND ie_frame = nullptr;
     if (!ie_hwnd_arg.empty()) {
       ie_frame = reinterpret_cast<HWND>(wcstoull(ie_hwnd_arg.c_str(), nullptr, 16));
@@ -290,17 +296,73 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
       CloseLog();
       return 8;
     }
-    // Best-effort COM hook: cancel Trident navigations and route to Chromium.
+
+    // Create one CEF browser per existing IE tab.
+    auto tabs = IESyncController::EnumerateTabs(ie_frame);
+    HWND active_tab = IESyncController::FindActiveTab(ie_frame);
+    if (tabs.empty() && active_tab) tabs[active_tab] = nullptr;
+    if (tabs.empty()) {
+      // Fallback: no tab windows detected; create one synthetic browser.
+      tabs[(HWND)ie_frame] = sync.content_hwnd();
+      active_tab = (HWND)ie_frame;
+      LogLine("TAB fallback: no IE tabs enumerated, using frame as single tab key");
+    }
+    for (auto& kv : tabs) {
+      TabEntry* e = tab_manager.EnsureTab(kv.first, url);
+      if (e) e->content_hwnd = kv.second;
+    }
+    if (active_tab) tab_manager.SetActiveTab(active_tab);
+    LogLine("TAB initial count=" + std::to_string(static_cast<int>(tab_manager.count())));
+
+    // Best-effort COM hook: cancel Trident navigations and route to active CEF tab.
     if (iecom.AttachToFrame(ie_frame)) {
-      iecom.SetNavigateCallback([&handler](const std::wstring& navUrl) {
-        if (!handler || !handler->browser()) return;
-        CefRefPtr<CefFrame> frame = handler->browser()->GetMainFrame();
+      iecom.SetNavigateCallback([&tab_manager](const std::wstring& navUrl) {
+        TabEntry* active = tab_manager.active();
+        if (!active || !active->browser) return;
+        CefRefPtr<CefFrame> frame = active->browser->GetMainFrame();
         if (frame) frame->LoadURL(navUrl);
       });
     }
     g_iecom = &iecom;
-    g_handler = handler.get();
-    SetTimer(window.hwnd(), 0x4954 /*IT*/, 500, &SyncUiTimerProc);
+    g_handler = nullptr; // multi-tab: handlers owned per tab
+
+    // Periodic tab sync + UI sync.
+    g_tabs = &tab_manager;
+    g_sync = &sync;
+    g_ie_frame = ie_frame;
+    g_initial_url = url;
+    SetTimer(window.hwnd(), 0x4954 /*IT*/, 500, [](HWND, UINT, UINT_PTR, DWORD) {
+      if (!g_tabs || !g_sync) return;
+      auto live = IESyncController::EnumerateTabs(g_ie_frame);
+      HWND active = IESyncController::FindActiveTab(g_ie_frame);
+      if (live.empty() && active) live[active] = nullptr;
+      if (live.empty()) {
+        // Fallback for IE layouts where TabWindowClass is not exposed as expected.
+        live[(HWND)g_ie_frame] = g_sync->content_hwnd();
+        active = (HWND)g_ie_frame;
+      }
+      // Create any new tabs.
+      for (auto& kv : live) {
+        if (!g_tabs->Find(kv.first)) {
+          TabEntry* e = g_tabs->EnsureTab(kv.first, L"about:blank");
+          if (e) e->content_hwnd = kv.second;
+        } else {
+          g_tabs->SetContentHwnd(kv.first, kv.second);
+        }
+      }
+      g_tabs->PruneMissing(live);
+      if (active) g_tabs->SetActiveTab(active);
+
+      // Best-effort UI sync to IE frame.
+      if (g_iecom) {
+        TabEntry* a = g_tabs->active();
+        if (a) {
+          if (!a->title.empty()) g_iecom->SetFrameTitle(a->title);
+          if (!a->url.empty()) g_iecom->SetAddressBarText(a->url);
+        }
+      }
+    });
+
     sync.Start(200);
   }
 
@@ -314,6 +376,10 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   CefRunMessageLoop();
   LogLine("MESSAGE_LOOP exited");
   KillTimer(window.hwnd(), 0x4954);
+  if (g_tabs) g_tabs->CloseAll();
+  g_tabs = nullptr;
+  g_sync = nullptr;
+  g_ie_frame = nullptr;
   g_iecom = nullptr;
   g_handler = nullptr;
   iecom.Detach();

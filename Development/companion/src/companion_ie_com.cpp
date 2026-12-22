@@ -6,6 +6,7 @@
 #include <exdispid.h>
 #include <shlguid.h>
 #include <sstream>
+#include <vector>
 
 namespace companion {
 
@@ -99,7 +100,7 @@ bool IEComController::AttachToFrame(HWND ie_frame) {
   }
   long count = 0;
   shell->get_Count(&count);
-  IWebBrowser2* found = nullptr;
+  int advised = 0;
   for (long i = 0; i < count; ++i) {
     VARIANT idx; VariantInit(&idx); idx.vt = VT_I4; idx.lVal = i;
     IDispatch* disp = nullptr;
@@ -111,47 +112,55 @@ bool IEComController::AttachToFrame(HWND ie_frame) {
     if (FAILED(hr) || !wb) continue;
     SHANDLE_PTR hwnd = 0;
     wb->get_HWND(&hwnd);
-    if (reinterpret_cast<HWND>(hwnd) == ie_frame) {
-      found = wb;
-      break;
+    if (reinterpret_cast<HWND>(hwnd) != ie_frame) { wb->Release(); continue; }
+
+    // Match: advise this browser object (one per tab).
+    browsers_.push_back(wb);
+    if (!browser_) browser_ = wb; // non-owning alias to first
+
+    IConnectionPointContainer* cpc = nullptr;
+    hr = wb->QueryInterface(IID_IConnectionPointContainer, (void**)&cpc);
+    if (SUCCEEDED(hr) && cpc) {
+      IConnectionPoint* cp = nullptr;
+      hr = cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp);
+      if (SUCCEEDED(hr) && cp) {
+        IEComSink* sink = new IEComSink(this);
+        DWORD cookie = 0;
+        hr = cp->Advise(sink, &cookie);
+        if (SUCCEEDED(hr)) {
+          cps_.push_back(cp);
+          cookies_.push_back(cookie);
+          sinks_.push_back(sink);
+          advised++;
+        } else {
+          sink->Release();
+          cp->Release();
+        }
+      }
+      cpc->Release();
     }
-    wb->Release();
   }
   shell->Release();
-  if (!found) {
-    LogLine("COM IWebBrowser2 not found for IE frame");
-    return false;
+  if (advised == 0) {
+    LogLine("COM no DWebBrowserEvents2 sinks advised for frame");
+    return browser_ != nullptr;
   }
-  browser_ = found;
-
-  IConnectionPointContainer* cpc = nullptr;
-  hr = browser_->QueryInterface(IID_IConnectionPointContainer, (void**)&cpc);
-  if (SUCCEEDED(hr) && cpc) {
-    hr = cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp_);
-    if (SUCCEEDED(hr) && cp_) {
-      sink_ = new IEComSink(this);
-      hr = cp_->Advise(sink_, &cookie_);
-      if (FAILED(hr)) {
-        LogLine("COM Advise failed");
-        sink_->Release(); sink_ = nullptr;
-        cp_->Release(); cp_ = nullptr;
-      } else {
-        LogLine("COM DWebBrowserEvents2 advised");
-      }
-    }
-    cpc->Release();
-  }
+  { std::ostringstream out; out << "COM DWebBrowserEvents2 advised count=" << advised; LogLine(out.str()); }
   return true;
 }
 
 void IEComController::Detach() {
-  if (cp_ && cookie_) {
-    cp_->Unadvise(cookie_);
-    cookie_ = 0;
+  for (size_t i = 0; i < cps_.size(); ++i) {
+    if (cps_[i] && i < cookies_.size() && cookies_[i]) cps_[i]->Unadvise(cookies_[i]);
   }
-  if (sink_) { sink_->Release(); sink_ = nullptr; }
-  if (cp_) { cp_->Release(); cp_ = nullptr; }
-  if (browser_) { browser_->Release(); browser_ = nullptr; }
+  for (auto* s : sinks_) { if (s) s->Release(); }
+  for (auto* cp : cps_) { if (cp) cp->Release(); }
+  for (auto* wb : browsers_) { if (wb) wb->Release(); }
+  sinks_.clear();
+  cps_.clear();
+  cookies_.clear();
+  browsers_.clear();
+  browser_ = nullptr;
   ie_frame_ = nullptr;
 }
 

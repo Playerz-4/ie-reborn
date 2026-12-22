@@ -188,6 +188,62 @@ bool IESyncController::IsOwnProcessWindow(HWND hwnd) {
   return pid == GetCurrentProcessId();
 }
 
+std::map<HWND, HWND> IESyncController::EnumerateTabs(HWND ie_frame) {
+  struct TabCtx {
+    std::map<HWND, HWND>* tabs;
+  } ctx{};
+
+  std::map<HWND, HWND> tabs;
+  ctx.tabs = &tabs;
+
+  // Enumerate direct/descendant Frame Tab windows.
+  struct FrameCtx { std::map<HWND, HWND>* tabs; } fctx{&tabs};
+  EnumChildWindows(ie_frame, [](HWND hwnd, LPARAM lp) -> BOOL {
+    auto* c = reinterpret_cast<FrameCtx*>(lp);
+    wchar_t cls[128] = {};
+    GetClassNameW(hwnd, cls, 128);
+    if (wcscmp(cls, L"Frame Tab") != 0) return TRUE;
+
+    // Find TabWindowClass inside this Frame Tab.
+    struct Inner { HWND tab = nullptr; HWND content = nullptr; } inner;
+    EnumChildWindows(hwnd, [](HWND child, LPARAM lp2) -> BOOL {
+      auto* in = reinterpret_cast<Inner*>(lp2);
+      wchar_t c2[128] = {};
+      GetClassNameW(child, c2, 128);
+      if (!in->tab && wcscmp(c2, L"TabWindowClass") == 0) {
+        in->tab = child;
+      }
+      if (!in->content && wcscmp(c2, L"Internet Explorer_Server") == 0) {
+        in->content = child;
+      }
+      return !(in->tab && in->content);
+    }, reinterpret_cast<LPARAM>(&inner));
+
+    if (inner.tab) {
+      (*c->tabs)[inner.tab] = inner.content;
+    }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&fctx));
+
+  return tabs;
+}
+
+HWND IESyncController::FindActiveTab(HWND ie_frame) {
+  HWND active = nullptr;
+  EnumChildWindows(ie_frame, [](HWND hwnd, LPARAM lp) -> BOOL {
+    auto* out = reinterpret_cast<HWND*>(lp);
+    wchar_t cls[128] = {};
+    GetClassNameW(hwnd, cls, 128);
+    if (wcscmp(cls, L"TabWindowClass") != 0) return TRUE;
+    if (IsWindowVisible(hwnd)) {
+      *out = hwnd;
+      return FALSE;
+    }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&active));
+  return active;
+}
+
 HWND IESyncController::FindVisibleIEFrame(DWORD preferred_pid) {
   struct Ctx { DWORD preferred_pid; HWND best; HWND any; } ctx{preferred_pid, nullptr, nullptr};
   EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
@@ -230,6 +286,7 @@ HWND IESyncController::FindContentWindow(HWND ie_frame) {
 }
 
 bool IESyncController::UpdateContentRect() {
+  active_tab_hwnd_ = FindActiveTab(ie_frame_);
   content_hwnd_ = FindContentWindow(ie_frame_);
   if (!content_hwnd_ || !IsWindow(content_hwnd_)) return false;
   return true;

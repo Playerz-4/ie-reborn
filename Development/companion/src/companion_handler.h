@@ -7,9 +7,11 @@
 #include "include/cef_life_span_handler.h"
 #include "include/cef_load_handler.h"
 
+#include <windows.h>
 #include <string>
 
 namespace companion {
+class TabManager;
 
 class CompanionHandler : public CefClient,
                          public CefDisplayHandler,
@@ -17,6 +19,7 @@ class CompanionHandler : public CefClient,
                          public CefLifeSpanHandler {
  public:
   explicit CompanionHandler(CompanionWindow* window);
+  CompanionHandler(CompanionWindow* window, TabManager* tabs, HWND tab_key);
 
   // CefClient
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -57,9 +60,12 @@ class CompanionHandler : public CefClient,
   const std::wstring& last_url() const { return last_url_; }
   const std::wstring& last_title() const { return last_title_; }
   bool had_error() const { return had_error_; }
+  HWND tab_key() const { return tab_key_; }
 
  private:
   CompanionWindow* window_;
+  TabManager* tab_manager_ = nullptr;
+  HWND tab_key_ = nullptr;
   CefRefPtr<CefBrowser> browser_;
   int load_end_count_ = 0;
   bool is_loading_ = false;

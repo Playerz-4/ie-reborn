@@ -18,6 +18,7 @@ class CompanionWindow {
   // Borderless overlay window (no toolbar/status) used for IE content-area sync.
   bool CreateOverlay(const std::wstring& initial_url);
   void AttachBrowser(CefRefPtr<CefBrowser> browser);
+  void SetActiveBrowser(CefRefPtr<CefBrowser> browser);
   void OnBrowserClosed();
   void Close();
 
@@ -34,6 +35,7 @@ class CompanionWindow {
   void SetOverlayBounds(int width, int height);
 
   HWND hwnd() const { return hwnd_; }
+  CefRefPtr<CefBrowser> active_browser() const { return browser_; }
   bool overlay_mode() const { return overlay_mode_; }
   std::wstring address_text() const;
   std::wstring title_text() const;

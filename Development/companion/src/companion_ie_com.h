@@ -29,16 +29,18 @@ class IEComController {
 
   IWebBrowser2* browser() const { return browser_; }
   HWND ie_frame() const { return ie_frame_; }
+  int advised_count() const { return static_cast<int>(cookies_.size()); }
 
  private:
   friend class IEComSink;
   void HandleBeforeNavigate2(const std::wstring& url, bool* cancel);
 
   HWND ie_frame_ = nullptr;
-  IWebBrowser2* browser_ = nullptr;
-  IConnectionPoint* cp_ = nullptr;
-  DWORD cookie_ = 0;
-  IEComSink* sink_ = nullptr;
+  IWebBrowser2* browser_ = nullptr; // primary (first) browser
+  std::vector<IConnectionPoint*> cps_;
+  std::vector<DWORD> cookies_;
+  std::vector<IEComSink*> sinks_;
+  std::vector<IWebBrowser2*> browsers_;
   NavigateCallback on_navigate_;
 };
 
