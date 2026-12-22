@@ -32,7 +32,10 @@ $backup = Join-Path $dev "backups\$(Get-Date -Format yyyyMMdd-HHmmss)"
 New-Item -ItemType Directory -Force $backup | Out-Null
 foreach ($key in $touched) {
     $file = Join-Path $backup (($key -replace '[\\/:]', '_') + '.reg')
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     & reg.exe export $key $file /y 2>$null | Out-Null
+    $ErrorActionPreference = $prev
 }
 Write-Host "Registry backup: $backup"
 
