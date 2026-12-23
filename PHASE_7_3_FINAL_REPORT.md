@@ -487,3 +487,16 @@ Reports: `Development/Phase73E/reports/{BOOKMARK_CRASH_ROOT_CAUSE,BOOKMARK_NAVIG
 - No IE/BHO/ActiveX/DocObject integration, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no Original/C2/C3/Phase73D/Jade GPL changes. Phase 7.5 not started.
 
 Reports: `Development/Phase73E/reports/{SEARCH_PROVIDER_ARCHITECTURE,BING_SUGGESTIONS_IMPLEMENTATION,SEARCH_PROVIDER_MANAGER_REPORT,OPENSEARCH_IMPORT_REPORT,ADD_PROVIDER_IMPLEMENTATION,CLASSIC_SUGGESTIONS_DROPDOWN_REPORT,CEF_SEARCH_NAVIGATION_REPORT,SEARCH_SECURITY_AND_PRIVACY_REPORT,SEARCH_X86_X64_BUILD_REPORT,PHASE_7_4_FINAL_REPORT}.md`
+
+## 35. Phase 7.5 - Genuine Internet Explorer Integration (2026-12-23)
+
+**Status: BLOCKED** (investigation + skeleton implementation + CI compile/unit tests PASS; no genuine IE activation/rendering)
+
+- Environment (read-only): `iexplore.exe`/`ieframe.dll` present (x86/x64); BHO registry keys exist. Presence does not prove Win11 IE activation/embedding. Prior ASR blocker remains (Event 1121 rules `C1DB55AB...`, `01443614...`); no registry writes/policy bypass.
+- Implemented (Phase75, compile-only): `Development/Phase75/src/bho/RebornBHO.*` COM skeleton (`IUnknown`/`IObjectWithSite`/`IOleCommandTarget`, SetSite/Detach/refcount/QI; no DWebBrowserEvents2 sink, no registration/activation). `src/router/*` navigation ticket/router (URL validation, ticket states, route/cancel) with injectable callback. Unit tests: `bho_skeleton_tests`, `navigation_router_tests`.
+- Not implemented/verified: genuine IE activation, BHO/DocObject registration, ActiveX DocObject host, live navigation interception, CEF-inside-genuine-IE rendering, authenticated IPC, genuine IE runtime tests, Bing suggestions live verification, IE search UI connection.
+- Favorites crash: not reproduced; traced only to C2 `companion_ie_com.cpp` `PollLocationChanges()` favorites fallback (frozen/out of scope).
+- CI run `51405111193` SUCCESS (https://github.com/Playerz-4/ie-reborn/actions/runs/51405111193), branch `phase75-ie-integration`, commit `622838e` (final report `2e015b1`). x86 158834373088 PASS; x64 158834372638 PASS.
+- STOPPED before any registry changes. No HKCU/HKLM writes, no admin, no ASR/Defender/policy bypass, no `--no-sandbox`, no Original/C2/C3/Phase73D/Jade GPL changes.
+
+Reports: `Development/Phase75/reports/{IE_ENVIRONMENT_COMPATIBILITY_REPORT,BHO_IMPLEMENTATION_REPORT,COM_INTERFACE_IMPLEMENTATION,NAVIGATION_ROUTER_IMPLEMENTATION,ACTIVEX_DOCOBJECT_IMPLEMENTATION,CEF_IE_LIFECYCLE_INTEGRATION,IE_HOST_WINDOW_INTEGRATION_REPORT,IE_SEARCH_INTEGRATION_REPORT,IE_FAVORITES_CRASH_INVESTIGATION,REGISTRATION_REQUIREMENTS_AND_BLOCKERS,IE_RUNTIME_TEST_REPORT,PHASE_7_5_FINAL_REPORT}.md`
