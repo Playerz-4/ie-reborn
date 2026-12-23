@@ -138,6 +138,7 @@ add_library(Phase73EHost SHARED
   src/browser/CefBrowserClient.cpp
   src/browser/CefBrowserManager.cpp
   src/navigation/BrowserNavigationController.cpp
+  src/bookmarks/BookmarkNavigator.cpp
 )
 target_include_directories(Phase73EHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
 target_compile_definitions(Phase73EHost PRIVATE ${PHASE73E_COMMON_DEFS})
@@ -187,6 +188,21 @@ SET_EXECUTABLE_TARGET_PROPERTIES(Phase73ENavigationTests)
 add_dependencies(Phase73ENavigationTests libcef_dll_wrapper)
 target_link_libraries(Phase73ENavigationTests PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 
+# ---- E.6 bookmark navigator unit tests (guards/validation; no real browser creation) ----
+add_executable(Phase73EBookmarkTests
+  tests/bookmark_navigator_tests.cpp
+  src/browser/CefBrowserInstance.cpp
+  src/browser/CefBrowserManager.cpp
+  src/browser/CefBrowserClient.cpp
+  src/navigation/BrowserNavigationController.cpp
+  src/bookmarks/BookmarkNavigator.cpp
+)
+target_include_directories(Phase73EBookmarkTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
+target_compile_definitions(Phase73EBookmarkTests PRIVATE ${PHASE73E_COMMON_DEFS})
+SET_EXECUTABLE_TARGET_PROPERTIES(Phase73EBookmarkTests)
+add_dependencies(Phase73EBookmarkTests libcef_dll_wrapper)
+target_link_libraries(Phase73EBookmarkTests PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+
 # ---- E.4 host layout unit tests (no CEF runtime needed) ----
 add_executable(Phase73EHostLayoutTests
   tests/host_layout_tests.cpp
@@ -199,5 +215,7 @@ if(OS_WINDOWS)
 endif()
 
 message(STATUS "Phase73E: targets=Phase73ECefCheck,Phase73ELifecycleStateTests,Phase73EHost arch=${CMAKE_GENERATOR_PLATFORM} cef_root=${CEF_ROOT}")
+
+
 
 

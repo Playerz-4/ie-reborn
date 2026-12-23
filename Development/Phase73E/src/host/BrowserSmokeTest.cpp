@@ -17,6 +17,7 @@
 #include "host/BrowserHostLayout.h"
 #include "host/BrowserHostWindow.h"
 #include "navigation/BrowserNavigationController.h"
+#include "bookmarks/BookmarkNavigator.h"
 
 namespace phase73e {
 namespace {
@@ -269,6 +270,82 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     host2.Destroy(); host1.Destroy(); result.message = "browser2 independent navigation failed"; return result;
   }
 
+  // --- E.6 bookmark runtime checks (real CEF navigation via BookmarkNavigator) ---
+  BookmarkNavigator bookmarks(&nav);
+
+  // Valid bookmark (file:// local) - open existing bookmark
+  auto bmA = bookmarks.Open(c1.instance_id(), {"Page A bookmark", urlA});
+  if (!bmA.ok || !WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav A JS") && UrlContains(inst1, "phase73e_nav_a.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark open (valid file/http-local) failed: " + bmA.message; return result;
+  }
+  // Second valid bookmark (HTTPS-shaped validation is unit-tested; runtime uses controlled local file URL)
+  auto bmB = bookmarks.Open(c1.instance_id(), {"Page B bookmark", urlB});
+  if (!bmB.ok || !WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") && UrlContains(inst1, "phase73e_nav_b.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark open second failed: " + bmB.message; return result;
+  }
+  // Multiple consecutive bookmark opens
+  bookmarks.Open(c1.instance_id(), {"A again", urlA});
+  bookmarks.Open(c1.instance_id(), {"B again", urlB});
+  if (!WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") && UrlContains(inst1, "phase73e_nav_b.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "multiple consecutive bookmarks failed"; return result;
+  }
+  // Bookmark after back/forward
+  nav.GoBack(c1.instance_id());
+  WaitForCondition([&]() { return UrlContains(inst1, "phase73e_nav_a.html"); }, 20000);
+  auto bmAfterHist = bookmarks.Open(c1.instance_id(), {"B after history", urlB});
+  if (!bmAfterHist.ok || !WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark after back/forward failed"; return result;
+  }
+  // Bookmark while another page is loading (issue open immediately after navigation start)
+  nav.Navigate(c1.instance_id(), urlA);
+  auto bmWhileLoading = bookmarks.Open(c1.instance_id(), {"B while loading", urlB}); // may race; must not crash
+  if (!WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") || HasTitle(inst1, "IE Reborn Nav A JS"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark while loading caused stuck state"; return result;
+  }
+  // ensure settles to B
+  bookmarks.Open(c1.instance_id(), {"settle B", urlB});
+  WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS"); }, 20000);
+
+  // Missing URL
+  auto bmMissing = bookmarks.Open(c1.instance_id(), {"missing", ""});
+  if (bmMissing.ok || bmMissing.status != BookmarkOpenStatus::kMissingUrl) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "missing-url bookmark not rejected"; return result;
+  }
+  // Malformed URL
+  auto bmMalformed = bookmarks.Open(c1.instance_id(), {"bad", "http://exa mple.com"});
+  if (bmMalformed.ok || bmMalformed.status != BookmarkOpenStatus::kMalformedData) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "malformed bookmark not rejected"; return result;
+  }
+  // Invalid scheme
+  auto bmBadScheme = bookmarks.Open(c1.instance_id(), {"js", "javascript:alert(1)"});
+  if (bmBadScheme.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "invalid-scheme bookmark not rejected"; return result;
+  }
+  // No browser instance exists
+  auto bmNoInst = bookmarks.Open(99999, {"none", urlA});
+  if (bmNoInst.ok || bmNoInst.status != BookmarkOpenStatus::kBrowserNotFound) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark on missing instance not rejected"; return result;
+  }
+  // Bookmark in two independent browser instances
+  auto bmInst2 = bookmarks.Open(c2.instance_id(), {"B on inst2", urlB});
+  if (!bmInst2.ok || !WaitForCondition([&]() { return HasTitle(inst2, "IE Reborn Nav B JS"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark on second instance failed: " + bmInst2.message; return result;
+  }
+  // Browser 1 still on B
+  if (!UrlContains(inst1, "phase73e_nav_b.html")) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark on inst2 interfered with inst1"; return result;
+  }
   // Host layout/visibility/focus checks (E.4 preserved)
   host1.SetBounds(100, 100, 1000, 750); PumpOnce(); c1.ApplyLayout(); PumpOnce();
   Bounds hc1 = GetHwndClientSize(host1.hwnd()); Bounds bc1 = GetHwndClientSize(bh1);
@@ -302,6 +379,18 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "navigation on closed browser was accepted"; return result;
   }
+  // E.6: bookmark on closed browser instance must fail safely (no crash/use-after-free)
+  auto bmClosed = bookmarks.Open(c1.instance_id(), {"closed target", urlA});
+  if (bmClosed.ok || (bmClosed.status != BookmarkOpenStatus::kBrowserClosed && bmClosed.status != BookmarkOpenStatus::kBrowserNotFound)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark on closed browser was accepted"; return result;
+  }
+  host1.Destroy(); // host window destroyed after browser closed
+  auto bmAfterHostDestroyed = bookmarks.Open(c1.instance_id(), {"host gone", urlA});
+  if (bmAfterHostDestroyed.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); result.message = "bookmark after host destroy was accepted"; return result;
+  }
   // browser2 still alive
   if (inst2->Snapshot().state != BrowserInstanceState::kCreated) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
@@ -319,7 +408,7 @@ BrowserSmokeResult RunBrowserSmokeTest() {
 
   std::ostringstream oss;
   oss << "PASS: nav A->B->back->forward->reload->stop OK, URL/title tracked, invalid URL rejected, failed nav error observed, "
-      << "independent multi-browser nav ok, closed-browser nav rejected, resize/visibility/focus/cleanup ok (ids "
+      << "independent multi-browser nav ok, closed-browser nav rejected, bookmark open/validate/missing/malformed/closed/no-instance/multi-instance ok, resize/visibility/focus/cleanup ok (ids "
       << inst1->Snapshot().browser_id << "," << inst2->Snapshot().browser_id << ")";
   result.ok = true;
   result.message = oss.str();

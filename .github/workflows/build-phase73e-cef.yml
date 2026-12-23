@@ -93,7 +93,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost Phase73EBrowserManagerTests Phase73EHostLayoutTests Phase73ENavigationTests --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
+          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost Phase73EBrowserManagerTests Phase73EHostLayoutTests Phase73ENavigationTests Phase73EBookmarkTests --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 
       - name: Run lifecycle unit tests (state machine)
@@ -163,6 +163,16 @@ jobs:
           & $exe 2>&1 | Tee-Object -FilePath build\logs\navigation-tests-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Navigation unit tests failed with exit code $LASTEXITCODE" }
 
+      - name: Run bookmark unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = "build\phase73e-${{ matrix.arch }}\Release\Phase73EBookmarkTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing Phase73EBookmarkTests.exe" }
+          & $exe 2>&1 | Tee-Object -FilePath build\logs\bookmark-tests-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Bookmark unit tests failed with exit code $LASTEXITCODE" }
+
       - name: Run CEF browser smoke test (real browser creation, no external nav)
         id: browser_smoke
         shell: pwsh
@@ -198,7 +208,7 @@ jobs:
           $vs = & $vswhere -latest -products * -property installationPath
           $dumpbin = Get-ChildItem -Path $vs -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1 -ExpandProperty FullName
           if (-not $dumpbin) { throw "dumpbin not found" }
-          foreach ($name in @('Phase73ECefCheck.exe','Phase73ELifecycleStateTests.exe','Phase73EHost.exe')) {
+          foreach ($name in @('Phase73ECefCheck.exe','Phase73ELifecycleStateTests.exe','Phase73EBrowserManagerTests.exe','Phase73EHostLayoutTests.exe','Phase73ENavigationTests.exe','Phase73EBookmarkTests.exe','Phase73EHost.exe')) {
             $exe = Join-Path $out $name
             if (-not (Test-Path $exe)) { throw "Missing $name" }
             $headers = (& $dumpbin /headers $exe | Out-String)
