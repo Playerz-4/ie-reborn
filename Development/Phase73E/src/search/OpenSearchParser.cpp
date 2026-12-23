@@ -1,4 +1,4 @@
-﻿#include "search/OpenSearchParser.h"
+#include "search/OpenSearchParser.h"
 #include <algorithm>
 #include <cctype>
 
@@ -91,7 +91,7 @@ OpenSearchImportResult ParseOpenSearchDocument(const std::string& xml, const std
   r.provider.enabled = true;
   auto v = ValidateSearchProvider(r.provider);
   if (!v.ok) { r.error = v.message; return r; }
-  r.ok = true; r.message = "ok";
+  r.ok = true;
   return r;
 }
 } // namespace phase73e
