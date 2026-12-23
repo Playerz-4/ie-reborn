@@ -500,3 +500,16 @@ Reports: `Development/Phase73E/reports/{SEARCH_PROVIDER_ARCHITECTURE,BING_SUGGES
 - STOPPED before any registry changes. No HKCU/HKLM writes, no admin, no ASR/Defender/policy bypass, no `--no-sandbox`, no Original/C2/C3/Phase73D/Jade GPL changes.
 
 Reports: `Development/Phase75/reports/{IE_ENVIRONMENT_COMPATIBILITY_REPORT,BHO_IMPLEMENTATION_REPORT,COM_INTERFACE_IMPLEMENTATION,NAVIGATION_ROUTER_IMPLEMENTATION,ACTIVEX_DOCOBJECT_IMPLEMENTATION,CEF_IE_LIFECYCLE_INTEGRATION,IE_HOST_WINDOW_INTEGRATION_REPORT,IE_SEARCH_INTEGRATION_REPORT,IE_FAVORITES_CRASH_INVESTIGATION,REGISTRATION_REQUIREMENTS_AND_BLOCKERS,IE_RUNTIME_TEST_REPORT,PHASE_7_5_FINAL_REPORT}.md`
+
+## 36. Phase 7.5.1 - BHO Activation Feasibility and Genuine IE Environment Verification (2026-12-23)
+
+**Status: BLOCKED** (BHO skeleton audited/fixed for safe compile gaps; env/ASR/registration blockers documented; no IE activation)
+
+- Baseline inspected: `622838e` (Phase 7.5 skeleton) on `phase75-ie-integration`; 7.5.1 fixes `7cedeab`, `b122075`, `ebd5dcb`.
+- BHO audit fixes (safe, no registry/activation): added class factory (`IClassFactory`), DLL exports (`DllMain/DllGetClassObject/DllCanUnloadNow` + .def), CLSID constant `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` (not registered), server lock/object tracking. DWebBrowserEvents2/BeforeNavigate2 sink still missing.
+- CI 51409995356 SUCCESS (x86 158851362880 PASS, x64 158851362385 PASS): BHO skeleton + COM/class-factory/refcount tests and navigation router/ticket tests pass.
+- IE environment (read-only): iexplore.exe/ieframe.dll present (x86+x64); IE/ShellWindows CLSIDs present; HKCU/HKLM/ WOW6432Node BHO keys exist; ReB0rn CLSID not registered (expected). File/COM-key presence does not prove IE activation/BHO load.
+- Defender ASR (confirmed): Event 1121 rule `01443614-CD74-433A-B99E-2ECDC07BFC25` blocked `Phase73RegTest.exe` (PowerShell, SESE\stum2017014310) on 2026-12-23T09:48:42/48Z. No ASR/Defender bypass attempted.
+- Registration requirements documented (HKCU-only, x86/x64 notes); no HKCU/HKLM writes performed. Genuine IE activation/BHO load/live navigation interception: NOT VERIFIED.
+
+Reports: `Development/Phase75/reports/{BHO_IMPLEMENTATION_AUDIT,BHO_COM_INTERFACE_VERIFICATION,IE_ENVIRONMENT_VERIFICATION,IE_ACTIVATION_COMPATIBILITY_REPORT,BHO_REGISTRATION_REQUIREMENTS,DEFENDER_ASR_BLOCKER_ANALYSIS,NAVIGATION_ROUTER_READINESS_REPORT,PHASE_7_5_1_FINAL_REPORT}.md`
