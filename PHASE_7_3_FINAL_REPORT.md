@@ -286,3 +286,15 @@ Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED
 - Genuine IE runtime activation (BHO SetSite/DWebBrowserEvents2/BeforeNavigate2; DocObject in-place activation): **BLOCKED/UNVERIFIED** — no explicit per-test HKCU registration authorization; utility not executed.
 
 **Phase 7.3C.1 status: PARTIAL (packaging/exports BUILT). Runtime activation NOT proven.**
+
+## 20. Phase 7.3C.2 — Genuine IE Runtime Activation & Verification (2026-12-23)
+
+**Status: BLOCKED / NOT EXECUTED** (no explicit per-test HKCU registry-write authorization)
+
+- Pre-checks (no writes): inspected ComModule/ClassFactory/BHO/DocObject/Phase73RegTest source; confirmed HKCU-only registration/unregister paths (no HKLM). Dry-run plan reviewed. CLSID collision check (read-only): both prototype CLSIDs absent in HKCU/HKLM Classes/WOW6432Node/BHO keys.
+- CI artifacts verified (prior): run 51295073207 PASS x86/x64, exports+machine types confirmed.
+- Python tests re-run: 19 PASS.
+- Runtime activation NOT executed: no BHO SetSite/DWebBrowserEvents2/BeforeNavigate2 test, no DocObject in-place activation test, no HKCU apply/cleanup performed.
+- Protected Mode: UNVERIFIED (no bypass; no test).
+
+**Blocker:** explicit per-test authorization to write HKCU keys was not provided. Per instructions, stopped before registry writes.
