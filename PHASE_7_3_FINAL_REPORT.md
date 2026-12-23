@@ -312,3 +312,13 @@ Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED
 Blocker: explicit per-test authorization to write HKCU keys not provided; Phase73RegTest.exe not available locally from downloaded artifacts.
 
 Update (same phase, prep complete): dry-run plan documented, x86 DLL+utility hashes verified, collisions none. **Final status: PREPARED — AWAITING USER AUTHORIZATION.** No registry writes performed.
+
+## 22. Phase 7.3C.3.1 — Execution Blocker Investigation (2026-12-23)
+
+**Status: PARTIALLY RESOLVED — SOURCE VERIFIED, EXECUTION STILL BLOCKED** (no registry writes)
+
+- Investigated Access is denied for Phase73RegTest.exe (x86, CI 51298984268, 48128B). File exists (no ADS/Zone.Identifier); NTFS ACL grants user access.
+- **Evidence:** Windows Defender Exploit Guard (ASR) Event 1121 blocked execution/read of the exe (rule IDs C1DB55AB-C21A-4637-BB3F-A12568109D35,  1443614-CD74-433A-B99E-2ECDC07BFC25, IT-admin managed). Events show blocked plan bho ... execution and blocked hash/signature/read inspection.
+- No local MSVC toolchain available (only CMake/Python); cannot build locally. No policy-compliant workaround.
+- Source review confirms HKCU-only, no HKLM, no elevation, narrow cleanup, plan has no writes; but this is not equivalent to execution.
+- No registry writes/BHO registration performed. User authorization checkpoint remains required and unresolved.
