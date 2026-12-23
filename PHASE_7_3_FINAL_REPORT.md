@@ -473,3 +473,17 @@ Reports: `Development/Phase73E/reports/{BROWSER_NAVIGATION_IMPLEMENTATION,CEF_NA
 - No IE/BHO/ActiveX/DocObject integration, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no Original/C2/C3/Phase73D/Jade GPL changes.
 
 Reports: `Development/Phase73E/reports/{BOOKMARK_CRASH_ROOT_CAUSE,BOOKMARK_NAVIGATION_FIX,BOOKMARK_URL_VALIDATION_REPORT,BOOKMARK_BROWSER_LIFECYCLE_REPORT,BOOKMARK_REGRESSION_TEST_REPORT,BOOKMARK_RUNTIME_TEST_REPORT,BOOKMARK_X86_X64_BUILD_REPORT,PHASE_7_3E6_FINAL_REPORT}.md`
+
+## 34. Phase 7.4 - Bing Search and Suggestions (2026-12-23)
+
+**Status: PARTIAL** (backend implemented and x86/x64 CI/runtime-verified; genuine IE search UI/live Bing suggestions endpoint/Add-Provider UI not integrated/verified)
+
+- Implemented Phase73E search backend (no IE toolbar integration): `SearchProvider`/`SearchProviderManager` (add/edit/remove/default/validate/per-user config file `%LOCALAPPDATA%\IE-Reborn\SearchProviders.cfg`, no registry/admin), `SearchUrl` (`{searchTerms}` encoding/substitution/validation), `OpenSearchParser` (OpenSearch 1.1 import, untrusted data validated), `SuggestionsParser` (OpenSearch JSON + Bing-autosuggest-shaped `displayText`), `SuggestionsDropdownModel` (stale/loading/selection/close state), `SearchController` (real navigation via existing `BrowserNavigationController`).
+- Real CEF runtime smoke: controlled local provider search submit (`cats & dogs`) navigated in CEF and title/URL observed; empty query rejected; invalid provider URL rejected. Existing lifecycle/host/navigation/bookmark tests preserved.
+- Bing live suggestions endpoint: NOT VERIFIED. Bing Autosuggest API requires subscription key; no key embedded, no undocumented endpoint hardcoded. Default Bing provider has no suggestions URL configured.
+- Not implemented: genuine IE search box/Aero dropdown UI integration, live network suggestions fetch/debounce against Bing, Add Provider UI/gallery UI, mouse-driven UI, OpenSearch live discovery UI.
+- CI run `51399127963` SUCCESS (https://github.com/Playerz-4/ie-reborn/actions/runs/51399127963), commit `7b760b6`.
+- x86 job 158813529483 PASS; x64 job 158813530373 PASS. Unit tests incl. `search_url_tests`, `search_provider_manager_tests`, `opensearch_parser_tests`, `suggestions_parser_tests` PASS; smoke PASS.
+- No IE/BHO/ActiveX/DocObject integration, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no Original/C2/C3/Phase73D/Jade GPL changes. Phase 7.5 not started.
+
+Reports: `Development/Phase73E/reports/{SEARCH_PROVIDER_ARCHITECTURE,BING_SUGGESTIONS_IMPLEMENTATION,SEARCH_PROVIDER_MANAGER_REPORT,OPENSEARCH_IMPORT_REPORT,ADD_PROVIDER_IMPLEMENTATION,CLASSIC_SUGGESTIONS_DROPDOWN_REPORT,CEF_SEARCH_NAVIGATION_REPORT,SEARCH_SECURITY_AND_PRIVACY_REPORT,SEARCH_X86_X64_BUILD_REPORT,PHASE_7_4_FINAL_REPORT}.md`
