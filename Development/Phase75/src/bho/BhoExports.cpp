@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <new>
 #include "bho/BhoCom.h"
 #include "bho/ClassFactory.h"
 
