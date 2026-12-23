@@ -44,8 +44,8 @@ class Phase73EApp : public CefApp {
 
 void SetCefStringWide(cef_string_t* target, const std::wstring& value) {
   if (!target) return;
-  // cef_string_t is wchar_t-based on Windows.
-  cef_string_wide_set(value.c_str(), value.size(), target, 1);
+  CefString temp(value);
+  cef_string_copy(temp.GetStruct()->str, temp.GetStruct()->length, target);
 }
 
 }  // namespace
