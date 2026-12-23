@@ -68,10 +68,12 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
 find_package(CEF REQUIRED)
 
 # Sandbox must remain enabled for runtime targets. Never use --no-sandbox.
-set(USE_SANDBOX ON CACHE BOOL "Chromium sandbox enabled" FORCE)
+set(USE_SANDBOX ON CACHE BOOL "Chromium sandbox enabled (bootstrap.exe)" FORCE)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_compile_definitions(CEF_USE_BOOTSTRAP)
 
 add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
 
@@ -120,27 +122,34 @@ if(OS_WINDOWS)
   set_target_properties(Phase73ELifecycleStateTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
 endif()
 
-# ---- E.2 host executable (real CEF lifecycle: init/shutdown, no browser) ----
-# This is the subprocess entry-point host as well (CefExecuteProcess called first).
-add_executable(Phase73EHost
+# ---- E.2 host (bootstrap DLL + bootstrap.exe) ----
+# Real CEF lifecycle: CefExecuteProcess -> CefInitialize/CefShutdown.
+# No browser creation, no navigation. Sandbox via bootstrap.exe.
+# bootstrap.exe is copied as Phase73EHost.exe and loads Phase73EHost.dll (same base name).
+add_library(Phase73EHost SHARED
   src/host/Phase73EHostMain.cpp
   src/cef/CefLifecycleManager.cpp
   src/cef/CefRuntime.cpp
 )
 target_include_directories(Phase73EHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
 target_compile_definitions(Phase73EHost PRIVATE ${PHASE73E_COMMON_DEFS})
-SET_EXECUTABLE_TARGET_PROPERTIES(Phase73EHost)
+SET_LIBRARY_TARGET_PROPERTIES(Phase73EHost)
 add_dependencies(Phase73EHost libcef_dll_wrapper)
 target_link_libraries(Phase73EHost PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
-if(OS_WINDOWS)
-  # Console subsystem for smoke output capture (wmain entry).
-  set_target_properties(Phase73EHost PROPERTIES WIN32_EXECUTABLE FALSE)
-  target_link_options(Phase73EHost PRIVATE "/SUBSYSTEM:CONSOLE" "/ENTRY:wmainCRTStartup")
-endif()
 COPY_FILES("Phase73EHost" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES("Phase73EHost" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
 if(USE_SANDBOX)
+  # Sandbox is provided by bootstrap.exe; keep ACL helper for consistency.
   SET_LPAC_ACLS("Phase73EHost")
 endif()
+
+# Copy bootstrap.exe as the host entry executable (keeps C2-proven sandbox/bootstrap model).
+add_custom_command(
+  TARGET Phase73EHost POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CEF_BINARY_DIR}/bootstrap.exe"
+          "${CEF_TARGET_OUT_DIR}/Phase73EHost.exe"
+  VERBATIM
+)
 
 message(STATUS "Phase73E: targets=Phase73ECefCheck,Phase73ELifecycleStateTests,Phase73EHost arch=${CMAKE_GENERATOR_PLATFORM} cef_root=${CEF_ROOT}")

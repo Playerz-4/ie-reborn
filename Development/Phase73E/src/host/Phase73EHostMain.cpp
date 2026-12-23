@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "include/cef_app.h"
+#include "include/cef_version.h"
 #include "include/cef_sandbox_win.h"
 
 #include "cef/CefLifecycleManager.h"
@@ -55,12 +56,19 @@ void PrintConfig(const phase73e::LifecycleConfig& cfg) {
 
 }  // namespace
 
-int wmain(int argc, wchar_t** argv) {
-  // CEF subprocess entry point MUST be handled before application logic.
-  CefScopedSandboxInfo scoped_sandbox;
-  void* sandbox_info = scoped_sandbox.sandbox_info();
+// Bootstrap DLL entry point (CEF_USE_BOOTSTRAP model, like C2).
+// sandbox_info is provided by bootstrap.exe; do NOT disable sandbox.
+extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
+                                               LPTSTR /*lpCmdLine*/,
+                                               int /*nCmdShow*/,
+                                               void* sandbox_info,
+                                               cef_version_info_t* /*version_info*/) {
+  int argc = 0;
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+
   if (!sandbox_info) {
-    std::cerr << "ERROR: CefScopedSandboxInfo returned null (sandbox required)\n";
+    std::cerr << "ERROR: sandbox_info is null (sandbox required)\n";
+    if (argv) LocalFree(argv);
     return 2;
   }
 
@@ -70,33 +78,39 @@ int wmain(int argc, wchar_t** argv) {
   std::string err;
   if (!runtime.Configure(config, &err)) {
     std::cerr << "ERROR: configure failed: " << err << "\n";
+    if (argv) LocalFree(argv);
     return 3;
   }
 
   phase73e::LifecycleResult sub = runtime.ExecuteSubprocessIfNeeded(sandbox_info);
   if (!sub.ok) {
     std::cerr << "ERROR: subprocess check failed: " << sub.message << "\n";
+    if (argv) LocalFree(argv);
     return 4;
   }
   if (sub.cef_exit_code >= 0) {
     // This is a CEF subprocess. Exit with CEF's code.
+    if (argv) LocalFree(argv);
     return sub.cef_exit_code;
   }
 
   if (HasArg(argc, argv, L"--help")) {
     PrintUsage();
+    if (argv) LocalFree(argv);
     return 0;
   }
 
   if (HasArg(argc, argv, L"--print-config")) {
     PrintConfig(config);
     std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
+    if (argv) LocalFree(argv);
     return 0;
   }
 
   if (!HasArg(argc, argv, L"--lifecycle-smoke")) {
     std::cout << "Phase73EHost: no-op. Use --lifecycle-smoke to run CEF init/shutdown (no browser).\n";
     std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
+    if (argv) LocalFree(argv);
     return 0;
   }
 
@@ -109,6 +123,7 @@ int wmain(int argc, wchar_t** argv) {
   std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
   if (!init.ok) {
     std::cout << "LIFECYCLE_SMOKE_RESULT=FAIL\n";
+    if (argv) LocalFree(argv);
     return 10;
   }
 
@@ -118,9 +133,11 @@ int wmain(int argc, wchar_t** argv) {
   std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
   if (!shutdown.ok) {
     std::cout << "LIFECYCLE_SMOKE_RESULT=FAIL\n";
+    if (argv) LocalFree(argv);
     return 11;
   }
 
   std::cout << "LIFECYCLE_SMOKE_RESULT=PASS\n";
+  if (argv) LocalFree(argv);
   return 0;
 }
