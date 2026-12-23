@@ -1,4 +1,4 @@
-name: Build Phase 7.3E.1 CEF Dependency Integration
+name: Build Phase 7.3E CEF Integration & Lifecycle
 
 on:
   workflow_dispatch:
@@ -93,8 +93,45 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
+          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+
+      - name: Run lifecycle unit tests (state machine)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = "build\phase73e-${{ matrix.arch }}\Release\Phase73ELifecycleStateTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing Phase73ELifecycleStateTests.exe" }
+          & $exe 2>&1 | Tee-Object -FilePath build\logs\unit-tests-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Lifecycle state unit tests failed with exit code $LASTEXITCODE" }
+
+      - name: Run CEF lifecycle runtime smoke test (no browser, sandbox ON)
+        id: smoke
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "build\phase73e-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase73EHost.exe'
+          if (-not (Test-Path $exe)) { throw "Missing Phase73EHost.exe" }
+          # Real CEF init+shutdown. No browser created. No --no-sandbox.
+          & $exe --lifecycle-smoke 2>&1 | Tee-Object -FilePath build\logs\runtime-smoke-${{ matrix.arch }}.log
+          $code = $LASTEXITCODE
+          "RUNTIME_SMOKE_EXIT_CODE=$code" | Tee-Object -FilePath build\logs\runtime-smoke-${{ matrix.arch }}.log -Append
+          if ($code -ne 0) { Write-Host "Runtime smoke failed with exit code $code (reported honestly; sandbox not disabled)"; exit $code }
+
+      - name: Record runtime smoke outcome
+        if: always()
+        shell: pwsh
+        run: |
+          $outcome = '${{ steps.smoke.outcome }}'
+          "RUNTIME_SMOKE_OUTCOME=$outcome" | Tee-Object -FilePath build\logs\runtime-smoke-outcome-${{ matrix.arch }}.txt
+          if ($outcome -ne 'success') {
+            Write-Host "Runtime smoke outcome: $outcome (see runtime-smoke-${{ matrix.arch }}.log)"
+          }
 
       - name: Validate binary architecture and outputs
         shell: pwsh
@@ -102,42 +139,46 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $out = "build\phase73e-${{ matrix.arch }}\Release"
           if (-not (Test-Path $out)) { throw "Missing output dir: $out" }
-          $exe = Join-Path $out 'Phase73ECefCheck.exe'
-          if (-not (Test-Path $exe)) { throw "Missing Phase73ECefCheck.exe" }
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vs = & $vswhere -latest -products * -property installationPath
           $dumpbin = Get-ChildItem -Path $vs -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1 -ExpandProperty FullName
           if (-not $dumpbin) { throw "dumpbin not found" }
-          $headers = (& $dumpbin /headers $exe | Out-String)
-          $headers | Tee-Object -FilePath build\logs\verify-${{ matrix.arch }}.log
-          if ('${{ matrix.arch }}' -eq 'x86') {
-            if ($headers -notmatch 'machine \(x86\)') { throw "Expected x86 binary" }
-          } else {
-            if ($headers -notmatch 'machine \(x64\)') { throw "Expected x64 binary" }
+          foreach ($name in @('Phase73ECefCheck.exe','Phase73ELifecycleStateTests.exe','Phase73EHost.exe')) {
+            $exe = Join-Path $out $name
+            if (-not (Test-Path $exe)) { throw "Missing $name" }
+            $headers = (& $dumpbin /headers $exe | Out-String)
+            $headers | Tee-Object -FilePath build\logs\verify-${{ matrix.arch }}-$name.log
+            if ('${{ matrix.arch }}' -eq 'x86') {
+              if ($headers -notmatch 'machine \(x86\)') { throw "Expected x86 binary: $name" }
+            } else {
+              if ($headers -notmatch 'machine \(x64\)') { throw "Expected x64 binary: $name" }
+            }
           }
           foreach ($name in @('libcef.dll','icudtl.dat','v8_context_snapshot.bin')) {
             if (-not (Test-Path (Join-Path $out $name))) { throw "Missing runtime dependency: $name" }
           }
           Get-ChildItem $out | Select-Object Name,Length | Format-Table -AutoSize | Tee-Object -FilePath build\logs\outputs-${{ matrix.arch }}.log
-          Get-FileHash $exe -Algorithm SHA256 | Format-List | Tee-Object -FilePath build\logs\hashes-${{ matrix.arch }}.txt
+          Get-FileHash (Join-Path $out 'Phase73EHost.exe') -Algorithm SHA256 | Format-List | Tee-Object -FilePath build\logs\hashes-${{ matrix.arch }}.txt
 
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Phase73E1-${{ matrix.arch }}-logs
+          name: Phase73E2-${{ matrix.arch }}-logs
           path: |
-            build/logs/*-${{ matrix.arch }}.log
-            build/logs/*-${{ matrix.arch }}.txt
+            build/logs/*-${{ matrix.arch }}*.log
+            build/logs/*-${{ matrix.arch }}*.txt
           if-no-files-found: warn
 
       - name: Upload build outputs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Phase73E1-${{ matrix.arch }}-outputs
+          name: Phase73E2-${{ matrix.arch }}-outputs
           path: |
             build/phase73e-${{ matrix.arch }}/Release/Phase73ECefCheck.*
+            build/phase73e-${{ matrix.arch }}/Release/Phase73ELifecycleStateTests.*
+            build/phase73e-${{ matrix.arch }}/Release/Phase73EHost.*
             build/logs/outputs-${{ matrix.arch }}.log
             build/logs/hashes-${{ matrix.arch }}.txt
           if-no-files-found: warn

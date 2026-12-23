@@ -1,0 +1,276 @@
+﻿#include "cef/CefRuntime.h"
+
+#include <windows.h>
+
+#include <filesystem>
+#include <sstream>
+
+#include "include/cef_app.h"
+
+namespace phase73e {
+
+namespace {
+
+std::string WideToUtf8(const std::wstring& w) {
+  if (w.empty()) return {};
+  int len = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return {};
+  std::string out(static_cast<size_t>(len), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), out.data(), len, nullptr, nullptr);
+  return out;
+}
+
+bool FileExists(const std::wstring& path) {
+  if (path.empty()) return false;
+  std::error_code ec;
+  return std::filesystem::exists(std::filesystem::path(path), ec) && !ec;
+}
+
+bool EnsureDir(const std::wstring& path) {
+  if (path.empty()) return false;
+  std::error_code ec;
+  std::filesystem::create_directories(std::filesystem::path(path), ec);
+  return !ec;
+}
+
+class Phase73EApp : public CefApp {
+ public:
+  Phase73EApp() = default;
+
+ private:
+  IMPLEMENT_REFCOUNTING(Phase73EApp);
+  DISALLOW_COPY_AND_ASSIGN(Phase73EApp);
+};
+
+void SetCefStringWide(cef_string_t* target, const std::wstring& value) {
+  if (!target) return;
+  // cef_string_t is wchar_t-based on Windows.
+  cef_string_wide_set(value.c_str(), value.size(), target, 1);
+}
+
+}  // namespace
+
+CefRuntime::CefRuntime() = default;
+
+CefRuntime::~CefRuntime() {
+  // Do not call CefShutdown here implicitly; lifecycle must be explicit.
+}
+
+bool CefRuntime::Configure(const LifecycleConfig& config, std::string* error) {
+  if (initialized_) {
+    const std::string msg = "duplicate initialization rejected: runtime already initialized";
+    sm_.Fail(msg, error);
+    return false;
+  }
+  if (configured_) {
+    const std::string msg = "duplicate configuration rejected: runtime already configured";
+    if (error) *error = msg;
+    return false;
+  }
+  std::string sm_err;
+  if (!sm_.BeginConfigure(&sm_err)) {
+    if (error) *error = sm_err;
+    return false;
+  }
+
+  const std::string validation = ValidateLifecycleConfig(config);
+  if (!validation.empty()) {
+    sm_.Fail("invalid configuration: " + validation, error);
+    return false;
+  }
+
+  // Validate subprocess path when explicitly provided.
+  if (!config.subprocess_path.empty() && !FileExists(config.subprocess_path)) {
+    sm_.Fail("invalid configuration: subprocess executable missing: " + WideToUtf8(config.subprocess_path), error);
+    return false;
+  }
+
+  config_ = config;
+  configured_ = true;
+  // Stay in CONFIGURING state? We need to move to "ready to init" - use INITIALIZING only when Initialize called.
+  // Keep state as CONFIGURING (configured, awaiting init). That matches our state machine.
+  if (error) error->clear();
+  return true;
+}
+
+LifecycleResult CefRuntime::ExecuteSubprocessIfNeeded(void* sandbox_info) {
+  LifecycleResult r;
+  if (!configured_) {
+    r.ok = false;
+    r.message = "ExecuteSubprocessIfNeeded before Configure";
+    return r;
+  }
+  if (subprocess_checked_) {
+    r.ok = false;
+    r.message = "ExecuteSubprocessIfNeeded called more than once";
+    return r;
+  }
+  if (!sandbox_info) {
+    r.ok = false;
+    r.message = "sandbox_info is null (sandbox must remain enabled)";
+    sm_.Fail(r.message, nullptr);
+    return r;
+  }
+
+  CefMainArgs main_args(GetModuleHandleW(nullptr));
+  CefRefPtr<CefApp> app(new Phase73EApp());
+
+  const int exit_code = CefExecuteProcess(main_args, app, sandbox_info);
+  subprocess_checked_ = true;
+  if (exit_code >= 0) {
+    is_subprocess_ = true;
+    r.ok = true;
+    r.cef_exit_code = exit_code;
+    r.message = "subprocess exited";
+    return r;
+  }
+
+  // exit_code < 0 means this is the browser process.
+  r.ok = true;
+  r.cef_exit_code = -1;
+  r.message = "browser process (not a subprocess)";
+  return r;
+}
+
+LifecycleResult CefRuntime::Initialize(void* sandbox_info) {
+  LifecycleResult r;
+  if (initialized_) {
+    r.ok = false;
+    r.message = "duplicate initialization rejected: already initialized";
+    sm_.Fail(r.message, nullptr);
+    return r;
+  }
+  if (!configured_ || sm_.state() != LifecycleState::kConfiguring) {
+    r.ok = false;
+    r.message = "Initialize called in invalid state: " + std::string(LifecycleStateName(sm_.state()));
+    if (sm_.state() == LifecycleState::kUninitialized) {
+      r.message = "invalid transition: UNINITIALIZED -> INITIALIZING (configure first)";
+    } else if (sm_.state() == LifecycleState::kShutdown) {
+      r.message = "reinitialization after shutdown not supported";
+    } else if (sm_.state() == LifecycleState::kInitialized) {
+      r.message = "duplicate initialization rejected: already INITIALIZED";
+    } else if (sm_.state() == LifecycleState::kInitializing) {
+      r.message = "duplicate initialization rejected: already INITIALIZING";
+    }
+    return r;
+  }
+  if (!subprocess_checked_ || is_subprocess_) {
+    r.ok = false;
+    r.message = is_subprocess_ ? "Initialize called in subprocess" : "ExecuteSubprocessIfNeeded must be called before Initialize";
+    return r;
+  }
+  if (!sandbox_info) {
+    r.ok = false;
+    r.message = "sandbox_info is null (sandbox must remain enabled)";
+    sm_.Fail(r.message, nullptr);
+    return r;
+  }
+
+  std::string sm_err;
+  if (!sm_.BeginInitialize(&sm_err)) {
+    r.ok = false;
+    r.message = sm_err;
+    return r;
+  }
+
+  // Ensure per-user directories exist.
+  if (!EnsureDir(config_.root_cache_path) || !EnsureDir(config_.cache_path)) {
+    sm_.Fail("failed to create per-user CEF data directories", &r.message);
+    r.ok = false;
+    return r;
+  }
+  if (!config_.log_file.empty()) {
+    const std::filesystem::path log_path(config_.log_file);
+    std::error_code ec;
+    std::filesystem::create_directories(log_path.parent_path(), ec);
+    // Non-fatal; CEF will report if it cannot open log.
+  }
+
+  // Validate required resources exist relative to module/resources dir.
+  if (!config_.resources_dir_path.empty()) {
+    const std::wstring icudtl = config_.resources_dir_path + L"\\icudtl.dat";
+    if (!FileExists(icudtl)) {
+      sm_.Fail("missing CEF resource: " + WideToUtf8(icudtl), &r.message);
+      r.ok = false;
+      return r;
+    }
+  }
+
+  CefSettings settings;
+  settings.no_sandbox = config_.sandbox_enabled ? 0 : 1;
+  if (settings.no_sandbox != 0) {
+    sm_.Fail("refusing to initialize with sandbox disabled", &r.message);
+    r.ok = false;
+    return r;
+  }
+  SetCefStringWide(&settings.cache_path, config_.cache_path);
+  SetCefStringWide(&settings.root_cache_path, config_.root_cache_path);
+  if (!config_.log_file.empty()) {
+    SetCefStringWide(&settings.log_file, config_.log_file);
+  }
+  if (!config_.locales_dir_path.empty()) {
+    SetCefStringWide(&settings.locales_dir_path, config_.locales_dir_path);
+  }
+  if (!config_.resources_dir_path.empty()) {
+    SetCefStringWide(&settings.resources_dir_path, config_.resources_dir_path);
+  }
+  if (!config_.subprocess_path.empty()) {
+    SetCefStringWide(&settings.browser_subprocess_path, config_.subprocess_path);
+  }
+  settings.multi_threaded_message_loop = 0;
+  settings.log_severity = config_.enable_logging ? LOGSEVERITY_INFO : LOGSEVERITY_DISABLE;
+
+  CefMainArgs main_args(GetModuleHandleW(nullptr));
+  CefRefPtr<CefApp> app(new Phase73EApp());
+
+  const bool ok = CefInitialize(main_args, settings, app, sandbox_info);
+  if (!ok) {
+    const int code = CefGetExitCode();
+    std::ostringstream oss;
+    oss << "CefInitialize failed (exit_code=" << code << ")";
+    sm_.Fail(oss.str(), &r.message);
+    r.ok = false;
+    r.cef_exit_code = code;
+    return r;
+  }
+
+  if (!sm_.MarkInitialized(&sm_err)) {
+    // CEF is initialized but state machine rejected; shut down to be safe.
+    CefShutdown();
+    r.ok = false;
+    r.message = "internal state error after CefInitialize: " + sm_err;
+    return r;
+  }
+
+  initialized_ = true;
+  r.ok = true;
+  r.message = "CEF initialized";
+  return r;
+}
+
+LifecycleResult CefRuntime::Shutdown() {
+  LifecycleResult r;
+  std::string sm_err;
+  if (!sm_.BeginShutdown(&sm_err)) {
+    r.ok = false;
+    r.message = sm_err;
+    return r;
+  }
+
+  // CefShutdown() has no return value. Call it and mark shutdown.
+  CefShutdown();
+  initialized_ = false;
+
+  if (!sm_.MarkShutdown(&sm_err)) {
+    r.ok = false;
+    r.message = "internal state error after CefShutdown: " + sm_err;
+    return r;
+  }
+
+  r.ok = true;
+  r.message = "CEF shutdown complete";
+  return r;
+}
+
+}  // namespace phase73e
+

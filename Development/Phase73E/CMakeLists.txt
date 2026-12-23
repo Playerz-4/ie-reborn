@@ -2,14 +2,14 @@ cmake_minimum_required(VERSION 3.21)
 
 project(IERebornPhase73E LANGUAGES CXX)
 
-# Phase 7.3E.1: CEF 156 dependency integration and compile-only verification.
-# No browser launch, no CEF initialization, no registry writes.
+# Phase 7.3E: CEF 156 dependency integration and lifecycle (compile/runtime smoke).
+# No browser creation, no navigation, no registry writes.
 
 option(IERBORN_PHASE73E_REQUIRE_CEF "Require CEF package (default ON)" ON)
 set(CEF_ROOT "" CACHE PATH "Path to CEF binary distribution root for the target architecture")
 
 if(NOT IERBORN_PHASE73E_REQUIRE_CEF)
-  message(FATAL_ERROR "Phase 7.3E.1 requires CEF dependency integration (IERBORN_PHASE73E_REQUIRE_CEF=ON).")
+  message(FATAL_ERROR "Phase 7.3E requires CEF dependency integration (IERBORN_PHASE73E_REQUIRE_CEF=ON).")
 endif()
 
 if(NOT CEF_ROOT)
@@ -67,8 +67,8 @@ message(STATUS "Phase73E: approved CEF version verified (${_CEF_VERSION_MAJOR}.$
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
 find_package(CEF REQUIRED)
 
-# Sandbox must remain enabled for future runtime targets. Never use --no-sandbox.
-set(USE_SANDBOX ON CACHE BOOL "Chromium sandbox via bootstrap.exe" FORCE)
+# Sandbox must remain enabled for runtime targets. Never use --no-sandbox.
+set(USE_SANDBOX ON CACHE BOOL "Chromium sandbox enabled" FORCE)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -85,34 +85,59 @@ file(TO_CMAKE_PATH "${CEF_LIB_DEBUG}" CEF_LIB_DEBUG_FWD)
 file(TO_CMAKE_PATH "${CEF_LIB_RELEASE}" CEF_LIB_RELEASE_FWD)
 ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG_FWD}" "${CEF_LIB_RELEASE_FWD}")
 
-# Compile-only dependency integration target. Does not initialize or launch CEF.
-add_executable(Phase73ECefCheck
-  src/cef/cef_dependency_check.cpp
-)
-target_include_directories(Phase73ECefCheck PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-target_compile_definitions(Phase73ECefCheck PRIVATE
+# ---- Common compile defs ----
+set(PHASE73E_COMMON_DEFS
   NOMINMAX
   WIN32_LEAN_AND_MEAN
   UNICODE
   _UNICODE
 )
+
+# ---- E.1 compile-only dependency check (kept) ----
+add_executable(Phase73ECefCheck
+  src/cef/cef_dependency_check.cpp
+)
+target_include_directories(Phase73ECefCheck PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73ECefCheck PRIVATE ${PHASE73E_COMMON_DEFS})
 SET_EXECUTABLE_TARGET_PROPERTIES(Phase73ECefCheck)
 add_dependencies(Phase73ECefCheck libcef_dll_wrapper)
-target_link_libraries(Phase73ECefCheck PRIVATE
-  libcef_lib
-  libcef_dll_wrapper
-  ${CEF_STANDARD_LIBS}
-)
-
-# Copy runtime resources/libs needed for a runnable binary layout check (no launch).
-# This validates dependency presence; execution is not performed by CI.
+target_link_libraries(Phase73ECefCheck PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 COPY_FILES("Phase73ECefCheck" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES("Phase73ECefCheck" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
-
 if(USE_SANDBOX)
   SET_LPAC_ACLS("Phase73ECefCheck")
 endif()
 
-message(STATUS "Phase73E: target arch=${CMAKE_GENERATOR_PLATFORM} cef_root=${CEF_ROOT}")
+# ---- E.2 state machine unit tests (no CEF init; no libcef link) ----
+add_executable(Phase73ELifecycleStateTests
+  tests/lifecycle_state_tests.cpp
+  src/cef/CefLifecycleManager.cpp
+)
+target_include_directories(Phase73ELifecycleStateTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73ELifecycleStateTests PRIVATE ${PHASE73E_COMMON_DEFS})
+if(OS_WINDOWS)
+  # Console subsystem for test output.
+  set_target_properties(Phase73ELifecycleStateTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
+endif()
+
+# ---- E.2 host executable (real CEF lifecycle: init/shutdown, no browser) ----
+# This is the subprocess entry-point host as well (CefExecuteProcess called first).
+add_executable(Phase73EHost
+  src/host/Phase73EHostMain.cpp
+  src/cef/CefLifecycleManager.cpp
+  src/cef/CefRuntime.cpp
+)
+target_include_directories(Phase73EHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73EHost PRIVATE ${PHASE73E_COMMON_DEFS})
+add_dependencies(Phase73EHost libcef_dll_wrapper)
+target_link_libraries(Phase73EHost PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+if(OS_WINDOWS)
+  set_target_properties(Phase73EHost PROPERTIES LINK_FLAGS "/ENTRY:wmainCRTStartup")
+endif()
+COPY_FILES("Phase73EHost" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
+COPY_FILES("Phase73EHost" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
+if(USE_SANDBOX)
+  SET_LPAC_ACLS("Phase73EHost")
+endif()
+
+message(STATUS "Phase73E: targets=Phase73ECefCheck,Phase73ELifecycleStateTests,Phase73EHost arch=${CMAKE_GENERATOR_PLATFORM} cef_root=${CEF_ROOT}")
