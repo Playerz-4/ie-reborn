@@ -228,3 +228,37 @@ Artifacts/logs downloaded locally to: `IE-Reborn/Development/build/gh-5128142426
 - No major implementation started before audit. No registration performed on this machine. No Original/C2/C3 modified.
 
 Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED pending per-user feasibility proof + approved build/provenance**. C2 CEF path remains preserved and previously built.
+
+## 17. Phase 7.3B — C++ Build Verification & Per-User COM Feasibility (2026-12-23)
+
+**Scope:** Development/Phase73/ compile/validation only. No registration/install. No HKLM/admin. No Vega download. No Original/C2/C3 modified.
+
+### C++ compile (GitHub Actions, compile-only)
+- Workflow: .github/workflows/build-phase73-foundation.yml
+- Failing run: https://github.com/Playerz-4/ie-reborn/actions/runs/51289191618 (missing docobj.h for IOleCommandTarget/OLECMD)
+- Fix: 2aa8ac on phase73b-com-foundation (added #include <docobj.h>)
+- Passing run: https://github.com/Playerz-4/ie-reborn/actions/runs/51289514361
+- Result: **PASS** (compile-only)
+  - x86: eborn_phase73_bho.lib (52,534 B), eborn_phase73_activex.lib (55,334 B), eborn_phase73_host.lib (30,788 B)
+  - x64: eborn_phase73_bho.lib (65,578 B), eborn_phase73_activex.lib (59,764 B), eborn_phase73_host.lib (78,792 B)
+
+### Python tests (re-run)
+- py -3 -m unittest tests.test_router tests.test_tickets tests.test_bridge_messages (Development/Phase73)
+- **PASS** — 19 tests OK.
+
+### COM validation
+- BHO source: reviewed, compiles x86/x64. Not registered/loaded in IE. (**BUILT/REVIEWED, runtime UNVERIFIED**)
+- ActiveX DocObject source: reviewed, compiles x86/x64. Not registered/activated in IE. (**BUILT/REVIEWED, runtime UNVERIFIED**)
+
+### Per-user registration feasibility
+- **No registration performed.** HKCU-only plan/results documented in PER_USER_COM_FEASIBILITY_RESULTS.md / PER_USER_REGISTRATION_TEST_PLAN.md.
+- HKCU BHO load by genuine IE: **UNVERIFIED/HIGH RISK**.
+- HKCU ActiveX DocObject/MIME activation: **UNVERIFIED**.
+- Protected Mode per-user compatibility: **UNVERIFIED**.
+- No HKLM/admin fallback allowed.
+
+### Integration contract status
+- BHO -> Router -> Tickets -> ActiveX/DocObject/VegaHost contract defined (see PHASE_7_3B_BUILD_REPORT.md), not implemented end-to-end.
+
+### Overall Phase 7.3 status
+- **INCOMPLETE / BLOCKED for real IE integration.** Compile foundation exists; genuine-IE per-user COM load/activation and Vega integration remain unproven.
