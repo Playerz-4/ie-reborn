@@ -1,4 +1,4 @@
-#include "browser/CefBrowserManager.h"
+﻿#include "browser/CefBrowserManager.h"
 
 #include <windows.h>
 
@@ -17,6 +17,11 @@ void CefBrowserManager::SetCefInitialized(bool initialized) {
 void CefBrowserManager::SetCefShuttingDown(bool shutting_down) {
   std::lock_guard<std::mutex> lock(mu_);
   cef_shutting_down_ = shutting_down;
+}
+
+bool CefBrowserManager::IsShuttingDown() const {
+  std::lock_guard<std::mutex> lock(mu_);
+  return cef_shutting_down_;
 }
 
 BrowserManagerResult CefBrowserManager::Fail(const std::string& message, int instance_id) {
@@ -176,3 +181,4 @@ bool CefBrowserManager::AllClosed() const {
 }
 
 }  // namespace phase73e
+

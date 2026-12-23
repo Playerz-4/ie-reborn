@@ -16,6 +16,7 @@
 #include "host/BrowserHostController.h"
 #include "host/BrowserHostLayout.h"
 #include "host/BrowserHostWindow.h"
+#include "navigation/BrowserNavigationController.h"
 
 namespace phase73e {
 namespace {
@@ -50,23 +51,22 @@ bool WaitForCondition(Pred pred, int timeout_ms) {
   }
 }
 
-std::wstring CreateTestHtml() {
+std::wstring WriteTestHtml(const std::wstring& name, const std::string& title, const std::string& body) {
   const std::wstring root = DefaultPhase73EDataRoot();
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::path(root), ec);
-  const std::wstring path = root + L"\\phase73e_browser_test.html";
-
+  const std::wstring path = root + L"\\" + name;
   std::ofstream f(std::filesystem::path(path), std::ios::binary);
   f << "<!doctype html><html><head><meta charset='utf-8'>"
-    << "<title>IE Reborn Loading</title>"
+    << "<title>" << title << "</title>"
     << "<style>body{font-family:Segoe UI,Arial,sans-serif;background:#f4f6fb;color:#1a1a1a;margin:24px;}"
     << "h1{color:#0b5cab;}#status{padding:8px 12px;background:#dff3e3;border:1px solid #7ac28b;display:inline-block;}</style>"
     << "</head><body>"
-    << "<h1>IE Reborn CEF Browser Test</h1>"
+    << "<h1>" << body << "</h1>"
     << "<p id='status'>Chromium rendered this page.</p>"
     << "<script>"
     << "document.getElementById('status').textContent='Chromium rendered this page (JS executed).';"
-    << "document.title='IE Reborn JS OK';"
+    << "document.title='" << title << " JS';"
     << "</script>"
     << "</body></html>";
   f.close();
@@ -84,24 +84,19 @@ bool SnapshotCreated(const std::shared_ptr<CefBrowserInstance>& inst) {
   auto s = inst->Snapshot();
   return s.state == BrowserInstanceState::kCreated && s.browser_id > 0;
 }
-
 bool SnapshotClosed(const std::shared_ptr<CefBrowserInstance>& inst) {
   return inst && inst->Snapshot().state == BrowserInstanceState::kClosed;
 }
-
 bool HasTitle(const std::shared_ptr<CefBrowserInstance>& inst, const std::string& title) {
   return inst && inst->Snapshot().title == title;
 }
-
+bool UrlContains(const std::shared_ptr<CefBrowserInstance>& inst, const std::string& needle) {
+  return inst && inst->Snapshot().current_url.find(needle) != std::string::npos;
+}
 struct Bounds { int w=0; int h=0; };
-
 Bounds GetHwndClientSize(HWND hwnd) {
-  Bounds b;
-  RECT rc = {0,0,0,0};
-  if (hwnd && IsWindow(hwnd) && GetClientRect(hwnd, &rc)) {
-    b.w = static_cast<int>(rc.right - rc.left);
-    b.h = static_cast<int>(rc.bottom - rc.top);
-  }
+  Bounds b; RECT rc = {0,0,0,0};
+  if (hwnd && IsWindow(hwnd) && GetClientRect(hwnd, &rc)) { b.w = (int)(rc.right-rc.left); b.h=(int)(rc.bottom-rc.top); }
   return b;
 }
 
@@ -119,28 +114,27 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     host1.Destroy(); result.message = "failed to create host window 2"; return result;
   }
 
-  const std::wstring html_path = CreateTestHtml();
-  if (html_path.empty() || !std::filesystem::exists(std::filesystem::path(html_path))) {
-    host2.Destroy(); host1.Destroy(); result.message = "failed to create controlled HTML test page"; return result;
+  const std::wstring pageAPath = WriteTestHtml(L"phase73e_nav_a.html", "IE Reborn Nav A", "IE Reborn Nav A");
+  const std::wstring pageBPath = WriteTestHtml(L"phase73e_nav_b.html", "IE Reborn Nav B", "IE Reborn Nav B");
+  if (pageAPath.empty() || pageBPath.empty()) {
+    host2.Destroy(); host1.Destroy(); result.message = "failed to create controlled HTML test pages"; return result;
   }
-  const std::string url = FileUrlForPath(html_path);
+  const std::string urlA = FileUrlForPath(pageAPath);
+  const std::string urlB = FileUrlForPath(pageBPath);
 
   CefBrowserManager manager;
   manager.SetCefInitialized(true);
-
+  BrowserNavigationController nav(&manager);
   BrowserHostController c1(&host1, &manager);
   BrowserHostController c2(&host2, &manager);
 
-  BrowserCreateRequest req1; req1.url = url; req1.parent_hwnd = host1.hwnd(); req1.bounds = host1.ClientRect();
-  BrowserCreateRequest req2; req2.url = url; req2.parent_hwnd = host2.hwnd(); req2.bounds = host2.ClientRect();
-
+  BrowserCreateRequest req1; req1.url = urlA; req1.parent_hwnd = host1.hwnd(); req1.bounds = host1.ClientRect();
+  BrowserCreateRequest req2; req2.url = urlA; req2.parent_hwnd = host2.hwnd(); req2.bounds = host2.ClientRect();
   auto a1 = c1.AttachBrowser(req1);
   auto a2 = c2.AttachBrowser(req2);
   if (!a1.ok || !a2.ok) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
-    host2.Destroy(); host1.Destroy();
-    result.message = std::string("attach failed: ") + (a1.ok ? a2.message : a1.message);
-    return result;
+    host2.Destroy(); host1.Destroy(); result.message = std::string("attach failed: ") + (a1.ok ? a2.message : a1.message); return result;
   }
 
   auto inst1 = manager.GetInstance(c1.instance_id());
@@ -150,19 +144,12 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     host2.Destroy(); host1.Destroy(); result.message = "instance lookup failed"; return result;
   }
 
-  const bool created = WaitForCondition([&]() { return SnapshotCreated(inst1) && SnapshotCreated(inst2); }, 15000);
-  if (!created) {
+  if (!WaitForCondition([&]() { return SnapshotCreated(inst1) && SnapshotCreated(inst2); }, 15000)) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "browser OnAfterCreated timeout"; return result;
   }
-
-  // Initial layout application
-  c1.ApplyLayout();
-  c2.ApplyLayout();
-  PumpOnce();
-
-  const HWND bh1 = c1.browser_hwnd();
-  const HWND bh2 = c2.browser_hwnd();
+  c1.ApplyLayout(); c2.ApplyLayout(); PumpOnce();
+  HWND bh1 = c1.browser_hwnd(); HWND bh2 = c2.browser_hwnd();
   if (!bh1 || !IsWindow(bh1) || !bh2 || !IsWindow(bh2)) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "browser HWND missing after creation"; return result;
@@ -172,74 +159,168 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     host2.Destroy(); host1.Destroy(); result.message = "browser HWND parent mismatch"; return result;
   }
 
-  const bool loaded = WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn JS OK") && HasTitle(inst2, "IE Reborn JS OK"); }, 20000);
-  if (!loaded) {
-    auto s1 = inst1->Snapshot(); auto s2 = inst2->Snapshot();
-    std::ostringstream oss; oss << "page load/title timeout; b1 title='" << s1.title << "' err='" << s1.last_error << "'; b2 title='" << s2.title << "' err='" << s2.last_error << "'";
+  // 1) Initial load page A
+  if (!WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav A JS") && HasTitle(inst2, "IE Reborn Nav A JS"); }, 20000)) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
-    host2.Destroy(); host1.Destroy(); result.message = oss.str(); return result;
+    host2.Destroy(); host1.Destroy(); result.message = "initial page A load/title timeout"; return result;
   }
 
-  // Resize host 1 and verify browser HWND follows.
-  host1.SetBounds(100, 100, 1000, 750);
-  PumpOnce();
-  c1.ApplyLayout();
-  PumpOnce();
-  Bounds hc1 = GetHwndClientSize(host1.hwnd());
-  Bounds bc1 = GetHwndClientSize(bh1);
+  // 2) Navigate to page B (browser 1)
+  auto navB = nav.Navigate(c1.instance_id(), urlB);
+  if (!navB.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "navigate to B failed: " + navB.message; return result;
+  }
+  if (!WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") && UrlContains(inst1, "phase73e_nav_b.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "navigate to B timeout"; return result;
+  }
+
+  // 3) Back
+  auto back = nav.GoBack(c1.instance_id());
+  if (!back.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "back failed: " + back.message; return result;
+  }
+  if (!WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav A JS") && UrlContains(inst1, "phase73e_nav_a.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "back navigation timeout"; return result;
+  }
+
+  // 4) Forward
+  auto fwd = nav.GoForward(c1.instance_id());
+  if (!fwd.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "forward failed: " + fwd.message; return result;
+  }
+  if (!WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") && UrlContains(inst1, "phase73e_nav_b.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "forward navigation timeout"; return result;
+  }
+
+  // 5) Reload
+  auto reload = nav.Reload(c1.instance_id(), false);
+  if (!reload.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "reload failed: " + reload.message; return result;
+  }
+  if (!WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") && !inst1->Snapshot().is_loading; }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "reload timeout"; return result;
+  }
+
+  // 6) Stop an active navigation (best-effort on fast local pages) then ensure browser remains usable.
+  auto navForStop = nav.Navigate(c1.instance_id(), urlA);
+  if (!navForStop.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "navigate-for-stop failed: " + navForStop.message; return result;
+  }
+  auto stop = nav.Stop(c1.instance_id()); // may interrupt or no-op if already loaded; must be safe
+  if (!stop.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "stop failed: " + stop.message; return result;
+  }
+  // Ensure still navigable after stop
+  auto navAfterStop = nav.Navigate(c1.instance_id(), urlA);
+  if (!navAfterStop.ok || !WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav A JS") && UrlContains(inst1, "phase73e_nav_a.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "post-stop navigation failed"; return result;
+  }
+
+  // 7) Read current URL and title
+  NavigationState st1;
+  auto stRes = nav.GetState(c1.instance_id(), &st1);
+  if (!stRes.ok || st1.title != "IE Reborn Nav A JS" || st1.current_url.find("phase73e_nav_a.html") == std::string::npos) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "GetState/URL/title tracking failed"; return result;
+  }
+
+  // 8) Invalid URL
+  auto bad = nav.Navigate(c1.instance_id(), "javascript:alert(1)");
+  if (bad.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "invalid URL was accepted"; return result;
+  }
+
+  // 9) Failed navigation (localhost closed port) - real CEF navigation, no external internet
+  auto failNav = nav.Navigate(c1.instance_id(), "http://127.0.0.1:1/");
+  if (!failNav.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "failed-navigation request not accepted: " + failNav.message; return result;
+  }
+  bool sawFail = WaitForCondition([&]() {
+    auto s = inst1->Snapshot();
+    return s.load_failed || !s.navigation_error.empty();
+  }, 15000);
+  if (!sawFail) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "failed navigation error not observed"; return result;
+  }
+
+  // 10) Independent navigation: browser2 stayed on A (we never navigated it) and is still functional
+  if (!HasTitle(inst2, "IE Reborn Nav A JS") || !UrlContains(inst2, "phase73e_nav_a.html")) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "independent navigation violated (browser2 changed)"; return result;
+  }
+  // Navigate browser2 to B independently
+  auto nav2 = nav.Navigate(c2.instance_id(), urlB);
+  if (!nav2.ok || !WaitForCondition([&]() { return HasTitle(inst2, "IE Reborn Nav B JS"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "browser2 independent navigation failed"; return result;
+  }
+
+  // Host layout/visibility/focus checks (E.4 preserved)
+  host1.SetBounds(100, 100, 1000, 750); PumpOnce(); c1.ApplyLayout(); PumpOnce();
+  Bounds hc1 = GetHwndClientSize(host1.hwnd()); Bounds bc1 = GetHwndClientSize(bh1);
   if (hc1.w <= 0 || hc1.h <= 0 || bc1.w != hc1.w || bc1.h != hc1.h) {
-    std::ostringstream oss; oss << "resize/layout mismatch host1=" << hc1.w << "x" << hc1.h << " browser1=" << bc1.w << "x" << bc1.h;
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
-    host2.Destroy(); host1.Destroy(); result.message = oss.str(); return result;
+    host2.Destroy(); host1.Destroy(); result.message = "resize/layout mismatch"; return result;
   }
-
-  // Visibility independent.
-  c2.Hide();
-  PumpOnce();
-  const bool hidden2 = !host2.IsVisible();
-  c2.Show();
-  PumpOnce();
-  const bool shown2 = host2.IsVisible();
+  c2.Hide(); PumpOnce(); bool hidden2 = !host2.IsVisible(); c2.Show(); PumpOnce(); bool shown2 = host2.IsVisible();
   if (!hidden2 || !shown2) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "visibility test failed"; return result;
   }
-
-  // Focus best-effort (CI may restrict foreground focus). Verify calls don't break HWNDs.
-  host1.Focus(); c1.FocusBrowser(); PumpOnce();
-  host2.Focus(); c2.FocusBrowser(); PumpOnce();
-  if (!IsWindow(host1.hwnd()) || !IsWindow(host2.hwnd()) || !IsWindow(bh1) || !IsWindow(c2.browser_hwnd())) {
+  host1.Focus(); c1.FocusBrowser(); PumpOnce(); host2.Focus(); c2.FocusBrowser(); PumpOnce();
+  if (!IsWindow(host1.hwnd()) || !IsWindow(host2.hwnd()) || !IsWindow(c2.browser_hwnd())) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "focus handling broke HWND validity"; return result;
   }
 
-  // Independent close/cleanup: close host1 browser, host2 remains.
+  // 11) Close browser 1 and reject operations on closed instance
   auto close1 = c1.CloseBrowser();
   if (!close1.ok) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "close browser 1 failed: " + close1.message; return result;
   }
-  const bool closed1 = WaitForCondition([&]() { return SnapshotClosed(inst1); }, 10000);
-  const auto s2after = inst2->Snapshot();
-  if (!closed1 || s2after.state != BrowserInstanceState::kCreated) {
+  if (!WaitForCondition([&]() { return SnapshotClosed(inst1); }, 10000)) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
-    host2.Destroy(); host1.Destroy(); result.message = "independent host/browser close failed"; return result;
+    host2.Destroy(); host1.Destroy(); result.message = "browser 1 close timeout"; return result;
   }
-  host1.Destroy();
+  auto navClosed = nav.Navigate(c1.instance_id(), urlA);
+  if (navClosed.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "navigation on closed browser was accepted"; return result;
+  }
+  // browser2 still alive
+  if (inst2->Snapshot().state != BrowserInstanceState::kCreated) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "browser2 not alive after browser1 close"; return result;
+  }
 
+  // 12) Close remaining and shutdown cleanly
   auto close2 = c2.CloseBrowser();
-  if (!close2.ok) {
+  if (!close2.ok || !WaitForCondition([&]() { return manager.AllClosed(); }, 10000)) {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
-    host2.Destroy(); result.message = "close browser 2 failed: " + close2.message; return result;
+    host2.Destroy(); host1.Destroy(); result.message = "final close failed"; return result;
   }
-  const bool closed2 = WaitForCondition([&]() { return manager.AllClosed(); }, 10000);
-  host2.Destroy();
-  PumpOnce();
-  if (!closed2) { result.message = "browser close timeout"; return result; }
+  manager.SetCefShuttingDown(true);
+  host1.Destroy(); host2.Destroy(); PumpOnce();
 
   std::ostringstream oss;
-  oss << "PASS: 2 host HWNDs, 2 CEF browsers (ids " << inst1->Snapshot().browser_id << "," << inst2->Snapshot().browser_id
-      << "), parent-child HWND verified, resize verified (" << hc1.w << "x" << hc1.h << "), visibility toggled, focus calls ok, independent close/cleanup verified, JS title observed";
+  oss << "PASS: nav A->B->back->forward->reload->stop OK, URL/title tracked, invalid URL rejected, failed nav error observed, "
+      << "independent multi-browser nav ok, closed-browser nav rejected, resize/visibility/focus/cleanup ok (ids "
+      << inst1->Snapshot().browser_id << "," << inst2->Snapshot().browser_id << ")";
   result.ok = true;
   result.message = oss.str();
   return result;

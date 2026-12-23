@@ -93,7 +93,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost Phase73EBrowserManagerTests Phase73EHostLayoutTests --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
+          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost Phase73EBrowserManagerTests Phase73EHostLayoutTests Phase73ENavigationTests --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 
       - name: Run lifecycle unit tests (state machine)
@@ -152,6 +152,16 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Missing Phase73EBrowserManagerTests.exe" }
           & $exe 2>&1 | Tee-Object -FilePath build\logs\browser-manager-tests-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Browser manager unit tests failed with exit code $LASTEXITCODE" }
+
+      - name: Run navigation unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = "build\phase73e-${{ matrix.arch }}\Release\Phase73ENavigationTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing Phase73ENavigationTests.exe" }
+          & $exe 2>&1 | Tee-Object -FilePath build\logs\navigation-tests-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Navigation unit tests failed with exit code $LASTEXITCODE" }
 
       - name: Run CEF browser smoke test (real browser creation, no external nav)
         id: browser_smoke

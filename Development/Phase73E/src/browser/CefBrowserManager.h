@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <memory>
 #include <mutex>
@@ -31,6 +31,7 @@ class CefBrowserManager {
 
   void SetCefInitialized(bool initialized);
   void SetCefShuttingDown(bool shutting_down);
+  bool IsShuttingDown() const;
 
   BrowserManagerResult CreateBrowser(const BrowserCreateRequest& request);
   BrowserManagerResult CloseBrowser(int instance_id);
@@ -52,3 +53,4 @@ class CefBrowserManager {
 };
 
 }  // namespace phase73e
+

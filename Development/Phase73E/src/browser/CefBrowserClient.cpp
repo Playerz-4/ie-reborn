@@ -1,4 +1,4 @@
-#include "browser/CefBrowserClient.h"
+﻿#include "browser/CefBrowserClient.h"
 
 #include <utility>
 
@@ -17,8 +17,6 @@ bool CefBrowserClient::DoClose(CefRefPtr<CefBrowser> /*browser*/) {
   if (instance_) {
     instance_->MarkClosing();
   }
-  // Allow the close. For a Win32 hosted browser, returning false lets CEF
-  // handle the close normally.
   return false;
 }
 
@@ -26,6 +24,14 @@ void CefBrowserClient::OnBeforeClose(CefRefPtr<CefBrowser> /*browser*/) {
   if (instance_) {
     instance_->MarkClosed();
   }
+}
+
+void CefBrowserClient::OnLoadingStateChange(CefRefPtr<CefBrowser> /*browser*/,
+                                            bool isLoading,
+                                            bool canGoBack,
+                                            bool canGoForward) {
+  if (!instance_) return;
+  instance_->OnLoadingStateChange(isLoading, canGoBack, canGoForward);
 }
 
 void CefBrowserClient::OnLoadStart(CefRefPtr<CefBrowser> /*browser*/,
@@ -44,11 +50,15 @@ void CefBrowserClient::OnLoadEnd(CefRefPtr<CefBrowser> /*browser*/,
 
 void CefBrowserClient::OnLoadError(CefRefPtr<CefBrowser> /*browser*/,
                                    CefRefPtr<CefFrame> frame,
-                                   ErrorCode /*errorCode*/,
+                                   ErrorCode errorCode,
                                    const CefString& errorText,
                                    const CefString& failedUrl) {
   if (!instance_ || !frame || !frame->IsMain()) return;
-  // ERR_ABORTED (-3) can happen during intentional navigation/close; ignore as fatal signal.
+  // ERR_ABORTED (-3) is expected for intentional stop/cancel.
+  if (errorCode == ERR_ABORTED) {
+    instance_->OnLoadEnd(failedUrl.ToString(), 0);
+    return;
+  }
   instance_->OnLoadError(failedUrl.ToString(), errorText.ToString());
 }
 

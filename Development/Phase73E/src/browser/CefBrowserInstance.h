@@ -1,6 +1,5 @@
-#pragma once
+﻿#pragma once
 
-#include <atomic>
 #include <mutex>
 #include <string>
 
@@ -25,9 +24,14 @@ struct BrowserInstanceSnapshot {
   bool load_started = false;
   bool load_complete = false;
   bool load_failed = false;
-  std::string last_url;
+  bool is_loading = false;
+  bool can_go_back = false;
+  bool can_go_forward = false;
+  std::string current_url;
+  std::string last_url; // alias/back-compat
   std::string title;
   std::string last_error;
+  std::string navigation_error;
 };
 
 class CefBrowserInstance {
@@ -44,6 +48,8 @@ class CefBrowserInstance {
   void OnLoadEnd(const std::string& url, int http_status_code);
   void OnLoadError(const std::string& url, const std::string& error_text);
   void OnTitleChange(const std::string& title);
+  void OnLoadingStateChange(bool is_loading, bool can_go_back, bool can_go_forward);
+  void SetNavigationError(const std::string& message);
 
   BrowserInstanceSnapshot Snapshot() const;
   CefRefPtr<CefBrowser> browser() const;
@@ -57,9 +63,13 @@ class CefBrowserInstance {
   bool load_started_ = false;
   bool load_complete_ = false;
   bool load_failed_ = false;
-  std::string last_url_;
+  bool is_loading_ = false;
+  bool can_go_back_ = false;
+  bool can_go_forward_ = false;
+  std::string current_url_;
   std::string title_;
   std::string last_error_;
+  std::string navigation_error_;
 };
 
 }  // namespace phase73e
