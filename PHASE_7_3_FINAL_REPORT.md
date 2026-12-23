@@ -298,3 +298,15 @@ Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED
 - Protected Mode: UNVERIFIED (no bypass; no test).
 
 **Blocker:** explicit per-test authorization to write HKCU keys was not provided. Per instructions, stopped before registry writes.
+
+## 21. Phase 7.3C.3 — BHO Runtime Activation (dry-run only) (2026-12-23)
+
+**Status: BLOCKED / NOT EXECUTED** (stopped at mandatory authorization checkpoint; no registry writes)
+
+- Verified BHO DLLs (CI 51295073207): x64 70144B 83FD4C4D..., x86 61440B A522519..., exports OK, CLSID {D7A4B8C1-6D31-4F2A-9E55-100000000001}.
+- Copied DLLs to %LOCALAPPDATA%\IE-Reborn\bin\x64\RebornBHO.dll and ...\x86\RebornBHO.dll (hash match). No registration.
+- Genuine IE process mix observed: 64-bit frame + 32-bit tab processes.
+- HKCU-only dry-run plan prepared (4 keys/values for BHO; cleanup limited to those keys). No CLSID/BHO key collisions found.
+- **No apply performed.** No SetSite/DWebBrowserEvents2/BeforeNavigate2 runtime evidence.
+
+Blocker: explicit per-test authorization to write HKCU keys not provided; Phase73RegTest.exe not available locally from downloaded artifacts.
