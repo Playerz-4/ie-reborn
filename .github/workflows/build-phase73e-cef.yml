@@ -1,0 +1,137 @@
+name: Build Phase 7.3E.1 CEF Dependency Integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Phase73E-CEF (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            cmake_arch: Win32
+            platform: windows32
+            expected_sha256: 0B60D60A5C1CE71BE10C08E427756F45AFA6F3E118A353973FFAF6F9F4C2167C
+          - arch: x64
+            cmake_arch: x64
+            platform: windows64
+            expected_sha256: F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Record toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path build\logs | Out-Null
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+            & $vswhere -latest -products * -property installationVersion | Tee-Object -FilePath build\logs\toolchain-${{ matrix.arch }}.log
+          }
+          cmake --version | Tee-Object -FilePath build\logs\toolchain-${{ matrix.arch }}.log -Append
+
+      - name: Download approved CEF 156 standard binary distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_${{ matrix.platform }}.tar.xz'
+          $archive = Join-Path $env:RUNNER_TEMP 'cef-${{ matrix.platform }}.tar.xz'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 900
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          "CEF_ARCHIVE=$archive" | Tee-Object -FilePath build\logs\cef-${{ matrix.arch }}.log
+          "CEF_SHA256=$hash" | Tee-Object -FilePath build\logs\cef-${{ matrix.arch }}.log -Append
+          "CEF_EXPECTED_SHA256=${{ matrix.expected_sha256 }}" | Tee-Object -FilePath build\logs\cef-${{ matrix.arch }}.log -Append
+          if ($hash -ne '${{ matrix.expected_sha256 }}') {
+            throw "CEF archive SHA256 mismatch: expected ${{ matrix.expected_sha256 }}, got $hash"
+          }
+          New-Item -ItemType Directory -Force -Path build\cef | Out-Null
+          tar -xJf $archive -C build\cef
+          if ($LASTEXITCODE -ne 0) { throw "CEF extraction failed with exit code $LASTEXITCODE" }
+          $root = "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}"
+          foreach ($dir in @('include', 'cmake', 'libcef_dll', 'Release', 'Resources')) {
+            if (-not (Test-Path (Join-Path $root $dir))) { throw "Missing CEF directory: $dir" }
+          }
+          $version = Get-Content (Join-Path $root 'include\cef_version.h') -Raw
+          foreach ($pair in @(
+            @{Name='CEF_VERSION_MAJOR'; Value='156'},
+            @{Name='CEF_VERSION_MINOR'; Value='0'},
+            @{Name='CEF_VERSION_PATCH'; Value='35'},
+            @{Name='CHROME_VERSION_BUILD'; Value='8078'},
+            @{Name='CHROME_VERSION_PATCH'; Value='149'}
+          )) {
+            $pattern = "#define $($pair.Name)\s+$($pair.Value)\b"
+            if ($version -notmatch $pattern) { throw "CEF version mismatch: expected $($pair.Name)=$($pair.Value)" }
+            "VERSION_OK:$($pair.Name)=$($pair.Value)" | Tee-Object -FilePath build\logs\cef-${{ matrix.arch }}.log -Append
+          }
+          "CEF_ROOT=$root" | Tee-Object -FilePath build\logs\cef-${{ matrix.arch }}.log -Append
+
+      - name: Configure (CMake)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $root = (Resolve-Path "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}").Path
+          cmake -S Development\Phase73E -B build\phase73e-${{ matrix.arch }} -A ${{ matrix.cmake_arch }} "-DCEF_ROOT=$root" 2>&1 | Tee-Object -FilePath build\logs\configure-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
+
+      - name: Build (Release)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+
+      - name: Validate binary architecture and outputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = "build\phase73e-${{ matrix.arch }}\Release"
+          if (-not (Test-Path $out)) { throw "Missing output dir: $out" }
+          $exe = Join-Path $out 'Phase73ECefCheck.exe'
+          if (-not (Test-Path $exe)) { throw "Missing Phase73ECefCheck.exe" }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem -Path $vs -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $dumpbin) { throw "dumpbin not found" }
+          $headers = (& $dumpbin /headers $exe | Out-String)
+          $headers | Tee-Object -FilePath build\logs\verify-${{ matrix.arch }}.log
+          if ('${{ matrix.arch }}' -eq 'x86') {
+            if ($headers -notmatch 'machine \(x86\)') { throw "Expected x86 binary" }
+          } else {
+            if ($headers -notmatch 'machine \(x64\)') { throw "Expected x64 binary" }
+          }
+          foreach ($name in @('libcef.dll','icudtl.dat','v8_context_snapshot.bin')) {
+            if (-not (Test-Path (Join-Path $out $name))) { throw "Missing runtime dependency: $name" }
+          }
+          Get-ChildItem $out | Select-Object Name,Length | Format-Table -AutoSize | Tee-Object -FilePath build\logs\outputs-${{ matrix.arch }}.log
+          Get-FileHash $exe -Algorithm SHA256 | Format-List | Tee-Object -FilePath build\logs\hashes-${{ matrix.arch }}.txt
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phase73E1-${{ matrix.arch }}-logs
+          path: |
+            build/logs/*-${{ matrix.arch }}.log
+            build/logs/*-${{ matrix.arch }}.txt
+          if-no-files-found: warn
+
+      - name: Upload build outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phase73E1-${{ matrix.arch }}-outputs
+          path: |
+            build/phase73e-${{ matrix.arch }}/Release/Phase73ECefCheck.*
+            build/logs/outputs-${{ matrix.arch }}.log
+            build/logs/hashes-${{ matrix.arch }}.txt
+          if-no-files-found: warn
