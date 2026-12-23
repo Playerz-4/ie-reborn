@@ -31,9 +31,6 @@ BrowserManagerResult CefBrowserManager::CreateBrowser(const BrowserCreateRequest
   if (request.url.empty()) {
     return Fail("browser create rejected: URL is required");
   }
-  if (request.parent_hwnd == nullptr || !IsWindow(request.parent_hwnd)) {
-    return Fail("browser create rejected: valid parent HWND is required");
-  }
 
   int instance_id = 0;
   std::shared_ptr<CefBrowserInstance> instance;
@@ -44,6 +41,9 @@ BrowserManagerResult CefBrowserManager::CreateBrowser(const BrowserCreateRequest
     }
     if (cef_shutting_down_) {
       return Fail("browser create rejected: CEF is shutting down");
+    }
+    if (request.parent_hwnd == nullptr || !IsWindow(request.parent_hwnd)) {
+      return Fail("browser create rejected: valid parent HWND is required");
     }
     instance_id = next_instance_id_++;
     if (instances_.count(instance_id) != 0) {
