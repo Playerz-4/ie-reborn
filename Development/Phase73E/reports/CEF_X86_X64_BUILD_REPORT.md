@@ -24,9 +24,12 @@ Workflow checks:
 - Validates PE machine type (`x86`/`x64`) and required runtime files.
 - Uploads logs/artifacts.
 
-CI run: **PENDING / TO BE TRIGGERED AFTER PUSH** (see final report for run ID).
+CI dispatch attempt:
+- `gh workflow run build-phase73e-cef.yml --repo Playerz-4/ie-reborn --ref phase73e1-cef-dependency` -> **404 workflow not found** (workflow exists on branch but not on default branch; not indexed for dispatch).
+
+CI run: NOT EXECUTED.
 
 ## Acceptance
 
-x86 build: PENDING
-x64 build: PENDING
+x86 build: FAIL (not executed)
+x64 build: FAIL (not executed)
