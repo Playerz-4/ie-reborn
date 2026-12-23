@@ -127,12 +127,14 @@ add_executable(Phase73EHost
   src/cef/CefLifecycleManager.cpp
   src/cef/CefRuntime.cpp
 )
-target_include_directories(Phase73EHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(Phase73EHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
 target_compile_definitions(Phase73EHost PRIVATE ${PHASE73E_COMMON_DEFS})
 add_dependencies(Phase73EHost libcef_dll_wrapper)
 target_link_libraries(Phase73EHost PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 if(OS_WINDOWS)
-  set_target_properties(Phase73EHost PROPERTIES LINK_FLAGS "/ENTRY:wmainCRTStartup")
+  # Console subsystem for smoke output capture (wmain entry).
+  set_target_properties(Phase73EHost PROPERTIES WIN32_EXECUTABLE FALSE)
+  target_link_options(Phase73EHost PRIVATE "/ENTRY:wmainCRTStartup")
 endif()
 COPY_FILES("Phase73EHost" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES("Phase73EHost" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
