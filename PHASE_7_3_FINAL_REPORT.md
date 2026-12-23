@@ -378,3 +378,15 @@ Comparison (verified/estimated):
 Security/deployment: sandbox must remain enabled (no --no-sandbox); no Protected Mode/policy bypass; named-pipe OS ACL/PID auth still not implemented (no authenticated IPC claim); per-user %LOCALAPPDATA%\IE-Reborn\ layout feasible. Genuine IE Win11 ActiveX hosting remains separately unresolved/blocked (ASR C.3).
 
 Reports: Development/Phase73/reports/{CEF_156_BASELINE_REPORT,NEWER_CEF_BASELINE_REPORT,CHROMIUM_CONTENT_API_BASELINE_REPORT,RENDERER_SECURITY_COMPARISON,RENDERER_PER_USER_DEPLOYMENT_COMPARISON,RENDERER_EXTENSION_COMPATIBILITY_REPORT,RENDERER_LICENSE_AND_REDISTRIBUTION_COMPARISON,REBORN_RENDERER_INTERFACE_COMPATIBILITY,RENDERER_BUILD_AND_CI_FEASIBILITY,PHASE_7_3D2_FINAL_REPORT}.md
+
+## 27. Phase 7.3D.3 - CEF 156 Integration Design (2026-12-23)
+
+**Status: INVESTIGATION/DESIGN ONLY — CEF_INTEGRATION_DESIGN_READY_WITH_BLOCKERS** (no CEF download/build/launch; no registry changes)
+
+Designed CEF 156 integration (branch 8078, 156.0.35+gee5e2fa+chromium-156.0.8078.149) for approved architecture: Genuine IE -> ReB0rn BHO -> Navigation Router -> Navigation Tickets -> ActiveX DocObject -> ReB0rn Host Layer -> CEF 156 -> Modern Websites. Existing Vega-named components (VegaHost/VegaProcess/VegaLifecycle/BridgeProtocol/HostWindowContract) retained as ReB0rn-owned interfaces; no Jade Vega implied.
+
+Design decisions: bootstrap same-exe sandbox model (CefExecuteProcess/CefInitialize with sandbox_info, no_sandbox=0, no --no-sandbox); one CEF browser per IE tab with ticket-gated navigation and per-tab identity; HostWindowContract parent/child HWND embedding; per-user %LOCALAPPDATA%\IE-Reborn\ (bin/runtime/profiles/cache/logs/config); named-pipe IPC design with SDDL ACL + client PID/SID + nonce (NOT implemented/tested — no authenticated-IPC claim).
+
+Blockers: Phase 7.3C genuine IE BHO/DocObject runtime activation still blocked (ASR/authorization) for embedding proof; OS-level authenticated IPC implementation/testing required; codec/Widevine/third-party redistribution review required before shipping; CEF 156 support aging (planned upgrade path).
+
+Reports: Development/Phase73/reports/{CEF_INITIALIZATION_DESIGN,CEF_PROCESS_ARCHITECTURE,CEF_BROWSER_INSTANCE_DESIGN,CEF_WINDOW_EMBEDDING_DESIGN,CEF_NAVIGATION_INTEGRATION_DESIGN,CEF_SECURITY_AND_SANDBOX_DESIGN,CEF_IPC_IMPLEMENTATION_DESIGN,CEF_PER_USER_DATA_DESIGN,PHASE_7_3E_IMPLEMENTATION_ROADMAP,PHASE_7_3D3_FINAL_REPORT}.md
