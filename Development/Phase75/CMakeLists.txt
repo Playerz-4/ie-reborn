@@ -13,6 +13,9 @@ add_compile_options(/W4 /WX /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEA
 
 add_library(Phase75BhoSkeleton SHARED
   src/bho/RebornBHO.cpp
+  src/bho/ClassFactory.cpp
+  src/bho/BhoExports.cpp
+  src/bho/Phase75BhoSkeleton.def
 )
 target_include_directories(Phase75BhoSkeleton PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(Phase75BhoSkeleton PRIVATE ole32 oleaut32 shlwapi uuid)
@@ -20,6 +23,7 @@ target_link_libraries(Phase75BhoSkeleton PRIVATE ole32 oleaut32 shlwapi uuid)
 add_executable(Phase75BhoTests
   tests/bho_skeleton_tests.cpp
   src/bho/RebornBHO.cpp
+  src/bho/ClassFactory.cpp
 )
 target_include_directories(Phase75BhoTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(Phase75BhoTests PRIVATE ole32 oleaut32 shlwapi uuid)

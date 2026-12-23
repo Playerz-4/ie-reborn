@@ -1,0 +1,5 @@
+﻿LIBRARY "Phase75BhoSkeleton"
+EXPORTS
+  DllGetClassObject   PRIVATE
+  DllCanUnloadNow     PRIVATE
+  DllMain             PRIVATE

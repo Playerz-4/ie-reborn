@@ -2,6 +2,8 @@
 #include <windows.h>
 #include <ocidl.h>
 #include "bho/RebornBHO.h"
+#include "bho/ClassFactory.h"
+#include "bho/BhoCom.h"
 namespace {
 int g_failures=0;
 #define EXPECT_TRUE(c) do{ if(!(c)){ std::cerr<<"FAIL line "<<__LINE__<<" "<<#c<<"\n"; ++g_failures; } }while(0)
@@ -49,7 +51,30 @@ void TestQueryInterface() {
   hr = bho->QueryInterface(IID_IOleCommandTarget, (void**)&ct);
   EXPECT_TRUE(SUCCEEDED(hr) && ct!=nullptr);
   if(ct) ct->Release();
+  IUnknown* unk=nullptr;
+  hr = bho->QueryInterface(IID_IUnknown, (void**)&unk);
+  EXPECT_TRUE(SUCCEEDED(hr) && unk!=nullptr);
+  if(unk) unk->Release();
   bho->Release();
 }
+
+void TestClassFactory() {
+  phase75::RebornClassFactory* f = new phase75::RebornClassFactory();
+  IClassFactory* cf=nullptr;
+  HRESULT hr = f->QueryInterface(IID_IClassFactory, (void**)&cf);
+  EXPECT_TRUE(SUCCEEDED(hr) && cf!=nullptr);
+  IUnknown* unk=nullptr;
+  hr = cf->CreateInstance(nullptr, IID_IUnknown, (void**)&unk);
+  EXPECT_TRUE(SUCCEEDED(hr) && unk!=nullptr);
+  // object exists => server objects count > 0
+  EXPECT_TRUE(phase75::g_server_objects > 0);
+  if (unk) unk->Release();
+  cf->LockServer(TRUE);
+  EXPECT_TRUE(phase75::g_server_locks == 1);
+  cf->LockServer(FALSE);
+  EXPECT_TRUE(phase75::g_server_locks == 0);
+  cf->Release();
+  f->Release();
 }
-int main(){ TestRefCountAndSite(); TestQueryInterface(); if(g_failures){ std::cerr<<"bho_skeleton_tests: "<<g_failures<<" failure(s)\n"; return 1;} std::cout<<"bho_skeleton_tests: PASS\n"; return 0; }
+}
+int main(){ TestRefCountAndSite(); TestQueryInterface(); TestClassFactory(); if(g_failures){ std::cerr<<"bho_skeleton_tests: "<<g_failures<<" failure(s)\n"; return 1;} std::cout<<"bho_skeleton_tests: PASS\n"; return 0; }

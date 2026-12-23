@@ -1,11 +1,12 @@
-﻿#include "bho/RebornBHO.h"
+#include "bho/RebornBHO.h"
+#include "bho/BhoCom.h"
 #include <shlwapi.h>
 
 namespace phase75 {
 
-RebornBHO::RebornBHO() : ref_count_(1), site_(nullptr), web_browser_(nullptr), advise_cookie_(0), advised_(false) {}
+RebornBHO::RebornBHO() : ref_count_(1), site_(nullptr), web_browser_(nullptr), advise_cookie_(0), advised_(false) { InterlockedIncrement(&g_server_objects); }
 
-RebornBHO::~RebornBHO() { Detach(); }
+RebornBHO::~RebornBHO() { Detach(); InterlockedDecrement(&g_server_objects); }
 
 STDMETHODIMP RebornBHO::QueryInterface(REFIID riid, void** ppv) {
   if (!ppv) return E_POINTER;
