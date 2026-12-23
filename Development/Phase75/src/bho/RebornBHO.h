@@ -1,6 +1,8 @@
 #pragma once
 #include <windows.h>
+#include <ole2.h>
 #include <ocidl.h>
+#include <olectl.h>
 #include <exdisp.h>
 #include <cstdint>
 #include <memory>

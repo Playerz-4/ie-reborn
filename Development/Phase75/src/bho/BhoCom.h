@@ -1,5 +1,8 @@
 #pragma once
 #include <windows.h>
+#include <ole2.h>
+#include <ocidl.h>
+#include <olectl.h>
 #include <exdisp.h>
 
 // ReB0rn Phase 7.5 BHO CLSID (NOT REGISTERED; documented for future authorized HKCU registration only).

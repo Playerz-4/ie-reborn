@@ -1,6 +1,9 @@
 #include <windows.h>
-#include <exdisp.h>
+#include <ole2.h>
 #include <ocidl.h>
+#include <olectl.h>
+#include <oleauto.h>
+#include <exdisp.h>
 #include <oaidl.h>
 #include <cassert>
 #include <cstdint>
