@@ -78,6 +78,7 @@ jobs:
           path: |
             Development/Phase73/build/${{ matrix.arch }}/Release/*.dll
             Development/Phase73/build/${{ matrix.arch }}/Release/*.lib
+            Development/Phase73/build/${{ matrix.arch }}/Release/*.exe
           if-no-files-found: warn
 
       - name: Upload logs
