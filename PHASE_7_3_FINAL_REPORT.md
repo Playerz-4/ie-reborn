@@ -417,3 +417,17 @@ Reports: `Development/Phase73E/reports/{CEF_CI_WORKFLOW_ACTIVATION_REPORT,CEF_CI
 - No browser created, no websites navigated, no registry writes, no Jade GPL code, no C2/C3/Original/Phase73D changes.
 
 Reports: `Development/Phase73E/reports/{CEF_INITIALIZATION_IMPLEMENTATION,CEF_SUBPROCESS_IMPLEMENTATION,CEF_LIFECYCLE_STATE_MACHINE_REPORT,CEF_LIFECYCLE_TEST_REPORT,CEF_X86_X64_LIFECYCLE_BUILD_REPORT,PHASE_7_3E2_FINAL_REPORT}.md`
+
+## 30. Phase 7.3E.3 - CEF Browser Instance Creation and Lifecycle (2026-12-23)
+
+**Status: COMPLETE** (actual runtime implementation; browser creation/load/JS verified in CI; visual pixels not screenshot-verified)
+
+- Implemented `Development/Phase73E/src/browser/` (`CefBrowserManager/Instance/Client`) with real CEF browser creation (`CefBrowserHost::CreateBrowser`, child HWND), lifecycle tracking, unique IDs, close/close-all guards, and handlers (`LifeSpan/Load/Display`).
+- Added real smoke test (`Phase73EHost.exe --browser-smoke`): creates real Win32 host HWND, creates 2 CEF browser instances, loads controlled local `file:///` HTML page, verifies JS execution via title callback (`IE Reborn JS OK`), verifies independent close, then shuts down CEF after all browsers closed.
+- CI run `51348370261` SUCCESS (https://github.com/Playerz-4/ie-reborn/actions/runs/51348370261), commit `d8b8c4f`.
+- x86 job 158637251086 PASS: build + lifecycle unit tests + lifecycle smoke + browser manager tests + browser smoke PASS (`2 browsers created (ids 1,2), controlled page loaded, JS title observed, independent close verified, host HWND used`).
+- x64 job 158637250200 PASS: same.
+- Honesty: runtime browser creation/page load/JS/title callbacks PASS; visual pixel rendering NOT VERIFIED (no screenshot capture in CI).
+- No IE integration, no external navigation, no registry writes, no `--no-sandbox` (sandbox/bootstrap ON), no C2/C3/Original/Phase73D/Jade GPL code changes.
+
+Reports: `Development/Phase73E/reports/{CEF_BROWSER_MANAGER_IMPLEMENTATION,CEF_BROWSER_INSTANCE_LIFECYCLE,CEF_BROWSER_CALLBACKS_REPORT,CEF_BROWSER_RENDERING_VERIFICATION,CEF_MULTIPLE_BROWSER_TEST_REPORT,CEF_BROWSER_X86_X64_BUILD_REPORT,PHASE_7_3E3_FINAL_REPORT}.md`
