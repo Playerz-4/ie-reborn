@@ -322,3 +322,16 @@ Update (same phase, prep complete): dry-run plan documented, x86 DLL+utility has
 - No local MSVC toolchain available (only CMake/Python); cannot build locally. No policy-compliant workaround.
 - Source review confirms HKCU-only, no HKLM, no elevation, narrow cleanup, plan has no writes; but this is not equivalent to execution.
 - No registry writes/BHO registration performed. User authorization checkpoint remains required and unresolved.
+
+## 23. Phase 7.3D — Vega Chromium Host Integration (source-only) (2026-12-23)
+
+**Status: SOURCE-ONLY PROGRESS — NO RENDERER LAUNCHED, NO GENUINE IE EMBEDDING**
+
+Branch phase73d-vega-host (51d53ca, 1ce6ddd). Component statuses:
+- Vega provenance/licensing: BLOCKED / UNRESOLVED (no source/binary/licensing decision; VegaProcess::launch() refuses unverified binaries).
+- Host interface / Vega Host / process management: PARTIALLY IMPLEMENTED (source-only): VegaConfig.h, VegaLifecycle.h, VegaProcess.h/.cpp, VegaHost.h/.cpp (state machine, guarded launch, per-user pipe/profile naming, exit polling, sandbox=True enforced).
+- Secure IPC bridge: SOURCE-ONLY / PARTIALLY IMPLEMENTED (BridgeProtocol.h, ipc_policy.py); **NOT authenticated IPC** (no OS named pipe/ACL/client identity proof).
+- Window embedding: SOURCE-ONLY / UNVERIFIED (HostWindowContract.h).
+- Navigation integration: SOURCE-ONLY / PARTIALLY IMPLEMENTED (HostNavigationRequest + ticket field required, single-use ticket checks; no end-to-end navigation).
+
+Verification: Python 30 PASS (19 existing + 11 new); CI 51307077191 x86+x64 build + Phase73HostTests.exe PASS (phase73_host_tests_ok). No registry writes, no HKLM/admin, no sandbox disable, no Vega download, no Jade GPL-3.0 code copied. Phase 7.3C remains blocked by Defender ASR.
