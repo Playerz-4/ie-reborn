@@ -444,3 +444,18 @@ Reports: `Development/Phase73E/reports/{CEF_BROWSER_MANAGER_IMPLEMENTATION,CEF_B
 - No IE integration, no nav controls/tabs/extensions, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no C2/C3/Original/Phase73D/Jade GPL changes.
 
 Reports: `Development/Phase73E/reports/{CEF_HOST_WINDOW_IMPLEMENTATION,CEF_HWND_INTEGRATION_REPORT,CEF_RESIZING_AND_LAYOUT_REPORT,CEF_FOCUS_AND_VISIBILITY_REPORT,CEF_MULTIPLE_HOST_TEST_REPORT,CEF_HOST_CLEANUP_REPORT,CEF_HOST_X86_X64_BUILD_REPORT,PHASE_7_3E4_FINAL_REPORT}.md`
+
+## 32. Phase 7.3E.5 - Browser Navigation Controls (2026-12-23)
+
+**Status: COMPLETE** (actual CEF runtime implementation; x86/x64 CI + runtime smoke PASS)
+
+- Implemented real navigation controller (`Development/Phase73E/src/navigation/BrowserNavigationController.*`, `NavigationState.h`) using CEF APIs (`LoadURL`, `GoBack/CanGoBack`, `GoForward/CanGoForward`, `Reload/ReloadIgnoreCache`, `StopLoad`); no fake history/simulation.
+- Extended browser instance/client state tracking (URL, title, loading, can_go_back/forward, navigation errors) via CEF callbacks (`OnLoadingStateChange`, load/title handlers); `ERR_ABORTED` treated as intentional stop/cancel.
+- Guards: URL validation (http/https/file, rejects malformed/empty/control chars/unsupported scheme), unknown/closed/shutting-down browser rejected, missing browser/frame rejected.
+- Runtime smoke (controlled local `file:///` pages + `http://127.0.0.1:1/` failed-nav check): A->B->back->forward->reload->stop(post-nav usable) PASS, URL/title tracked PASS, invalid URL rejected PASS, failed nav error observed PASS, independent multi-browser nav PASS, closed-browser nav rejected PASS, host resize/visibility/focus/cleanup preserved PASS.
+- CI run `51356924462` SUCCESS (https://github.com/Playerz-4/ie-reborn/actions/runs/51356924462), commit `c5be1e5`.
+- x86 job 158666782574 PASS: lifecycle/host-layout/browser-manager/navigation unit tests + CEF navigation smoke PASS.
+- x64 job 158666783135 PASS: same.
+- No IE/BHO/ActiveX/DocObject integration, no address bar/tabs/bookmarks/extensions/profiles/IPC, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no Original/C2/C3/Phase73D/Jade GPL changes.
+
+Reports: `Development/Phase73E/reports/{BROWSER_NAVIGATION_IMPLEMENTATION,CEF_NAVIGATION_STATE_REPORT,CEF_BACK_FORWARD_REPORT,CEF_RELOAD_STOP_REPORT,CEF_NAVIGATION_ERROR_HANDLING,CEF_MULTIPLE_BROWSER_NAVIGATION_REPORT,CEF_NAVIGATION_RUNTIME_TEST_REPORT,CEF_NAVIGATION_X86_X64_BUILD_REPORT,PHASE_7_3E5_FINAL_REPORT}.md`
