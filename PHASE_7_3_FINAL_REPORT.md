@@ -390,3 +390,16 @@ Design decisions: bootstrap same-exe sandbox model (CefExecuteProcess/CefInitial
 Blockers: Phase 7.3C genuine IE BHO/DocObject runtime activation still blocked (ASR/authorization) for embedding proof; OS-level authenticated IPC implementation/testing required; codec/Widevine/third-party redistribution review required before shipping; CEF 156 support aging (planned upgrade path).
 
 Reports: Development/Phase73/reports/{CEF_INITIALIZATION_DESIGN,CEF_PROCESS_ARCHITECTURE,CEF_BROWSER_INSTANCE_DESIGN,CEF_WINDOW_EMBEDDING_DESIGN,CEF_NAVIGATION_INTEGRATION_DESIGN,CEF_SECURITY_AND_SANDBOX_DESIGN,CEF_IPC_IMPLEMENTATION_DESIGN,CEF_PER_USER_DATA_DESIGN,PHASE_7_3E_IMPLEMENTATION_ROADMAP,PHASE_7_3D3_FINAL_REPORT}.md
+
+## 28. Phase 7.3E.1A - CI Workflow Activation and Build Verification (2026-12-23)
+
+**Status: COMPLETE** (implementation/CI correction; no renderer launch)
+
+- Root cause of E.1 blocker: `build-phase73e-cef.yml` existed only on branch `phase73e1-cef-dependency` with `workflow_dispatch` only; GitHub did not expose it for dispatch by file name/default-branch lookup (HTTP 404). No CEF dependency/config issue.
+- Fix: added scoped `push` trigger for `phase73e1-cef-dependency` (paths `.github/workflows/build-phase73e-cef.yml`, `Development/Phase73E/**`), commit `481186e`.
+- CI run `51329674380` SUCCESS (https://github.com/Playerz-4/ie-reborn/actions/runs/51329674380).
+- x86 job PASS (job 158573382658): CEF SHA256 `0B60D60A5C1CE71BE10C08E427756F45AFA6F3E118A353973FFAF6F9F4C2167C` verified; version macros 156.0.35/8078.149 verified; CMake configured; build linked `Phase73ECefCheck.exe`; PE `14C machine (x86)`; required runtime files present; artifacts uploaded.
+- x64 job PASS (job 158573382089): CEF SHA256 `F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE` verified; version macros 156.0.35/8078.149 verified; CMake configured; build linked `Phase73ECefCheck.exe`; PE `8664 machine (x64)`; required runtime files present; artifacts uploaded.
+- Safety: `USE_SANDBOX ON` preserved; no `--no-sandbox`; no CEF launch/browser creation; no registry writes; no C2/C3/Original/Phase73D changes; no Jade GPL code.
+
+Reports: `Development/Phase73E/reports/{CEF_CI_WORKFLOW_ACTIVATION_REPORT,CEF_CI_BUILD_VERIFICATION,PHASE_7_3E1A_FINAL_REPORT}.md`
