@@ -1,9 +1,10 @@
 ﻿#include "RebornDocObject.h"
+#include "../common/ComModule.h"
 
 namespace reborn::activex {
 
-RebornDocObject::RebornDocObject() = default;
-RebornDocObject::~RebornDocObject() { Close(OLECLOSE_NOSAVE); if (site_) site_->Release(); if (client_site_) client_site_->Release(); }
+RebornDocObject::RebornDocObject() { reborn::com::ModuleAddRef(); }
+RebornDocObject::~RebornDocObject() { Close(OLECLOSE_NOSAVE); if (site_) site_->Release(); if (client_site_) client_site_->Release(); reborn::com::ModuleRelease(); }
 
 STDMETHODIMP RebornDocObject::QueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
@@ -106,3 +107,4 @@ STDMETHODIMP RebornDocObject::Exec(const GUID*, DWORD nCmdID, DWORD, VARIANT*, V
 }
 
 } // namespace reborn::activex
+

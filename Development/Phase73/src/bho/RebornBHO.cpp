@@ -1,4 +1,5 @@
 ﻿#include "RebornBHO.h"
+#include "../common/ComModule.h"
 
 #include <OleAuto.h>
 #include <shlwapi.h>
@@ -6,8 +7,8 @@
 
 namespace reborn::bho {
 
-RebornBHO::RebornBHO() = default;
-RebornBHO::~RebornBHO() { Disconnect(); if (site_) { site_->Release(); site_ = nullptr; } }
+RebornBHO::RebornBHO() { reborn::com::ModuleAddRef(); }
+RebornBHO::~RebornBHO() { Disconnect(); if (site_) { site_->Release(); site_ = nullptr; } reborn::com::ModuleRelease(); }
 
 STDMETHODIMP RebornBHO::QueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
@@ -139,3 +140,4 @@ STDMETHODIMP RebornBHO::Invoke(DISPID dispIdMember, REFIID, LCID, WORD, DISPPARA
 }
 
 } // namespace reborn::bho
+

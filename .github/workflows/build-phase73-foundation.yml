@@ -44,11 +44,41 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cmake --build Development/Phase73/build/${{ matrix.arch }} --config Release --parallel *>&1 | Tee-Object -FilePath Development/Phase73/build/logs/build-${{ matrix.arch }}.log
 
+      - name: Verify DLL exports (no registration)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem -Path $vs -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $dumpbin) { throw "dumpbin not found" }
+          $dlls = Get-ChildItem -Recurse Development/Phase73/build/${{ matrix.arch }} -Include RebornBHO.dll,RebornDocObject.dll
+          if ($dlls.Count -lt 2) { throw "Expected 2 DLLs, found $($dlls.Count)" }
+          foreach ($dll in $dlls) {
+            "== $($dll.FullName)" | Tee-Object -FilePath Development/Phase73/build/logs/exports-${{ matrix.arch }}.log -Append
+            & $dumpbin /headers $dll.FullName | Select-String "machine" | Tee-Object -FilePath Development/Phase73/build/logs/exports-${{ matrix.arch }}.log -Append
+            & $dumpbin /exports $dll.FullName | Tee-Object -FilePath Development/Phase73/build/logs/exports-${{ matrix.arch }}.log -Append
+            $exports = (& $dumpbin /exports $dll.FullName | Out-String)
+            foreach ($name in @('DllCanUnloadNow','DllGetClassObject','DllRegisterServer','DllUnregisterServer')) {
+              if ($exports -notmatch $name) { throw "Missing export $name in $($dll.Name)" }
+            }
+          }
+
       - name: List outputs
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Get-ChildItem -Recurse Development/Phase73/build/${{ matrix.arch }} -Include *.lib,*.obj,*.exe | Select-Object FullName,Length | Format-Table -AutoSize | Tee-Object -FilePath Development/Phase73/build/logs/outputs-${{ matrix.arch }}.log
+          Get-ChildItem -Recurse Development/Phase73/build/${{ matrix.arch }} -Include *.lib,*.obj,*.exe,*.dll,*.exp | Select-Object FullName,Length | Format-Table -AutoSize | Tee-Object -FilePath Development/Phase73/build/logs/outputs-${{ matrix.arch }}.log
+
+      - name: Upload build outputs (DLLs/libs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phase73-foundation-${{ matrix.arch }}
+          path: |
+            Development/Phase73/build/${{ matrix.arch }}/Release/*.dll
+            Development/Phase73/build/${{ matrix.arch }}/Release/*.lib
+          if-no-files-found: warn
 
       - name: Upload logs
         if: always()
