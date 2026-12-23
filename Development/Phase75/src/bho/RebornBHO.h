@@ -1,16 +1,22 @@
-﻿#pragma once
+#pragma once
 #include <windows.h>
 #include <ocidl.h>
 #include <exdisp.h>
+#include <cstdint>
+#include <memory>
+#include <mutex>
 #include <string>
+#include "router/NavigationRouter.h"
 
 namespace phase75 {
 
-// Minimal BHO skeleton (NOT REGISTERED / NOT ACTIVATED). 
+// Minimal BHO skeleton (NOT REGISTERED / NOT ACTIVATED).
 // Compile/test target only. No registry writes.
-class RebornBHO : public IObjectWithSite, public IOleCommandTarget {
+// Implements DWebBrowserEvents2 sink (IDispatch) and connection-point subscription.
+class RebornBHO : public IObjectWithSite, public IOleCommandTarget, public IDispatch {
  public:
   RebornBHO();
+  explicit RebornBHO(std::shared_ptr<NavigationRouter> router);
   virtual ~RebornBHO();
 
   // IUnknown
@@ -26,17 +32,47 @@ class RebornBHO : public IObjectWithSite, public IOleCommandTarget {
   STDMETHODIMP QueryStatus(const GUID* pguidCmdGroup, ULONG cCmds, OLECMD prgCmds[], OLECMDTEXT* pCmdText) override;
   STDMETHODIMP Exec(const GUID* pguidCmdGroup, DWORD nCmdID, DWORD nCmdexecopt, VARIANT* pvaIn, VARIANT* pvaOut) override;
 
-  ULONG RefCountForTest() const { return ref_count_; }
+  // IDispatch (DWebBrowserEvents2 sink)
+  STDMETHODIMP GetTypeInfoCount(UINT* pctinfo) override;
+  STDMETHODIMP GetTypeInfo(UINT iTInfo, LCID lcid, ITypeInfo** ppTInfo) override;
+  STDMETHODIMP GetIDsOfNames(REFIID riid, LPOLESTR* rgszNames, UINT cNames, LCID lcid, DISPID* rgDispId) override;
+  STDMETHODIMP Invoke(DISPID dispIdMember, REFIID riid, LCID lcid, WORD wFlags,
+                      DISPPARAMS* pDispParams, VARIANT* pVarResult,
+                      EXCEPINFO* pExcepInfo, UINT* puArgErr) override;
+
+  // Test/inspection helpers (no registry/IE activation side effects).
+  ULONG RefCountForTest() const { return static_cast<ULONG>(ref_count_); }
   bool HasSite() const { return site_ != nullptr; }
+  bool IsAdvised() const { return advised_; }
+  DWORD AdviseCookieForTest() const { return advise_cookie_; }
+  uint32_t BrowserInstanceIdForTest() const { return browser_instance_id_; }
+  void SetNavigationRouterForTest(std::shared_ptr<NavigationRouter> router);
+  void SetBrowserInstanceIdForTest(uint32_t id) { browser_instance_id_ = id; }
+
+  // Internal connection helpers exposed for mocked unit tests.
+  HRESULT AdviseBrowserForTest(IUnknown* browser);
+  HRESULT UnadviseBrowserForTest();
 
  private:
   void Detach();
+  HRESULT ConnectSink();
+  HRESULT DisconnectSink();
+  static bool VariantToString(const VARIANT& v, std::wstring* out);
+  static bool VariantToUrlString(const VARIANT& v, std::string* out);
+  static bool IsTopLevelFrame(IUnknown* browser, IDispatch* frame_disp);
+  void HandleBeforeNavigate2(IDispatch* pDisp, VARIANT* url, VARIANT* /*flags*/,
+                             VARIANT* target_frame, VARIANT* /*post_data*/,
+                             VARIANT* /*headers*/, VARIANT_BOOL* cancel);
 
-  volatile LONG ref_count_;
+  mutable LONG ref_count_;
   IUnknown* site_;
-  IWebBrowser2* web_browser_;
+  IUnknown* browser_; // IWebBrowser2 when available; kept as IUnknown for connection-point/lifecycle
+  IConnectionPoint* connection_point_;
   DWORD advise_cookie_;
   bool advised_;
+  uint32_t browser_instance_id_;
+  std::shared_ptr<NavigationRouter> router_;
+  std::mutex state_mu_;
 };
 
 } // namespace phase75

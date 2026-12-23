@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.20)
 project(IERebornPhase75 LANGUAGES CXX)
 
 if(NOT WIN32)
@@ -16,6 +16,7 @@ add_library(Phase75BhoSkeleton SHARED
   src/bho/ClassFactory.cpp
   src/bho/BhoExports.cpp
   src/bho/Phase75BhoSkeleton.def
+  src/router/NavigationRouter.cpp
 )
 target_include_directories(Phase75BhoSkeleton PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(Phase75BhoSkeleton PRIVATE ole32 oleaut32 shlwapi uuid)
@@ -24,6 +25,7 @@ add_executable(Phase75BhoTests
   tests/bho_skeleton_tests.cpp
   src/bho/RebornBHO.cpp
   src/bho/ClassFactory.cpp
+  src/router/NavigationRouter.cpp
 )
 target_include_directories(Phase75BhoTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(Phase75BhoTests PRIVATE ole32 oleaut32 shlwapi uuid)
@@ -34,4 +36,13 @@ add_executable(Phase75NavigationRouterTests
 )
 target_include_directories(Phase75NavigationRouterTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests")
+add_executable(Phase75BhoEventSinkTests
+  tests/bho_event_sink_tests.cpp
+  src/bho/RebornBHO.cpp
+  src/bho/ClassFactory.cpp
+  src/router/NavigationRouter.cpp
+)
+target_include_directories(Phase75BhoEventSinkTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(Phase75BhoEventSinkTests PRIVATE ole32 oleaut32 shlwapi uuid)
+
+message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests, Phase75BhoEventSinkTests")

@@ -1,4 +1,4 @@
-﻿name: Build Phase 7.5 IE Integration (compile/unit tests)
+name: Build Phase 7.5 IE Integration (compile/unit tests)
 
 on:
   push:
@@ -61,6 +61,15 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Missing $exe" }
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "Router tests failed" }
+
+      - name: Run BHO event sink tests (mocked COM)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "build/phase75-${{ matrix.arch }}/Release/Phase75BhoEventSinkTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "BHO event sink tests failed" }
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

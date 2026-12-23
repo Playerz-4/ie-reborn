@@ -1,12 +1,27 @@
 #include "bho/RebornBHO.h"
 #include "bho/BhoCom.h"
 #include <shlwapi.h>
+#include <oleauto.h>
+#include <new>
 
 namespace phase75 {
 
-RebornBHO::RebornBHO() : ref_count_(1), site_(nullptr), web_browser_(nullptr), advise_cookie_(0), advised_(false) { InterlockedIncrement(&g_server_objects); }
+RebornBHO::RebornBHO()
+    : ref_count_(1), site_(nullptr), browser_(nullptr), connection_point_(nullptr),
+      advise_cookie_(0), advised_(false), browser_instance_id_(0) {
+  InterlockedIncrement(&g_server_objects);
+}
 
-RebornBHO::~RebornBHO() { Detach(); InterlockedDecrement(&g_server_objects); }
+RebornBHO::RebornBHO(std::shared_ptr<NavigationRouter> router)
+    : ref_count_(1), site_(nullptr), browser_(nullptr), connection_point_(nullptr),
+      advise_cookie_(0), advised_(false), browser_instance_id_(0), router_(std::move(router)) {
+  InterlockedIncrement(&g_server_objects);
+}
+
+RebornBHO::~RebornBHO() {
+  Detach();
+  InterlockedDecrement(&g_server_objects);
+}
 
 STDMETHODIMP RebornBHO::QueryInterface(REFIID riid, void** ppv) {
   if (!ppv) return E_POINTER;
@@ -15,6 +30,8 @@ STDMETHODIMP RebornBHO::QueryInterface(REFIID riid, void** ppv) {
     *ppv = static_cast<IObjectWithSite*>(this);
   } else if (riid == IID_IOleCommandTarget) {
     *ppv = static_cast<IOleCommandTarget*>(this);
+  } else if (riid == IID_IDispatch || riid == DIID_DWebBrowserEvents2) {
+    *ppv = static_cast<IDispatch*>(this);
   } else {
     return E_NOINTERFACE;
   }
@@ -33,37 +50,266 @@ STDMETHODIMP_(ULONG) RebornBHO::Release() {
 }
 
 STDMETHODIMP RebornBHO::SetSite(IUnknown* pUnkSite) {
+  std::lock_guard<std::mutex> lock(state_mu_);
   Detach();
   if (!pUnkSite) return S_OK;
   site_ = pUnkSite;
   site_->AddRef();
-  // Query IWebBrowser2 for lifecycle/navigation hooks (actual wiring deferred/not activated).
-  site_->QueryInterface(IID_IWebBrowser2, reinterpret_cast<void**>(&web_browser_));
+  // Prefer IWebBrowser2, but accept any site that exposes IConnectionPointContainer for connection-point tests.
+  IWebBrowser2* wb = nullptr;
+  HRESULT hr = site_->QueryInterface(IID_IWebBrowser2, reinterpret_cast<void**>(&wb));
+  if (SUCCEEDED(hr) && wb) {
+    browser_ = wb; // QI AddRef'd (IUnknown base)
+  } else {
+    IConnectionPointContainer* cpc = nullptr;
+    hr = site_->QueryInterface(IID_IConnectionPointContainer, reinterpret_cast<void**>(&cpc));
+    if (SUCCEEDED(hr) && cpc) {
+      browser_ = cpc; // store as IUnknown base for sink connection
+    }
+  }
+  if (browser_) {
+    uintptr_t raw = reinterpret_cast<uintptr_t>(browser_);
+    browser_instance_id_ = static_cast<uint32_t>((raw ^ (raw >> 32)) & 0x7fffffffU);
+    if (browser_instance_id_ == 0) browser_instance_id_ = 1;
+    // Attempt connection-point subscription. Failure is non-fatal to SetSite (no activation claim).
+    (void)ConnectSink();
+  }
   return S_OK;
 }
 
 STDMETHODIMP RebornBHO::GetSite(REFIID riid, void** ppvSite) {
   if (!ppvSite) return E_POINTER;
   *ppvSite = nullptr;
+  std::lock_guard<std::mutex> lock(state_mu_);
   if (!site_) return E_FAIL;
   return site_->QueryInterface(riid, ppvSite);
 }
 
-STDMETHODIMP RebornBHO::QueryStatus(const GUID* /*pguidCmdGroup*/, ULONG cCmds, OLECMD prgCmds[], OLECMDTEXT* /*pCmdText*/) {
-  if (!prgCmds) return E_POINTER;
-  for (ULONG i = 0; i < cCmds; ++i) prgCmds[i].cmdf = OLECMDF_ENABLED;
-  return S_OK;
+STDMETHODIMP RebornBHO::QueryStatus(const GUID* /*pguidCmdGroup*/, ULONG /*cCmds*/, OLECMD[] /*prgCmds*/, OLECMDTEXT* /*pCmdText*/) {
+  return E_NOTIMPL;
 }
-
 STDMETHODIMP RebornBHO::Exec(const GUID* /*pguidCmdGroup*/, DWORD /*nCmdID*/, DWORD /*nCmdexecopt*/, VARIANT* /*pvaIn*/, VARIANT* /*pvaOut*/) {
   return E_NOTIMPL;
 }
 
-void RebornBHO::Detach() {
-  if (web_browser_) { web_browser_->Release(); web_browser_ = nullptr; }
-  if (site_) { site_->Release(); site_ = nullptr; }
-  advised_ = false;
+STDMETHODIMP RebornBHO::GetTypeInfoCount(UINT* pctinfo) {
+  if (!pctinfo) return E_POINTER;
+  *pctinfo = 0;
+  return S_OK;
+}
+STDMETHODIMP RebornBHO::GetTypeInfo(UINT /*iTInfo*/, LCID /*lcid*/, ITypeInfo** ppTInfo) {
+  if (ppTInfo) *ppTInfo = nullptr;
+  return E_NOTIMPL;
+}
+STDMETHODIMP RebornBHO::GetIDsOfNames(REFIID /*riid*/, LPOLESTR* /*rgszNames*/, UINT /*cNames*/, LCID /*lcid*/, DISPID* rgDispId) {
+  if (!rgDispId) return E_POINTER;
+  // We do not expose named members; sink is invoked by known DISPIDs.
+  return DISP_E_UNKNOWNNAME;
+}
+STDMETHODIMP RebornBHO::Invoke(DISPID dispIdMember, REFIID /*riid*/, LCID /*lcid*/, WORD /*wFlags*/,
+                                DISPPARAMS* pDispParams, VARIANT* /*pVarResult*/,
+                                EXCEPINFO* /*pExcepInfo*/, UINT* puArgErr) {
+  if (puArgErr) *puArgErr = 0;
+  if (dispIdMember != kDispIdBeforeNavigate2) {
+    return S_OK; // Ignore unrelated events.
+  }
+  if (!pDispParams || !pDispParams->rgvarg) {
+    return S_OK; // malformed; do not break caller
+  }
+  // BeforeNavigate2(pDisp, URL, Flags, TargetFrameName, PostData, Headers, Cancel)
+  // DISPPARAMS are passed in reverse order.
+  if (pDispParams->cArgs < 7) return S_OK;
+  VARIANT* cancel = &pDispParams->rgvarg[0];
+  VARIANT* headers = &pDispParams->rgvarg[1];
+  VARIANT* post_data = &pDispParams->rgvarg[2];
+  VARIANT* target_frame = &pDispParams->rgvarg[3];
+  VARIANT* flags = &pDispParams->rgvarg[4];
+  VARIANT* url = &pDispParams->rgvarg[5];
+  VARIANT* pdisp = &pDispParams->rgvarg[6];
+  (void)headers; (void)post_data; (void)flags;
+
+  IDispatch* frame_disp = nullptr;
+  if (pdisp->vt == VT_DISPATCH) {
+    frame_disp = pdisp->pdispVal;
+  } else if (pdisp->vt == (VT_DISPATCH | VT_BYREF) && pdisp->ppdispVal) {
+    frame_disp = *pdisp->ppdispVal;
+  } else {
+    // unsupported; ignore safely
+    return S_OK;
+  }
+
+  HandleBeforeNavigate2(frame_disp, url, flags, target_frame, post_data, headers,
+                        (cancel->vt == (VT_BOOL | VT_BYREF)) ? cancel->pboolVal : nullptr);
+  return S_OK;
+}
+
+bool RebornBHO::VariantToString(const VARIANT& v, std::wstring* out) {
+  if (!out) return false;
+  out->clear();
+  if (v.vt == VT_BSTR) {
+    if (!v.bstrVal) return false;
+    out->assign(v.bstrVal, SysStringLen(v.bstrVal));
+    return true;
+  }
+  if (v.vt == (VT_BSTR | VT_BYREF)) {
+    if (!v.pbstrVal || !*v.pbstrVal) return false;
+    out->assign(*v.pbstrVal, SysStringLen(*v.pbstrVal));
+    return true;
+  }
+  if (v.vt == (VT_VARIANT | VT_BYREF) && v.pvarVal) {
+    return VariantToString(*v.pvarVal, out);
+  }
+  return false;
+}
+
+bool RebornBHO::VariantToUrlString(const VARIANT& v, std::string* out) {
+  if (!out) return false;
+  out->clear();
+  std::wstring ws;
+  if (!VariantToString(v, &ws)) return false;
+  if (ws.empty()) return false;
+  int len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), static_cast<int>(ws.size()), nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return false;
+  std::string s(static_cast<size_t>(len), '\0');
+  int written = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), static_cast<int>(ws.size()), s.data(), len, nullptr, nullptr);
+  if (written != len) return false;
+  *out = std::move(s);
+  return true;
+}
+
+bool RebornBHO::IsTopLevelFrame(IUnknown* browser, IDispatch* frame_disp) {
+  if (!browser || !frame_disp) return false;
+  IUnknown* browser_unk = nullptr;
+  HRESULT hr = browser->QueryInterface(IID_IUnknown, reinterpret_cast<void**>(&browser_unk));
+  if (FAILED(hr) || !browser_unk) return false;
+  IUnknown* frame_unk = nullptr;
+  hr = frame_disp->QueryInterface(IID_IUnknown, reinterpret_cast<void**>(&frame_unk));
+  if (FAILED(hr) || !frame_unk) { browser_unk->Release(); return false; }
+  const bool same = (browser_unk == frame_unk);
+  frame_unk->Release();
+  browser_unk->Release();
+  return same;
+}
+
+void RebornBHO::HandleBeforeNavigate2(IDispatch* pDisp, VARIANT* url, VARIANT* /*flags*/,
+                                      VARIANT* target_frame, VARIANT* /*post_data*/,
+                                      VARIANT* /*headers*/, VARIANT_BOOL* cancel) {
+  // Never cancel unless the router explicitly authorizes routing to CEF.
+  if (!cancel) return; // cannot signal cancel safely
+  std::shared_ptr<NavigationRouter> router;
+  IUnknown* browser = nullptr;
+  uint32_t browser_instance = 0;
+  {
+    std::lock_guard<std::mutex> lock(state_mu_);
+    router = router_;
+    browser = browser_;
+    browser_instance = browser_instance_id_;
+  }
+  if (!router || !browser || browser_instance == 0) return;
+
+  if (!url) return;
+  std::string url_utf8;
+  if (!VariantToUrlString(*url, &url_utf8)) return;
+
+  std::wstring frame_name;
+  if (target_frame) (void)VariantToString(*target_frame, &frame_name);
+
+  const bool top_level = IsTopLevelFrame(browser, pDisp);
+  // Only top-level navigations are routed for now; frame navigations are left to browser.
+  if (!top_level) return;
+
+  NavigationEvent ev;
+  ev.browser_instance = browser_instance;
+  ev.url = url_utf8;
+  ev.is_top_level = top_level;
+  ev.target_frame = frame_name;
+  ev.tick_ms = GetTickCount64();
+
+  const RouterDecision decision = router->HandleBeforeNavigate2(ev);
+  if (decision.decision == RouteDecision::kCancelAndRouteToCef) {
+    // Router explicitly authorized routing to CEF host.
+    *cancel = VARIANT_TRUE;
+  }
+  // Otherwise leave Cancel unchanged.
+}
+
+HRESULT RebornBHO::ConnectSink() {
+  if (advised_) return S_OK; // prevent duplicate subscriptions
+  if (!browser_) return E_POINTER;
+  IConnectionPointContainer* cpc = nullptr;
+  HRESULT hr = browser_->QueryInterface(IID_IConnectionPointContainer, reinterpret_cast<void**>(&cpc));
+  if (FAILED(hr) || !cpc) return FAILED(hr) ? hr : E_NOINTERFACE;
+  IConnectionPoint* cp = nullptr;
+  hr = cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp);
+  cpc->Release();
+  cpc = nullptr;
+  if (FAILED(hr) || !cp) return FAILED(hr) ? hr : E_NOINTERFACE;
+  DWORD cookie = 0;
+  hr = cp->Advise(static_cast<IDispatch*>(this), &cookie);
+  if (FAILED(hr)) {
+    cp->Release();
+    return hr;
+  }
+  connection_point_ = cp; // keep ref
+  advise_cookie_ = cookie;
+  advised_ = true;
+  return S_OK;
+}
+
+HRESULT RebornBHO::DisconnectSink() {
+  if (!advised_) {
+    if (connection_point_) { connection_point_->Release(); connection_point_ = nullptr; }
+    advise_cookie_ = 0;
+    return S_OK;
+  }
+  HRESULT hr = S_OK;
+  if (connection_point_) {
+    hr = connection_point_->Unadvise(advise_cookie_);
+    connection_point_->Release();
+    connection_point_ = nullptr;
+  }
   advise_cookie_ = 0;
+  advised_ = false;
+  return hr;
+}
+
+void RebornBHO::Detach() {
+  // Assumes state_mu_ held by callers that need synchronization (SetSite); destructor also calls without lock.
+  (void)DisconnectSink();
+  if (browser_) {
+    browser_->Release();
+    browser_ = nullptr;
+  }
+  browser_instance_id_ = 0;
+  if (site_) {
+    site_->Release();
+    site_ = nullptr;
+  }
+}
+
+void RebornBHO::SetNavigationRouterForTest(std::shared_ptr<NavigationRouter> router) {
+  std::lock_guard<std::mutex> lock(state_mu_);
+  router_ = std::move(router);
+}
+
+HRESULT RebornBHO::AdviseBrowserForTest(IUnknown* browser) {
+  std::lock_guard<std::mutex> lock(state_mu_);
+  if (!browser) return E_POINTER;
+  if (advised_) return S_OK; // prevent duplicate subscription
+  // Detach any existing state first.
+  Detach();
+  // Keep browser as IUnknown; must support IConnectionPointContainer for this test helper.
+  browser_ = browser;
+  browser_->AddRef();
+  uintptr_t raw = reinterpret_cast<uintptr_t>(browser_);
+  browser_instance_id_ = static_cast<uint32_t>((raw ^ (raw >> 32)) & 0x7fffffffU);
+  if (browser_instance_id_ == 0) browser_instance_id_ = 1;
+  return ConnectSink();
+}
+
+HRESULT RebornBHO::UnadviseBrowserForTest() {
+  std::lock_guard<std::mutex> lock(state_mu_);
+  return DisconnectSink();
 }
 
 } // namespace phase75
