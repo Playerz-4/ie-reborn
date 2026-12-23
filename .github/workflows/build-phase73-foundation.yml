@@ -44,6 +44,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cmake --build Development/Phase73/build/${{ matrix.arch }} --config Release --parallel *>&1 | Tee-Object -FilePath Development/Phase73/build/logs/build-${{ matrix.arch }}.log
 
+      - name: Run source-level host tests (no renderer launch, no registry writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & Development/Phase73/build/${{ matrix.arch }}/Release/Phase73HostTests.exe *>&1 | Tee-Object -FilePath Development/Phase73/build/logs/host-tests-${{ matrix.arch }}.log
       - name: Verify DLL exports (no registration)
         shell: pwsh
         run: |
@@ -88,3 +93,4 @@ jobs:
           name: Phase73-foundation-${{ matrix.arch }}-logs
           path: Development/Phase73/build/logs/
           if-no-files-found: error
+
