@@ -363,3 +363,18 @@ Verified facts:
 
 Unresolved: Win11 genuine IE hosting proof, full third-party SBOM/codec/Widevine terms for selected renderer, named-pipe ACL/PID auth implementation, branch-specific Chromium toolchain, chosen BSD baseline (CEF 156 vs newer).
 Reports: Development/Phase73/reports/{CHROMIUM_CONTENT_SHELL_FEASIBILITY,REBORN_CLEAN_ROOM_EMBEDDER_REPORT,JADE_VEGA_COMPATIBILITY_REPORT,WINDOWS_11_COMPATIBILITY_REPORT,PER_USER_RENDERER_FEASIBILITY,CHROMIUM_EXTENSION_RUNTIME_FEASIBILITY,REBORN_RENDERER_ARCHITECTURE_COMPARISON,PHASE_7_3D1B_FINAL_REPORT}.md
+
+## 26. Phase 7.3D.2 - Clean-Room Renderer Baseline Selection (2026-12-23)
+
+**Status: INVESTIGATION ONLY — CEF_156_RECOMMENDED** (no download/build/install/launch; no registry changes)
+
+Selected baseline: **CEF 156 (branch 8078, Extended)** 156.0.35+gee5e2fa+chromium-156.0.8078.149 (CEF commit ee5e2fa6b9f1e76853dbb0e88f866bbbca58ee78, Chromium 156.0.8078.149 @ 9f3bdf990179fe1c34dbeb23fef51d8b854c6410). Local x86/x64 packages present; C2 CI pins official Spotify CDN SHA256s and builds with USE_SANDBOX=ON (PASS x86/x64, run 51281424269).
+
+Comparison (verified/estimated):
+- CEF 156: Win10+ deployment, BSD license + CREDITS present, sandbox bootstrap proven in C2, per-user file deployment feasible, x86/x64, best fit for existing VegaHost/VegaProcess/VegaLifecycle/BridgeProtocol/HostWindowContract with no redesign. Disadvantages: Extended support window ends per CEF schedule (last refresh Jan 4 2027); no genuine CRX/MV3 runtime; codec/Widevine redistribution review still needed.
+- Newer CEF: 160/8195 is Beta (newer but not stable); 158/8127 is legacy/unsupported; 156 is newest supported non-beta Extended branch. Upgrade path requires re-pin/SHA256/CI smoke.
+- Direct Chromium Content API: clean-room possible but very high build/CI/maintenance/security-integration cost; not feasible on current infra (no local MSVC; Chromium checkout too large for normal CI).
+
+Security/deployment: sandbox must remain enabled (no --no-sandbox); no Protected Mode/policy bypass; named-pipe OS ACL/PID auth still not implemented (no authenticated IPC claim); per-user %LOCALAPPDATA%\IE-Reborn\ layout feasible. Genuine IE Win11 ActiveX hosting remains separately unresolved/blocked (ASR C.3).
+
+Reports: Development/Phase73/reports/{CEF_156_BASELINE_REPORT,NEWER_CEF_BASELINE_REPORT,CHROMIUM_CONTENT_API_BASELINE_REPORT,RENDERER_SECURITY_COMPARISON,RENDERER_PER_USER_DEPLOYMENT_COMPARISON,RENDERER_EXTENSION_COMPATIBILITY_REPORT,RENDERER_LICENSE_AND_REDISTRIBUTION_COMPARISON,REBORN_RENDERER_INTERFACE_COMPATIBILITY,RENDERER_BUILD_AND_CI_FEASIBILITY,PHASE_7_3D2_FINAL_REPORT}.md
