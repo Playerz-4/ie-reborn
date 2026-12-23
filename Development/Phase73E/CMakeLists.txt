@@ -70,7 +70,7 @@ find_package(CEF REQUIRED)
 # Sandbox must remain enabled for runtime targets. Never use --no-sandbox.
 set(USE_SANDBOX ON CACHE BOOL "Chromium sandbox enabled" FORCE)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
