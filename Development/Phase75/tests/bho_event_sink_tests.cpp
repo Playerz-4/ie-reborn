@@ -28,6 +28,7 @@ class MockConnectionPoint;
 // Also answers IID_IWebBrowser2 queries with itself as IUnknown* (no IWebBrowser2 methods called by BHO).
 class MockBrowser : public IDispatch, public IConnectionPointContainer {
  public:
+  friend class MockConnectionPoint;
   MockBrowser();
 
   // IUnknown
@@ -216,13 +217,13 @@ void TestDispatchBasics() {
 void TestConnectionPointAdviseUnadvise() {
   MockBrowser* browser = new MockBrowser();
   auto* bho = new phase75::RebornBHO();
-  HRESULT hr = bho->AdviseBrowserForTest(browser);
+  HRESULT hr = bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser));
   EXPECT_HR(hr, S_OK);
   EXPECT_TRUE(bho->IsAdvised());
   EXPECT_TRUE(browser->AdviseCount() == 1);
   EXPECT_TRUE(bho->AdviseCookieForTest() == 123);
   // duplicate advise should not re-advise
-  hr = bho->AdviseBrowserForTest(browser);
+  hr = bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser));
   EXPECT_HR(hr, S_OK);
   EXPECT_TRUE(browser->AdviseCount() == 1);
   hr = bho->UnadviseBrowserForTest();
@@ -240,7 +241,7 @@ void TestFailedSubscription() {
   MockBrowser* browser = new MockBrowser();
   browser->SetFindConnectionPointResult(CONNECT_E_NOCONNECTION);
   auto* bho = new phase75::RebornBHO();
-  HRESULT hr = bho->AdviseBrowserForTest(browser);
+  HRESULT hr = bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser));
   EXPECT_TRUE(FAILED(hr));
   EXPECT_TRUE(!bho->IsAdvised());
   bho->Release();
@@ -251,7 +252,7 @@ void TestFailedAdvise() {
   MockBrowser* browser = new MockBrowser();
   browser->SetAdviseResult(E_ACCESSDENIED);
   auto* bho = new phase75::RebornBHO();
-  HRESULT hr = bho->AdviseBrowserForTest(browser);
+  HRESULT hr = bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser));
   EXPECT_TRUE(FAILED(hr));
   EXPECT_TRUE(!bho->IsAdvised());
   bho->Release();
@@ -265,7 +266,7 @@ void TestBeforeNavigate2RoutesAndCancels() {
     navCalls++; return url == "https://example.com/";
   });
   auto* bho = new phase75::RebornBHO(router);
-  HRESULT hr = bho->AdviseBrowserForTest(browser);
+  HRESULT hr = bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser));
   EXPECT_HR(hr, S_OK);
 
   VARIANT_BOOL cancel = VARIANT_FALSE;
@@ -287,7 +288,7 @@ void TestBeforeNavigate2InvalidUrlDoesNotCancel() {
   int navCalls = 0;
   auto router = std::make_shared<phase75::NavigationRouter>([&](uint32_t, const std::string&, std::string*) { navCalls++; return true; });
   auto* bho = new phase75::RebornBHO(router);
-  EXPECT_HR(bho->AdviseBrowserForTest(browser), S_OK);
+  EXPECT_HR(bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser)), S_OK);
   VARIANT_BOOL cancel = VARIANT_FALSE;
   BSTR url = SysAllocString(L"javascript:alert(1)");
   BSTR frame = SysAllocString(L"");
@@ -304,7 +305,7 @@ void TestDuplicateEventNoReroute() {
   auto router = std::make_shared<phase75::NavigationRouter>([&](uint32_t, const std::string&, std::string*) { navCalls++; return true; });
   router->SetDuplicateWindowMs(5000);
   auto* bho = new phase75::RebornBHO(router);
-  EXPECT_HR(bho->AdviseBrowserForTest(browser), S_OK);
+  EXPECT_HR(bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser)), S_OK);
 
   for (int i=0;i<2;i++) {
     VARIANT_BOOL cancel = VARIANT_FALSE;
@@ -324,7 +325,7 @@ void TestRouterFailureDoesNotCancel() {
   MockBrowser* browser = new MockBrowser();
   auto router = std::make_shared<phase75::NavigationRouter>([](uint32_t, const std::string&, std::string* err) { if(err)*err="no cef"; return false; });
   auto* bho = new phase75::RebornBHO(router);
-  EXPECT_HR(bho->AdviseBrowserForTest(browser), S_OK);
+  EXPECT_HR(bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser)), S_OK);
   VARIANT_BOOL cancel = VARIANT_FALSE;
   BSTR url = SysAllocString(L"https://example.com/");
   BSTR frame = SysAllocString(L"");
@@ -355,11 +356,11 @@ void TestMalformedInvokeParams() {
 void TestSetSiteRepeatedAndNull() {
   MockBrowser* browser = new MockBrowser();
   auto* bho = new phase75::RebornBHO();
-  EXPECT_HR(bho->SetSite(browser), S_OK);
+  EXPECT_HR(bho->SetSite(static_cast<IDispatch*>(browser)), S_OK);
   EXPECT_TRUE(bho->HasSite());
   EXPECT_TRUE(bho->IsAdvised());
   // repeated SetSite with same browser
-  EXPECT_HR(bho->SetSite(browser), S_OK);
+  EXPECT_HR(bho->SetSite(static_cast<IDispatch*>(browser)), S_OK);
   EXPECT_TRUE(bho->HasSite());
   // null site detaches
   EXPECT_HR(bho->SetSite(nullptr), S_OK);
@@ -376,8 +377,8 @@ void TestMultipleBrowserInstances() {
   auto router = std::make_shared<phase75::NavigationRouter>([&](uint32_t, const std::string&, std::string*) { navCalls++; return true; });
   auto* bho1 = new phase75::RebornBHO(router);
   auto* bho2 = new phase75::RebornBHO(router);
-  EXPECT_HR(bho1->AdviseBrowserForTest(b1), S_OK);
-  EXPECT_HR(bho2->AdviseBrowserForTest(b2), S_OK);
+  EXPECT_HR(bho1->AdviseBrowserForTest(static_cast<IDispatch*>(b1)), S_OK);
+  EXPECT_HR(bho2->AdviseBrowserForTest(static_cast<IDispatch*>(b2)), S_OK);
   EXPECT_TRUE(bho1->BrowserInstanceIdForTest() != bho2->BrowserInstanceIdForTest());
   VARIANT_BOOL c1 = VARIANT_FALSE; VARIANT_BOOL c2 = VARIANT_FALSE;
   BSTR u1 = SysAllocString(L"https://one.example/"); BSTR u2 = SysAllocString(L"https://two.example/");
@@ -397,7 +398,7 @@ void TestRedirectDifferentUrlSameBrowser() {
   int navCalls = 0;
   auto router = std::make_shared<phase75::NavigationRouter>([&](uint32_t, const std::string&, std::string*) { navCalls++; return true; });
   auto* bho = new phase75::RebornBHO(router);
-  EXPECT_HR(bho->AdviseBrowserForTest(browser), S_OK);
+  EXPECT_HR(bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser)), S_OK);
   VARIANT_BOOL c = VARIANT_FALSE;
   BSTR u1 = SysAllocString(L"https://example.com/start");
   BSTR u2 = SysAllocString(L"https://example.com/redirect");
@@ -416,7 +417,7 @@ void TestBrowserShutdownDuringNavigationCleanup() {
   MockBrowser* browser = new MockBrowser();
   auto router = std::make_shared<phase75::NavigationRouter>([](uint32_t, const std::string&, std::string*) { return true; });
   auto* bho = new phase75::RebornBHO(router);
-  EXPECT_HR(bho->AdviseBrowserForTest(browser), S_OK);
+  EXPECT_HR(bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser)), S_OK);
   EXPECT_TRUE(bho->IsAdvised());
   // Simulate browser shutdown: SetSite(nullptr) / detach
   EXPECT_HR(bho->SetSite(nullptr), S_OK);
@@ -440,7 +441,7 @@ void TestReferenceReleaseOnDestroy() {
   ULONG before = browser->RefCount();
   {
     auto* bho = new phase75::RebornBHO();
-    EXPECT_HR(bho->AdviseBrowserForTest(browser), S_OK);
+    EXPECT_HR(bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser)), S_OK);
     // browser ref held by bho
     EXPECT_TRUE(browser->RefCount() > before);
     bho->Release(); // Detach + destroy

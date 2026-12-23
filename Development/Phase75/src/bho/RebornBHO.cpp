@@ -68,7 +68,7 @@ STDMETHODIMP RebornBHO::SetSite(IUnknown* pUnkSite) {
     }
   }
   if (browser_) {
-    uintptr_t raw = reinterpret_cast<uintptr_t>(browser_);
+    const uint64_t raw = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(browser_));
     browser_instance_id_ = static_cast<uint32_t>((raw ^ (raw >> 32)) & 0x7fffffffU);
     if (browser_instance_id_ == 0) browser_instance_id_ = 1;
     // Attempt connection-point subscription. Failure is non-fatal to SetSite (no activation claim).
@@ -301,7 +301,7 @@ HRESULT RebornBHO::AdviseBrowserForTest(IUnknown* browser) {
   // Keep browser as IUnknown; must support IConnectionPointContainer for this test helper.
   browser_ = browser;
   browser_->AddRef();
-  uintptr_t raw = reinterpret_cast<uintptr_t>(browser_);
+  const uint64_t raw = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(browser_));
   browser_instance_id_ = static_cast<uint32_t>((raw ^ (raw >> 32)) & 0x7fffffffU);
   if (browser_instance_id_ == 0) browser_instance_id_ = 1;
   return ConnectSink();
