@@ -133,6 +133,16 @@ jobs:
             Write-Host "Runtime smoke outcome: $outcome (see runtime-smoke-${{ matrix.arch }}.log)"
           }
 
+      - name: Run host layout unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = "build\phase73e-${{ matrix.arch }}\Release\Phase73EHostLayoutTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing Phase73EHostLayoutTests.exe" }
+          & $exe 2>&1 | Tee-Object -FilePath build\logs\host-layout-tests-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Host layout unit tests failed with exit code $LASTEXITCODE" }
+
       - name: Run browser manager unit tests
         shell: pwsh
         run: |

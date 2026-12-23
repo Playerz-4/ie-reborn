@@ -129,6 +129,9 @@ endif()
 add_library(Phase73EHost SHARED
   src/host/Phase73EHostMain.cpp
   src/host/BrowserSmokeTest.cpp
+  src/host/BrowserHostWindow.cpp
+  src/host/BrowserHostLayout.cpp
+  src/host/BrowserHostController.cpp
   src/cef/CefLifecycleManager.cpp
   src/cef/CefRuntime.cpp
   src/browser/CefBrowserInstance.cpp
@@ -168,5 +171,16 @@ target_compile_definitions(Phase73EBrowserManagerTests PRIVATE ${PHASE73E_COMMON
 SET_EXECUTABLE_TARGET_PROPERTIES(Phase73EBrowserManagerTests)
 add_dependencies(Phase73EBrowserManagerTests libcef_dll_wrapper)
 target_link_libraries(Phase73EBrowserManagerTests PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+
+# ---- E.4 host layout unit tests (no CEF runtime needed) ----
+add_executable(Phase73EHostLayoutTests
+  tests/host_layout_tests.cpp
+  src/host/BrowserHostLayout.cpp
+)
+target_include_directories(Phase73EHostLayoutTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73EHostLayoutTests PRIVATE ${PHASE73E_COMMON_DEFS})
+if(OS_WINDOWS)
+  set_target_properties(Phase73EHostLayoutTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
+endif()
 
 message(STATUS "Phase73E: targets=Phase73ECefCheck,Phase73ELifecycleStateTests,Phase73EHost arch=${CMAKE_GENERATOR_PLATFORM} cef_root=${CEF_ROOT}")
