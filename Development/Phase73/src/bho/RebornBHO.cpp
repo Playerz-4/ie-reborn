@@ -2,6 +2,7 @@
 
 #include <OleAuto.h>
 #include <shlwapi.h>
+#include <sstream>
 
 namespace reborn::bho {
 
@@ -50,7 +51,10 @@ HRESULT RebornBHO::Connect() {
     if (!site_) return E_FAIL;
     HRESULT hr = site_->QueryInterface(IID_IWebBrowser2, reinterpret_cast<void**>(&browser_));
     if (FAILED(hr) || !browser_) return hr;
-    // TODO: identify tab (HWND/frame name). Per-tab routing uses tab_id_.
+    // Tab identity: use browser pointer value as stable-enough in-process id (prototype).
+    // Real integration should map to IE TabWindowClass HWND.
+    std::wstringstream ss; ss << L"tab-" << std::hex << reinterpret_cast<uintptr_t>(browser_);
+    tab_id_ = ss.str();
     IConnectionPointContainer* cpc = nullptr;
     hr = browser_->QueryInterface(IID_IConnectionPointContainer, reinterpret_cast<void**>(&cpc));
     if (SUCCEEDED(hr) && cpc) {
@@ -80,14 +84,40 @@ static std::wstring VariantToString(const VARIANT* v) {
     return L"";
 }
 
-HRESULT RebornBHO::HandleBeforeNavigate2(IDispatch* /*pDisp*/, VARIANT* url, VARIANT* cancel) {
+HRESULT RebornBHO::HandleBeforeNavigate2(IDispatch* pDisp, VARIANT* url, VARIANT* cancel) {
+    // Only handle top-level frame.
+    if (browser_ && pDisp) {
+        IUnknown* top = nullptr; IUnknown* disp = nullptr;
+        if (SUCCEEDED(browser_->QueryInterface(IID_IUnknown, reinterpret_cast<void**>(&top))) &&
+            SUCCEEDED(pDisp->QueryInterface(IID_IUnknown, reinterpret_cast<void**>(&disp)))) {
+            bool is_top = (top == disp);
+            top->Release(); disp->Release();
+            if (!is_top) return S_OK;
+        } else {
+            if (top) top->Release();
+            if (disp) disp->Release();
+        }
+    }
+
     std::wstring u = VariantToString(url);
     if (u.empty()) return S_OK;
-    // TODO: call NavigationRouter + issue NavigationTicket + forward to ActiveX/Bridge.
-    // For supported top-level http/https navigations: cancel Trident and route to Vega host.
-    // Source-only prototype: actual routing wiring done in integration milestone.
-    // When wired: if (routed) { if (cancel) { VariantClear(cancel); cancel->vt = VT_BOOL; cancel->boolVal = VARIANT_TRUE; } }
-    (void)cancel;
+    auto r = router_.route_for_tab(tab_id_.empty() ? L"tab-default" : tab_id_, u);
+    if (r.action == reborn::nav::RouteResult::Action::Ignore) return S_OK;
+
+    // Prepare handoff ticket before cancelling Trident navigation.
+    try {
+        auto ticket = tickets_.issue(tab_id_.empty() ? L"tab-default" : tab_id_, L"renderer-pending", r.url);
+        // TODO: send NAVIGATE(ticket, url) to ActiveX DocObject/VegaHost bridge.
+        // Only cancel when handoff is prepared.
+        (void)ticket;
+        if (cancel) {
+            VariantClear(cancel);
+            cancel->vt = VT_BOOL;
+            cancel->boolVal = VARIANT_TRUE;
+        }
+    } catch (...) {
+        // Do not cancel navigation if handoff cannot be prepared.
+    }
     return S_OK;
 }
 

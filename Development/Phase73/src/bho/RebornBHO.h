@@ -4,6 +4,8 @@
 #include <exdispid.h>
 #include <ocidl.h>
 #include <string>
+#include "../navigation/NavigationRouter.h"
+#include "../tickets/TicketStore.h"
 
 namespace reborn::bho {
 
@@ -40,6 +42,8 @@ private:
     IConnectionPoint* cp_ = nullptr;
     DWORD cookie_ = 0;
     std::wstring tab_id_;
+    reborn::nav::NavigationRouter router_;
+    reborn::tickets::TicketStore tickets_;
 };
 
 } // namespace reborn::bho
