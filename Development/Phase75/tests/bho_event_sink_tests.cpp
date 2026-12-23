@@ -150,9 +150,7 @@ STDMETHODIMP MockConnectionPoint::Unadvise(DWORD dwCookie) {
   return S_OK;
 }
 
-static void MakeBstrVariant(VARIANT* v, const wchar_t* s) {
-  VariantInit(v); v->vt = VT_BSTR; v->bstrVal = SysAllocString(s);
-}
+
 static void MakeBoolByRefVariant(VARIANT* v, VARIANT_BOOL* b) {
   VariantInit(v); v->vt = VT_BOOL | VT_BYREF; v->pboolVal = b;
 }
