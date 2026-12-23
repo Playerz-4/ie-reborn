@@ -7,6 +7,8 @@
 #include <exdisp.h>
 #include <string>
 #include <functional>
+#include <vector>
+#include <map>
 
 namespace companion {
 
@@ -25,6 +27,8 @@ class IEComController {
 
   bool AttachToFrame(HWND ie_frame);
   void Refresh();
+  // Poll IE browser objects for LocationURL changes (fallback when BeforeNavigate2 misses).
+  void PollLocationChanges();
   void Detach();
   void SetNavigateCallback(NavigateCallback cb) { on_navigate_ = std::move(cb); }
   void SetCommandCallback(CommandCallback cb) { on_command_ = std::move(cb); }
@@ -47,6 +51,8 @@ class IEComController {
   std::vector<DWORD> cookies_;
   std::vector<IEComSink*> sinks_;
   std::vector<IWebBrowser2*> browsers_;
+  std::map<IWebBrowser2*, std::wstring> last_seen_url_;
+  std::wstring last_routed_url_;
   NavigateCallback on_navigate_;
   CommandCallback on_command_;
   HWINEVENTHOOK win_event_hook_ = nullptr;

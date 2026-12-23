@@ -9,7 +9,6 @@
 #include <sstream>
 #include <vector>
 
-#include <oleacc.h>
 #pragma comment(lib, "Oleacc.lib")
 
 namespace companion {
@@ -27,15 +26,14 @@ bool IsNavigableUrl(const std::wstring& url) {
   if (url.rfind(L"about:", 0) == 0) return false;
   if (url.rfind(L"javascript:", 0) == 0) return false;
   if (url.rfind(L"res://", 0) == 0) return false;
+  // Allow http/https/file and other normal navigations.
   return true;
 }
 
 void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild,
-                           DWORD dwEventThread, DWORD dwmsEventTime) {
-  (void)dwEventThread; (void)dwmsEventTime;
+                           DWORD /*dwEventThread*/, DWORD /*dwmsEventTime*/) {
   if (event != EVENT_OBJECT_INVOKED) return;
   if (!g_com) return;
-  // Only handle events from IE process window tree.
   if (!hwnd) return;
   HWND root = GetAncestor(hwnd, GA_ROOT);
   if (root != g_com->ie_frame()) return;
@@ -52,17 +50,14 @@ void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject,
   acc->Release();
 
   if (n.empty()) return;
-  // Match common IE toolbar button names (EN locale; best-effort).
-  if (n == L"Back" || n == L"Back (Alt + Left Arrow)") {
-    LogLine("UIHOOK Back"); if (g_com) { /* callback */ }
-  }
-  // We'll dispatch via controller below.
-  if (g_com) {
-    if (n == L"Back" || n.find(L"Back") == 0) g_com->HandleCommand(IEComController::Command::Back);
-    else if (n == L"Forward" || n.find(L"Forward") == 0) g_com->HandleCommand(IEComController::Command::Forward);
-    else if (n == L"Refresh" || n.find(L"Refresh") == 0) g_com->HandleCommand(IEComController::Command::Refresh);
-    else if (n == L"Stop" || n.find(L"Stop") == 0) g_com->HandleCommand(IEComController::Command::Stop);
-  }
+  // Best-effort name matching (IE English UI; may vary by locale).
+  auto starts = [&](const wchar_t* prefix) {
+    return n.rfind(prefix, 0) == 0;
+  };
+  if (starts(L"Back")) g_com->HandleCommand(IEComController::Command::Back);
+  else if (starts(L"Forward")) g_com->HandleCommand(IEComController::Command::Forward);
+  else if (starts(L"Refresh")) g_com->HandleCommand(IEComController::Command::Refresh);
+  else if (starts(L"Stop")) g_com->HandleCommand(IEComController::Command::Stop);
 }
 }  // namespace
 
@@ -96,17 +91,23 @@ class IEComSink : public IDispatch {
   HRESULT STDMETHODCALLTYPE Invoke(DISPID dispIdMember, REFIID, LCID, WORD, DISPPARAMS* pDispParams,
                                    VARIANT* pVarResult, EXCEPINFO*, UINT*) override {
     if (dispIdMember == DISPID_BEFORENAVIGATE2 && pDispParams && pDispParams->cArgs >= 6) {
-      // Args are in reverse order: Cancel, Headers, PostData, Flags, URL, pDisp
+      // Args are in reverse order: Cancel, Headers, PostData, Flags, TargetFrameName, URL, pDisp
       VARIANT* vUrl = &pDispParams->rgvarg[pDispParams->cArgs - 2]; // URL
       VARIANT* vCancel = &pDispParams->rgvarg[0]; // Cancel
       std::wstring url;
-      if (vUrl && vUrl->vt == (VT_BYREF | VT_VARIANT) && vUrl->pvarVal && vUrl->pvarVal->vt == VT_BSTR) {
-        url = BstrToW(vUrl->pvarVal->bstrVal);
-      } else if (vUrl && vUrl->vt == VT_BSTR) {
-        url = BstrToW(vUrl->bstrVal);
+      if (vUrl) {
+        if (vUrl->vt == (VT_BYREF | VT_VARIANT) && vUrl->pvarVal) {
+          if (vUrl->pvarVal->vt == VT_BSTR) url = BstrToW(vUrl->pvarVal->bstrVal);
+        } else if (vUrl->vt == VT_BSTR) {
+          url = BstrToW(vUrl->bstrVal);
+        } else if (vUrl->vt == (VT_BYREF | VT_BSTR) && vUrl->pbstrVal) {
+          url = BstrToW(*vUrl->pbstrVal);
+        }
       }
       bool cancel = false;
-      if (owner_ && !url.empty()) owner_->HandleBeforeNavigate2(url, &cancel);
+      if (owner_ && !url.empty()) {
+        owner_->HandleBeforeNavigate2(url, &cancel);
+      }
       if (cancel && vCancel) {
         if (vCancel->vt == (VT_BYREF | VT_BOOL) && vCancel->pboolVal) {
           *vCancel->pboolVal = VARIANT_TRUE;
@@ -163,6 +164,13 @@ bool IEComController::AttachToFrame(HWND ie_frame) {
     // Match: advise this browser object (one per tab).
     browsers_.push_back(wb);
     if (!browser_) browser_ = wb; // non-owning alias to first
+
+    // Capture initial URL so we don't re-route it.
+    BSTR loc = nullptr;
+    if (SUCCEEDED(wb->get_LocationURL(&loc)) && loc) {
+      last_seen_url_[wb] = BstrToW(loc);
+      SysFreeString(loc);
+    }
 
     IConnectionPointContainer* cpc = nullptr;
     hr = wb->QueryInterface(IID_IConnectionPointContainer, (void**)&cpc);
@@ -241,6 +249,11 @@ void IEComController::Refresh() {
 
     browsers_.push_back(wb);
     if (!browser_) browser_ = wb;
+    BSTR loc = nullptr;
+    if (SUCCEEDED(wb->get_LocationURL(&loc)) && loc) {
+      last_seen_url_[wb] = BstrToW(loc);
+      SysFreeString(loc);
+    }
     IConnectionPointContainer* cpc = nullptr;
     hr = wb->QueryInterface(IID_IConnectionPointContainer, (void**)&cpc);
     if (SUCCEEDED(hr) && cpc) {
@@ -267,6 +280,31 @@ void IEComController::Refresh() {
   if (added > 0) { std::ostringstream out; out << "COM advised new count=" << added << " total=" << browsers_.size(); LogLine(out.str()); }
 }
 
+void IEComController::PollLocationChanges() {
+  // Fallback: if a browser navigated to a URL we didn't route via BeforeNavigate2
+  // (e.g. missed event / favorites path), detect it and route to Chromium.
+  if (!on_navigate_ || !ie_frame_ || !IsWindow(ie_frame_)) return;
+  for (auto* wb : browsers_) {
+    if (!wb) continue;
+    BSTR loc = nullptr;
+    if (FAILED(wb->get_LocationURL(&loc)) || !loc) continue;
+    std::wstring url = BstrToW(loc);
+    SysFreeString(loc);
+    auto it = last_seen_url_.find(wb);
+    std::wstring prev = (it == last_seen_url_.end()) ? L"" : it->second;
+    if (url == prev) continue;
+    last_seen_url_[wb] = url;
+    if (!IsNavigableUrl(url)) continue;
+    if (url == last_routed_url_) continue;
+    // Avoid re-routing our own bing normalization churn: only route when IE actually moved.
+    LogLineW(L"COM PollLocationChange url=" + url);
+    last_routed_url_ = url;
+    // Stop Trident from continuing and route to Chromium.
+    wb->Stop();
+    on_navigate_(url);
+  }
+}
+
 void IEComController::Detach() {
   if (win_event_hook_) { UnhookWinEvent(win_event_hook_); win_event_hook_ = nullptr; }
   if (g_com == this) g_com = nullptr;
@@ -283,6 +321,7 @@ void IEComController::Detach() {
   cps_.clear();
   cookies_.clear();
   browsers_.clear();
+  last_seen_url_.clear();
   browser_ = nullptr;
   ie_frame_ = nullptr;
 }
@@ -293,6 +332,7 @@ void IEComController::HandleBeforeNavigate2(const std::wstring& url, bool* cance
   if (!IsNavigableUrl(url)) return;
   LogLineW(L"COM BeforeNavigate2 url=" + url);
   if (on_navigate_) {
+    last_routed_url_ = url;
     *cancel = true;
     on_navigate_(url);
     LogLine("COM canceled Trident navigation and routed to Chromium");
@@ -313,9 +353,6 @@ bool IEComController::SetAddressBarText(const std::wstring& url) {
   EnumChildWindows(ie_frame_, [](HWND hwnd, LPARAM lp) -> BOOL {
     auto* c = reinterpret_cast<Ctx*>(lp);
     wchar_t cls[128] = {}; GetClassNameW(hwnd, cls, 128);
-    if (wcscmp(cls, L"Edit") != 0 && wcscmp(cls, L"Address Band Root") != 0) {
-      // keep scanning; IE may use different control classes
-    }
     if (wcscmp(cls, L"Edit") != 0) return TRUE;
     HWND parent = GetParent(hwnd);
     wchar_t pcls[128] = {}; wchar_t ptitle[256] = {};
@@ -337,6 +374,8 @@ bool IEComController::SetAddressBarText(const std::wstring& url) {
   int len = GetWindowTextLengthW(ctx.edit);
   std::wstring current(static_cast<size_t>(len), L'\0');
   if (len > 0) GetWindowTextW(ctx.edit, &current[0], len + 1);
+  // GetWindowTextW writes null terminator; trim it.
+  if (!current.empty() && current.back() == L'\0') current.pop_back();
   if (current == url) return true;
   SendMessageW(ctx.edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(url.c_str()));
   return true;

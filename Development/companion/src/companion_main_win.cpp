@@ -384,7 +384,10 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     g_initial_url = url;
     SetTimer(window.hwnd(), 0x4954 /*IT*/, 500, [](HWND, UINT, UINT_PTR, DWORD) {
       if (!g_tabs || !g_sync) return;
-      if (g_iecom) g_iecom->Refresh();
+      if (g_iecom) {
+        g_iecom->Refresh();
+        g_iecom->PollLocationChanges(); // fallback for missed BeforeNavigate2 (e.g. Favorites)
+      }
       auto live = IESyncController::EnumerateTabs(g_ie_frame);
       HWND active = IESyncController::FindActiveTab(g_ie_frame);
       if (live.empty() && active) live[active] = nullptr;
