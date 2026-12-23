@@ -1,0 +1,59 @@
+﻿name: Build IE Reborn Phase 7.3 Foundation (Compile-Only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Phase73 (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            cmake_arch: Win32
+          - arch: x64
+            cmake_arch: x64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Record toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path Development/Phase73/build/logs | Out-Null
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) { & $vswhere -latest -products * -property installationVersion | Tee-Object -FilePath Development/Phase73/build/logs/toolchain-${{ matrix.arch }}.log }
+          cmake --version | Tee-Object -FilePath Development/Phase73/build/logs/toolchain-${{ matrix.arch }}.log -Append
+
+      - name: Configure (CMake)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S Development/Phase73 -B Development/Phase73/build/${{ matrix.arch }} -A ${{ matrix.cmake_arch }} *>&1 | Tee-Object -FilePath Development/Phase73/build/logs/configure-${{ matrix.arch }}.log
+
+      - name: Build (Release, compile-only libs)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --build Development/Phase73/build/${{ matrix.arch }} --config Release --parallel *>&1 | Tee-Object -FilePath Development/Phase73/build/logs/build-${{ matrix.arch }}.log
+
+      - name: List outputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -Recurse Development/Phase73/build/${{ matrix.arch }} -Include *.lib,*.obj,*.exe | Select-Object FullName,Length | Format-Table -AutoSize | Tee-Object -FilePath Development/Phase73/build/logs/outputs-${{ matrix.arch }}.log
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phase73-foundation-${{ matrix.arch }}-logs
+          path: Development/Phase73/build/logs/
+          if-no-files-found: error

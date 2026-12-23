@@ -1,0 +1,230 @@
+﻿# PHASE 7.3 FINAL REPORT â€” CEF Browsing Integration (C2)
+
+**Date:** 2026-12-23  
+**Scope:** C2 companion (`IE-Reborn/Development/companion/`) only.  
+**No changes to:** `IE-Reborn/Original/`, C3, registry, BHO, IE/protected system files, sandbox settings.
+
+## 1. Existing problems discovered (from code + prior logs)
+
+- Manual IE address-bar navigation was only partially proven: COM `BeforeNavigate2` interception worked for programmatic `IWebBrowser2.Navigate`, but real GUI typing/Enter was not verified.
+- Favorites click crash was reported but root cause was not evidenced in logs; possible risk areas: COM sink variant handling, re-entrant callbacks, address-bar `WM_SETTEXT` while IE is busy/focused.
+- Back/Forward/Refresh/Stop were best-effort only (WinEventHook `EVENT_OBJECT_INVOKED` name match, English names); not GUI-verified.
+- Multi-tab browser-per-tab existed, but visual per-tab restore/switch correctness was not fully user-verified.
+- Address-bar sync could overwrite user input (guard existed for focus; needed to remain strict).
+- No fallback when `BeforeNavigate2` was missed (e.g. some Favorites/navigation paths).
+- No build/GUI test was possible in this session (no local VS toolchain; no interactive GUI verification performed here).
+
+## 2. Files changed (this session)
+
+- `Development/companion/src/companion_ie_com.h` â€” added `PollLocationChanges()`, URL-tracking state (`last_seen_url_`, `last_routed_url_`), vector/map includes.
+- `Development/companion/src/companion_ie_com.cpp` â€” hardened `BeforeNavigate2` URL/VARIANT extraction; removed unsafe SEH `__try/__except`; added initial URL capture; added `PollLocationChanges()` fallback (detects IE LocationURL changes, stops Trident, routes to Chromium); improved WinEventHook command name matching (`startsWith`); improved detach cleanup.
+- `Development/companion/src/companion_main_win.cpp` â€” timer now calls `PollLocationChanges()` after `Refresh()` (Favorites/missed-nav fallback); kept Bing normalization in navigation callback.
+
+Not changed: `Development/companion/src/companion_tab_manager.*`, `companion_ie_sync.*`, `companion_window.*`, `companion_handler.*`, CMake, workflows, C3, Original.
+
+## 3. Architecture implemented (C2, preserved)
+
+```text
+Genuine Internet Explorer (IEFrame)
+  â”œâ”€ original UI (address bar/buttons/tabs/favorites)  [unchanged]
+  â””â”€ ReB0rn C2 external companion (IERebornCompanion.exe, CEF sandboxed)
+       â”œâ”€ IESyncController: finds IEFrame/content/tab HWNDs, positions overlay
+       â”œâ”€ TabManager: one CEF browser per IE tab (TabWindowClass HWND key)
+       â”œâ”€ IEComController: ShellWindows/IWebBrowser2 hook
+       â”‚    â”œâ”€ BeforeNavigate2 -> cancel Trident nav -> route to CEF (Bing normalize)
+       â”‚    â”œâ”€ PollLocationChanges fallback -> Stop Trident -> route to CEF
+       â”‚    â””â”€ WinEventHook(EVENT_OBJECT_INVOKED) Back/Forward/Refresh/Stop (best-effort)
+       â””â”€ CEF browser(s) render webpages in overlay over IE content area
+```
+
+Navigation tickets (Jade-inspired, lightweight): per-browser last-seen URL + last-routed URL guards prevent duplicate re-routing loops; BeforeNavigate2 cancel is the primary ticket/commit point. (Not a full persistent ticket store.)
+
+## 4. Manual address-bar results
+
+| Test | Result | Evidence |
+|---|---|---|
+| Manually type URL in IE address bar + Enter | **Not tested** (this session) | No GUI test run. Code path: BeforeNavigate2 should catch; PollLocationChanges fallback added. Prior programmatic navigate was routed (Phase 7.3 logs). |
+| Manually type search query in IE address bar + Enter | **Not tested** | Same as above; `NormalizeUrlOrSearch()` converts non-domain text to `https://www.bing.com/search?q=...`. |
+| Programmatic COM Navigate (regression evidence) | **Passed (prior evidence)** | `phase73-multitab.log`: `https://en.wikipedia.org/wiki/Main_Page` canceled+routed to CEF, HTTP 200. |
+| Bing search URL routed (regression evidence) | **Passed (prior evidence)** | `phase73-1.log`: `https://www.bing.com/search?q=Minecraft` canceled+routed to CEF. |
+
+## 5. Back/Forward/Refresh/Stop results
+
+| Test | Result | Evidence |
+|---|---|---|
+| Back (IE toolbar) | **Not tested / partially implemented** | WinEventHook INVOKED name-prefix match implemented; CEF `GoBack()` called for active browser. No GUI evidence. |
+| Forward (IE toolbar) | **Not tested / partially implemented** | Same; `GoForward()`. |
+| Refresh (IE toolbar) | **Not tested / partially implemented** | Same; `Reload()`. |
+| Stop (IE toolbar) | **Not tested / partially implemented** | Same; `StopLoad()`. |
+
+Limitation: depends on accessible INVOKED events/name (English). If IE/Trident has no history because navigations are canceled, IE-native buttons may not emit usable events; CEF owns real history.
+
+## 6. Favorites results
+
+| Test | Result | Evidence |
+|---|---|---|
+| Click Favorite opens in CEF | **Not tested** | BeforeNavigate2 should catch; PollLocationChanges fallback added (stops Trident, routes URL). |
+| Favorites crash fixed | **Not verified** | Hardened COM variant handling and removed SEH; no repro/crash dump captured in this session. |
+
+## 7. Multi-tab results
+
+| Test | Result | Evidence |
+|---|---|---|
+| 3 tabs / independent CEF browsers | **Passed (prior smoke evidence)** | `phase73-multitab.log`: 3 tabs detected, 3 browsers created, 3 COM advises. |
+| Switch tabs shows correct page | **Partially implemented / not GUI-verified** | TabManager shows/hides active browser and resizes active browser; active tab detection by visible TabWindowClass. No manual visual confirmation this session. |
+| New tab creation | **Passed (prior smoke evidence)** | browser_id=4 created for new TabWindowClass. |
+| Tab close releases browser | **Partially observed** | Prune closed missing tab/browser in prior smoke log; full clean-close lifecycle not formally verified. |
+| Independent histories | **Implemented by design** | One CEF browser per tab; not GUI-verified. |
+
+## 8. Security and sandbox status
+
+- CEF sandbox/bootstrap preserved (`CEF_USE_BOOTSTRAP`, `no_sandbox=0`, sandbox_info required) â€” **unchanged**.
+- No `--no-sandbox`, no security-feature disabling.
+- No process injection, no DLL injection, no BHO, no registry modifications, no admin requirement.
+- No protected Windows/IE components modified.
+- COM hook uses out-of-process ShellWindows + `SetWinEventHook(WINEVENT_OUTOFCONTEXT)`.
+- Risk note: `PollLocationChanges()` calls `IWebBrowser2::Stop()` on navigated IE browser object (COM automation) to prevent Trident takeover; this is not injection/patching but does control the IE automation object.
+
+## 9. Remaining bugs / not verified
+
+- Real GUI manual address-bar typing + Enter (URL and plain search) not verified.
+- Favorites click/crash not reproduced/fixed with evidence.
+- IE toolbar Back/Forward/Refresh/Stop not GUI-verified.
+- Visual per-tab switching correctness not confirmed by user.
+- Minimize/restore explicit evidence not captured.
+- Close IE -> companion exits cleanly, no orphaned processes (not verified this session).
+- Trident may still momentarily start navigation before cancel (C2 limitation).
+- Locale-dependent command-name matching for WinEventHook.
+- Overlay/content-area only; not native in-process embed (C2 architectural limit).
+
+## 10. Logs/screenshots from actual GUI tests
+
+- **This session:** none (no build/GUI run performed).
+- **Prior evidence available:** `phase73-sync.log`, `phase73-nav.log`, `phase73-multitab.log`, `phase73-1.log` (referenced in `Documentation/PHASE7.3-IE-WINDOW-SYNCHRONIZATION.md`).
+
+## Mandatory test status summary
+
+| Test | Status |
+|---|---|
+| Manually type a URL | Not tested |
+| Manually type a search query | Not tested |
+| Press Back | Not tested |
+| Press Forward | Not tested |
+| Press Refresh | Not tested |
+| Press Stop | Not tested |
+| Click a Favorite | Not tested |
+| Switch tabs | Partially implemented / not GUI-verified |
+| Open three tabs | Passed (prior smoke) |
+| Close a tab | Partially observed (prior smoke) |
+| Navigate repeatedly | Partially passed (prior programmatic smoke) |
+| Minimize and restore IE | Partially observed (foreground hide/show prior); IsIconic not explicitly evidenced |
+
+## Completion statement
+
+**Not complete.** Code hardening/fallbacks were added for the reported navigation/Favorites/command issues, but no local build or real GUI verification was performed in this session. A GUI test pass on a built artifact is required before claiming the mandatory tests pass.
+
+## 13. Build & Real GUI Verification Session (2026-12-23, this environment)
+
+### Build result
+- **Status:** BLOCKED (local build not possible; CI not triggered)
+- **Local toolchain check:** cmake present (C:\Program Files\CMake\bin\cmake.exe); **no MSVC compiler/build tools** (cl.exe/msbuild not found; no VS 2022/Build Tools detected). CEF SDK sources/archives present under Development/cef/.
+- **CEF archive integrity (local):** SHA256 verified against workflow pins:
+  - cef64-full.tar.xz = F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE (matches)
+  - cef32-full.tar.xz =  B60D60A5C1CE71BE10C08E427756F45AFA6F3E118A353973FFAF6F9F4C2167C (matches)
+- **GitHub Actions:** workflow exists (.github/workflows/build-companion.yml, workflow_dispatch, windows-latest, x86+x64, pinned CEF SHA256). Not triggered from this session because workspace is not a configured git repo with GitHub Actions credentials here; no permissions were bypassed.
+- **Built artifacts for current modified source:** none found (no IERebornCompanion.exe produced locally).
+
+### Application launch / GUI tests
+- **IE availability:** C:\Program Files\Internet Explorer\iexplore.exe present (file version 11.00.26100.9168).
+- **Launch test:** NOT TESTED (no built companion artifact for current source).
+- **Manual GUI tests (address bar typing, Back/Forward/Refresh/Stop buttons, Favorites clicks, tab switching visuals, minimize/restore, close/cleanup):** NOT TESTED / BLOCKED — cannot build current source locally and cannot perform interactive human GUI verification from this agent session. Programmatic-only checks would not satisfy the report criteria.
+
+### Mandatory test results (this session)
+| Test | Status | Evidence |
+|---|---|---|
+| CEF companion builds successfully | BLOCKED | No local MSVC toolchain; CI not triggered |
+| Genuine IE Reborn launches | NOT TESTED | No built current artifact |
+| Manual address-bar URL typed + Enter | NOT TESTED | No GUI run |
+| Manual Bing search typed + Enter | NOT TESTED | No GUI run |
+| Back | NOT TESTED | No GUI run |
+| Forward | NOT TESTED | No GUI run |
+| Refresh | NOT TESTED | No GUI run |
+| Stop | NOT TESTED | No GUI run |
+| Favorites work without crashing | NOT TESTED | No GUI run |
+| Multiple tabs show correct webpages | NOT TESTED | No GUI run (prior smoke showed 3-tab browser creation only) |
+| Minimize/restore | NOT TESTED | No GUI run |
+| Shutdown leaves no orphaned processes | NOT TESTED | No GUI run |
+| CEF sandbox remains enabled | PASS (code/config) | CMake enforces USE_SANDBOX ON/CEF_USE_BOOTSTRAP; runtime requires sandbox_info; prior logs showed 
+o_sandbox=0 |
+
+### Bugs fixed in source (unbuilt/unverified)
+- Added IEComController::PollLocationChanges() fallback to route missed IE navigations (including possible Favorites paths) to CEF and stop Trident.
+- Hardened BeforeNavigate2 variant/URL handling.
+- Added duplicate-navigation guards.
+
+### Remaining problems
+- Build/GUI verification still required on a real built artifact.
+- All mandatory GUI behaviors remain unproven for the current source.
+- Back/Forward/Stop still depend on best-effort WinEventHook name matching.
+
+### Completion
+Phase 7.3 remains **INCOMPLETE**. Build+real GUI verification is blocked in this environment.
+
+## 14. GitHub Actions Build Results
+
+### Repository / workflow inspection
+- **Git repository (source of truth used):** `https://github.com/Playerz-4/ie-reborn` (GitHub repo). Local workspace `C:\Users\stum2017014310\IE-Reborn` is not a git repo; build was executed from GitHub repo per instruction.
+- **Workflow:** `.github/workflows/build-companion.yml`
+- **Trigger:** `workflow_dispatch` (manual)
+- **Permissions:** `contents: read`
+- **Runner/matrix:** `windows-latest`, x86 (`Win32`) and x64 (`x64`)
+- **CEF pin/verification:** official Spotify CDN CEF 156.0.35+gee5e2fa+chromium-156.0.8078.149; SHA256 pinned/verified (`x86 0B60D60A5C1CE71BE10C08E427756F45AFA6F3E118A353973FFAF6F9F4C2167C`, `x64 F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE`).
+- **Sandbox/build config:** `-DUSE_SANDBOX=ON -DUSE_ATL=OFF`; verify step checks PE arch/exports/runtime files/SHA256.
+
+### Source compiled
+- Branch: `phase73b-nav-fallback` (pushed with user authorization)
+- Commit: `fa1f0ca` — "Phase 7.3B: add COM location fallback and harden navigation routing"
+- Files included: `Development/companion/src/companion_ie_com.h`, `companion_ie_com.cpp`, `companion_main_win.cpp` (PollLocationChanges + BeforeNavigate2 hardening + duplicate-route guards).
+
+### Execution status
+- **Workflow run:** PASS — https://github.com/Playerz-4/ie-reborn/actions/runs/51281424269
+- **Date:** 2026-12-23 (GitHub Actions)
+- **Result:** `Companion (x64)` ✓ 3m47s, `Companion (x86)` ✓ 3m47s (all steps passed, including PE/exports/runtime/SHA256 verification)
+
+### Results
+| Architecture | Status | Artifact | Key files (size) | SHA256 (from build/hashes-*.txt) |
+|---|---|---|---|---|
+| x64 | PASS | `IERebornCompanion-x64` (192,501,005 bytes) | `IERebornCompanion.exe` (4,352,000 bytes), `IERebornCompanion.dll` (844,800 bytes) | exe `27bd482a2feeb8ebf785f496511b6ae0b0ce5461411f8df5c37a504873ec9d7d`, dll `87dd1b8f7af7530ee752e204d68bfbd6bee324cf3eee090027231222956b4fbb` |
+| x86 | PASS | `IERebornCompanion-x86` (170,316,334 bytes) | `IERebornCompanion.exe` (2,743,808 bytes), `IERebornCompanion.dll` (731,136 bytes) | exe `9e46bd166f92474451e29b3457331aac271324cf938ad4beb4757e381bdf5215`, dll `d6e6be0f789cd714c4017cdda0f36ca45d6122e0b21d3c8bc9478ee7a5df97cf` |
+
+Artifacts/logs downloaded locally to: `IE-Reborn/Development/build/gh-51281424269/` (includes full `build/hashes-x64.txt` / `build/hashes-x86.txt` and logs).
+
+### Build errors/fixes
+- No build errors. No workflow/security changes required.
+
+### Blockers
+- Build milestone complete for current source. **Phase 7.3 is still NOT complete**: real IE GUI verification remains mandatory (manual address bar typing + Enter, Bing search, Back/Forward/Refresh/Stop, Favorites click/no crash, 3-tab switching, minimize/restore, clean close/no orphaned CEF processes).
+
+
+## 15. Architecture Change Request Audit (Jade-style BHO + ActiveX DocObject + Vega) — 2026-12-23
+
+**Request:** replace C2 CEF overlay direction with Jade-style architecture (ReB0rn BHO + Navigation Router + Navigation Tickets + ActiveX DocObject + Vega Host + Vega + Bridge).
+
+**Audit result:** **BLOCKED / NOT IMPLEMENTED** (constraint conflict).
+
+- Existing C2 (CEF companion) remains intact and is the only built/partially-tested path. No C2 files replaced.
+- Jade-style BHO/ActiveX/DocObject/MIME/COM registration requires registry/COM registration and likely admin/Protected Mode configuration (per Development/C3/C3_FEASIBILITY_REPORT.md and C3_EXTENSION_FEASIBILITY.md).
+- This conflicts with established hard constraints: **no BHO, no DLL/process injection, no registry modifications, no COM registration, no admin privileges, no protected IE/system component modification, no sandbox disabling**.
+- Vega is also not proven extension-ready for the CRX/MV3 goal (C3-0/2 findings), and its license/provenance/build path is not approved.
+- Therefore Phase 7.3 cannot be switched to BHO+ActiveX+Vega in this environment without explicit constraint relaxation and approvals. No BHO/ActiveX/registry/COM registration was performed.
+
+**Status:** Implemented=NO, Built=NO, Tested=NO, Blocked=YES.
+
+## 16. Owner-Approved Architecture Change Acknowledgement (2026-12-23)
+
+- Project owner explicitly approved Jade-style Phase 7.3 direction: **BHO + Navigation Router + Navigation Tickets + ActiveX DocObject + Vega Host + Vega + Bridge**.
+- Installation policy (strict): **PER-USER ONLY** (HKCU/AppData where supported), **no HKLM**, **no admin**, no machine-wide config, no Protected Mode bypass.
+- Feasibility audit updated (see BHO_FEASIBILITY_REPORT.md, ACTIVEX_DOCOBJECT_REPORT.md, VEGA_INTEGRATION_REPORT.md, NAVIGATION_ROUTER_REPORT.md, PER_USER_INSTALLATION_REPORT.md, REBORN_ARCHITECTURE.md).
+- No major implementation started before audit. No registration performed on this machine. No Original/C2/C3 modified.
+
+Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED pending per-user feasibility proof + approved build/provenance**. C2 CEF path remains preserved and previously built.
