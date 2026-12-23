@@ -274,3 +274,15 @@ Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED
 - **Tests:** Python 19 PASS; C++ x86/x64 compile PASS (51293227524). COM activation/genuine IE runtime tests NOT RUN.
 
 **Phase 7.3C status: BLOCKED** (genuine IE activation not proven). Next safe step: build registerable per-user COM DLL artifacts (CI, no registration), get explicit per-test authorization, run reversible HKCU-only activation tests on controlled genuine-IE machine.
+
+## 19. Phase 7.3C.1 — COM DLL Packaging & Activation Prep (2026-12-23)
+
+**Scope:** package BHO/DocObject as registerable COM DLL artifacts (x86/x64), verify exports, add reversible HKCU-only registration utility. **No registry writes performed. No admin/HKLM/Vega. No Original/C2/C3 modified.**
+
+- Code: phase73c1-com-packaging (Playerz-4/ie-reborn). Added COM server infra (DllMain/GetClassObject/CanUnloadNow/Register/Unregister, class factory, module refcount, prototype CLSIDs), .def exports, shared DLL CMake targets, Phase73RegTest HKCU-only confirm-before-write utility.
+- CI build/export verification: https://github.com/Playerz-4/ie-reborn/actions/runs/51295073207 (**PASS** x86+x64). dumpbin confirmed machine type + 4 required exports for both DLLs.
+- Artifacts (SHA256): x64 RebornBHO.dll 70144B 83FD4C4D...28A3, x64 RebornDocObject.dll 25088B E984A9E...481B1, x86 RebornBHO.dll 61440B A522519...CBA8, x86 RebornDocObject.dll 20480B 5F86815...145D.
+- Python tests: 19 PASS.
+- Genuine IE runtime activation (BHO SetSite/DWebBrowserEvents2/BeforeNavigate2; DocObject in-place activation): **BLOCKED/UNVERIFIED** — no explicit per-test HKCU registration authorization; utility not executed.
+
+**Phase 7.3C.1 status: PARTIAL (packaging/exports BUILT). Runtime activation NOT proven.**
