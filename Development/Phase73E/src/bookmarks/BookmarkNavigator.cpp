@@ -1,4 +1,4 @@
-﻿#include "bookmarks/BookmarkNavigator.h"
+#include "bookmarks/BookmarkNavigator.h"
 
 namespace phase73e {
 
@@ -34,7 +34,7 @@ BookmarkOpenResult BookmarkNavigator::Validate(const BookmarkEntry& entry) {
   if (!IsValidBookmarkUrl(entry.url)) {
     // distinguish obvious malformed control-char cases
     for (unsigned char c : entry.url) {
-      if (c < 0x20 || c == 0x7f) {
+      if (c <= 0x20 || c == 0x7f) {
         r.ok = false; r.status = BookmarkOpenStatus::kMalformedData; r.message = "bookmark URL malformed"; return r;
       }
     }

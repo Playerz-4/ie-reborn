@@ -329,6 +329,20 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "invalid-scheme bookmark not rejected"; return result;
   }
+  // HTTP/HTTPS bookmark URL schemes accepted (real navigation attempt; load may fail offline but request must be accepted safely)
+  auto bmHttp = bookmarks.Open(c1.instance_id(), {"http bookmark", "http://127.0.0.1:1/"});
+  if (!bmHttp.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "http bookmark rejected: " + bmHttp.message; return result;
+  }
+  auto bmHttps = bookmarks.Open(c1.instance_id(), {"https bookmark", "https://127.0.0.1:1/"});
+  if (!bmHttps.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "https bookmark rejected: " + bmHttps.message; return result;
+  }
+  // recover to known good page
+  bookmarks.Open(c1.instance_id(), {"recover", urlB});
+  WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS"); }, 20000);
   // No browser instance exists
   auto bmNoInst = bookmarks.Open(99999, {"none", urlA});
   if (bmNoInst.ok || bmNoInst.status != BookmarkOpenStatus::kBrowserNotFound) {
