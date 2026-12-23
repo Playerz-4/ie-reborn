@@ -335,3 +335,17 @@ Branch phase73d-vega-host (51d53ca, 1ce6ddd). Component statuses:
 - Navigation integration: SOURCE-ONLY / PARTIALLY IMPLEMENTED (HostNavigationRequest + ticket field required, single-use ticket checks; no end-to-end navigation).
 
 Verification: Python 30 PASS (19 existing + 11 new); CI 51307077191 x86+x64 build + Phase73HostTests.exe PASS (phase73_host_tests_ok). No registry writes, no HKLM/admin, no sandbox disable, no Vega download, no Jade GPL-3.0 code copied. Phase 7.3C remains blocked by Defender ASR.
+
+## 24. Phase 7.3D.1A - Vega Source, Chromium Provenance and Licensing Audit (2026-12-23)
+
+**Status: CONDITIONALLY APPROVED - LICENSING REVIEW REQUIRED** (investigation/documentation only; no download, build, launch, or registry change)
+
+Verified from read-only local arkmage2/Jade research clone (HEAD 2de4f2ef6fc30bfd516f862fa65f651ee1e72487) + ChromiumDash:
+- Vega is NOT a standalone repo: it is Chromium 160.0.8166.0 (branch 8166, commit 2618d6374589d9c37d46949b0d3d19eca029e81a) content_shell.exe built with Jade's 26-patch set and staged as vega.exe.
+- Upstream: https://github.com/arkmage2/Jade (owner arkmage2, GPL-3.0, created/pushed 2026-12-20, not archived, tag Public_testing / Release 1.0.10).
+- Patches verified at manifest level (0001-chromium.patch 1013 paths; 25 dependency patches); adds ModernIEPipeClient, adblock, loopback, Flash, jade_legacy_x64; strips --no-sandbox and --ignore-certificate-errors.
+- Licenses: Jade LICENSE = GPLv3 (also MSI EULA); Chromium root LICENSE at exact commit = BSD-style 3-clause; no separate Vega license. GN enables proprietary_codecs=true, ffmpeg_branding="Chrome", enable_widevine=true; third-party/codec/CDM/excluded-binary licenses UNVERIFIED.
+- Jade upstream supports XP SP3-8.1 and explicitly blocks Windows 10/11; HKLM/Elevation Policy/Root CA installer patterns conflict with IE Reborn constraints.
+- ReB0rn compatibility documented (no interface changes): VegaHost.h, VegaProcess.h, VegaLifecycle.h, HostWindowContract.h, BridgeProtocol.h, HostNavigationRequest; launch guard preserved.
+- Decision rationale: provenance RESOLVED, licensing UNRESOLVED -> CONDITIONALLY APPROVED - LICENSING REVIEW REQUIRED (does not authorize download/integration). Phase 7.3E not started.
+- Reports: Development/Phase73/reports/{VEGA_REPOSITORY_IDENTIFICATION_REPORT,VEGA_CHROMIUM_PROVENANCE_REPORT,VEGA_LICENSE_AUDIT,VEGA_THIRD_PARTY_SBOM,VEGA_REDISTRIBUTION_ASSESSMENT,VEGA_ALTERNATIVES_COMPARISON,PHASE_7_3D1A_FINAL_REPORT}.md
