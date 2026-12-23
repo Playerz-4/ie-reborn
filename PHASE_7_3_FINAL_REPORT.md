@@ -431,3 +431,16 @@ Reports: `Development/Phase73E/reports/{CEF_INITIALIZATION_IMPLEMENTATION,CEF_SU
 - No IE integration, no external navigation, no registry writes, no `--no-sandbox` (sandbox/bootstrap ON), no C2/C3/Original/Phase73D/Jade GPL code changes.
 
 Reports: `Development/Phase73E/reports/{CEF_BROWSER_MANAGER_IMPLEMENTATION,CEF_BROWSER_INSTANCE_LIFECYCLE,CEF_BROWSER_CALLBACKS_REPORT,CEF_BROWSER_RENDERING_VERIFICATION,CEF_MULTIPLE_BROWSER_TEST_REPORT,CEF_BROWSER_X86_X64_BUILD_REPORT,PHASE_7_3E3_FINAL_REPORT}.md`
+
+## 31. Phase 7.3E.4 - Browser Host Integration and Window Management (2026-12-23)
+
+**Status: COMPLETE** (actual runtime implementation; HWND/resize/visibility/cleanup verified in CI; visual screenshots not captured)
+
+- Implemented reusable Win32 host container: `BrowserHostWindow` (real HWND create/show/hide/focus/resize/destroy), `BrowserHostLayout` (bounds calc), `BrowserHostController` (CEF child HWND attach, resize/WasResized, focus forwarding, visibility, close/cleanup).
+- Extended smoke test to 2 independent host windows + 2 CEF browsers on controlled local page: verified parent-child HWND, resize/layout match, visibility toggle, focus calls/HWND validity, JS title still observed, independent close/cleanup, CEF shutdown after close.
+- CI run `51352998848` SUCCESS (https://github.com/Playerz-4/ie-reborn/actions/runs/51352998848), commit `4155dc8`.
+- x86 158653223359 PASS; x64 158653222914 PASS. Smoke (both): `PASS: 2 host HWNDs, 2 CEF browsers (ids 1,2), parent-child HWND verified, resize verified (984x711), visibility toggled, focus calls ok, independent close/cleanup verified, JS title observed`.
+- Honesty: visual screenshot verification NOT TESTED (no CI screenshot capture). Focus foreground ownership not visually verified; focus API/HWND validity verified.
+- No IE integration, no nav controls/tabs/extensions, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no C2/C3/Original/Phase73D/Jade GPL changes.
+
+Reports: `Development/Phase73E/reports/{CEF_HOST_WINDOW_IMPLEMENTATION,CEF_HWND_INTEGRATION_REPORT,CEF_RESIZING_AND_LAYOUT_REPORT,CEF_FOCUS_AND_VISIBILITY_REPORT,CEF_MULTIPLE_HOST_TEST_REPORT,CEF_HOST_CLEANUP_REPORT,CEF_HOST_X86_X64_BUILD_REPORT,PHASE_7_3E4_FINAL_REPORT}.md`
