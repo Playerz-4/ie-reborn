@@ -459,3 +459,17 @@ Reports: `Development/Phase73E/reports/{CEF_HOST_WINDOW_IMPLEMENTATION,CEF_HWND_
 - No IE/BHO/ActiveX/DocObject integration, no address bar/tabs/bookmarks/extensions/profiles/IPC, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no Original/C2/C3/Phase73D/Jade GPL changes.
 
 Reports: `Development/Phase73E/reports/{BROWSER_NAVIGATION_IMPLEMENTATION,CEF_NAVIGATION_STATE_REPORT,CEF_BACK_FORWARD_REPORT,CEF_RELOAD_STOP_REPORT,CEF_NAVIGATION_ERROR_HANDLING,CEF_MULTIPLE_BROWSER_NAVIGATION_REPORT,CEF_NAVIGATION_RUNTIME_TEST_REPORT,CEF_NAVIGATION_X86_X64_BUILD_REPORT,PHASE_7_3E5_FINAL_REPORT}.md`
+
+## 33. Phase 7.3E.6 - Bookmark/Favorites Crash Fix (2026-12-23)
+
+**Status: BLOCKED** (original genuine-IE/C2 bookmark crash traced, not reproduced/fixed in frozen C2; Phase73E bookmark-safe navigation component implemented and CI-verified)
+
+- Reported symptom: opening a bookmark shows IE crashed-page notification (genuine IE context).
+- Investigation: no bookmark/favorites implementation exists in Phase73E/C3/Phase73/Phase73D. Only bookmark-related repo path found is C2 `Development/companion/src/companion_ie_com.cpp` `PollLocationChanges()` "missed event / favorites path" fallback (`wb->Stop()` then route to Chromium) — genuine IE/C2, frozen/out of scope.
+- Original crash reproduced: NO (no genuine IE/C2 runtime in CI; C2 GUI verification still incomplete). Root cause live-confirmed: NO (trace only).
+- Phase73E fix (real): added `src/bookmarks/BookmarkEntry.h`, `BookmarkNavigator.{h,cpp}` (validates URL/data; opens via existing `BrowserNavigationController`; rejects missing/malformed/invalid URL, unknown/closed/shutting-down browser; no bookmark data mutation). Added unit tests + real CEF runtime smoke extensions (valid file bookmark, multiple consecutive, after back/forward, while loading, missing/malformed/invalid scheme, HTTP/HTTPS request acceptance, no-instance, closed browser, after host destroyed, two independent instances).
+- CI run `51363325725` SUCCESS (https://github.com/Playerz-4/ie-reborn/actions/runs/51363325725), commit `45bfcf0`.
+- x86 job 158689019261 PASS; x64 job 158689018817 PASS. x64 smoke: `PASS: nav A->B->back->forward->reload->stop OK, URL/title tracked, invalid URL rejected, failed nav error observed, independent multi-browser nav ok, closed-browser nav rejected, bookmark open/validate/missing/malformed/closed/no-instance/multi-instance ok, resize/visibility/focus/cleanup ok (ids 1,2)`. x86 smoke exit/outcome: `BROWSER_SMOKE_EXIT_CODE=0`, `BROWSER_SMOKE_OUTCOME=success`.
+- No IE/BHO/ActiveX/DocObject integration, no registry writes, no `--no-sandbox`, sandbox/bootstrap ON, no Original/C2/C3/Phase73D/Jade GPL changes.
+
+Reports: `Development/Phase73E/reports/{BOOKMARK_CRASH_ROOT_CAUSE,BOOKMARK_NAVIGATION_FIX,BOOKMARK_URL_VALIDATION_REPORT,BOOKMARK_BROWSER_LIFECYCLE_REPORT,BOOKMARK_REGRESSION_TEST_REPORT,BOOKMARK_RUNTIME_TEST_REPORT,BOOKMARK_X86_X64_BUILD_REPORT,PHASE_7_3E6_FINAL_REPORT}.md`
