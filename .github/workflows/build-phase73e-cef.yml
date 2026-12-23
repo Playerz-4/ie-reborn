@@ -2,6 +2,12 @@ name: Build Phase 7.3E.1 CEF Dependency Integration
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - phase73e1-cef-dependency
+    paths:
+      - '.github/workflows/build-phase73e-cef.yml'
+      - 'Development/Phase73E/**'
 
 permissions:
   contents: read
