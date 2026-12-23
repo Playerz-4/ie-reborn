@@ -1,40 +1,30 @@
-# Phase 7.3C.3 BHO Runtime Report
+﻿# Phase 7.3C.3 BHO Runtime Report
 
-**Status:** BLOCKED / NOT EXECUTED (stopped at mandatory dry-run authorization checkpoint)
+**Status:** PREPARED — AWAITING USER AUTHORIZATION (no registry writes performed)
 
 ## Completed (safe)
-- Branch created: `phase73c3-bho-runtime`.
-- BHO DLLs inspected/verified (hash/export/arch/CLSID). Files copied to `%LOCALAPPDATA%\IE-Reborn\bin\x64|x86\RebornBHO.dll` (hash match).
-- Genuine IE observed running (IEFrame/COM available in Phase 7.3C). Current processes: 64-bit frame (15340) + 32-bit tab processes.
-- No registry writes performed.
+- Branch: `phase73c3-bho-runtime`.
+- BHO DLLs verified (CI 51295073207): x86/x64 exports+arch OK.
+- x86 BHO DLL copied to `%LOCALAPPDATA%\IE-Reborn\bin\x86\RebornBHO.dll` (SHA256 `A5225193FCE839DEF2C4DB6102D2FD98AF529BB7434A7A7B698C44592219CBA8`, 61440 bytes) — matches.
+- Phase73RegTest.exe (x86, CI 51298984268) copied to `%LOCALAPPDATA%\IE-Reborn\bin\x86\Phase73RegTest.exe` (SHA256 `5798A4519D2D17DCF09602E2682807FF35FE06294B3377D8C2D746D050B23F92`, 48128 bytes).
+- Source inspected: HKCU-only writes, no HKLM, no admin, explicit YES confirmation, cleanup limited to own keys.
+- Collision check (read-only): CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` absent in HKCU/HKLM CLSID/WOW6432Node/BHO.
+- Genuine IE process mix observed: 64-bit frame (pid 15340) + 32-bit tab processes.
+- Dry-run plan documented (see `BHO_REGISTRATION_DRY_RUN_REPORT.md`). Utility plan execution blocked by local policy (Access denied on unsigned exe); no registry writes occurred.
 
-## Dry-run registration plan (BHO only)
-
-**No apply performed. Explicit user authorization required before any registry write.**
-
-Target CLSID: `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` (no HKCU/HKLM collision found).
-
-Proposed HKCU keys/values (for selected DLL path):
+## Exact proposed HKCU entries (BHO only) — NOT APPLIED
 1. `HKCU\Software\Classes\CLSID\{D7A4B8C1-6D31-4F2A-9E55-100000000001}` (default) = `IE Reborn BHO (Phase73 prototype)`
-2. `HKCU\Software\Classes\CLSID\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\InprocServer32` (default) = `<selected DLL path>`
-3. `HKCU\Software\Classes\CLSID\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\InprocServer32` `ThreadingModel` = `Apartment`
+2. `...\InprocServer32` (default) = `C:\Users\stum2017014310\AppData\Local\IE-Reborn\bin\x86\RebornBHO.dll`
+3. `...\InprocServer32` `ThreadingModel` = `Apartment`
 4. `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\{D7A4B8C1-6D31-4F2A-9E55-100000000001}` (default) = `IE Reborn BHO (Phase73 prototype)`
 
-Cleanup (only these keys): delete InprocServer32 key, CLSID key, BHO key under HKCU.
+Cleanup would remove only keys 4,1,2 (the specific CLSID/BHO keys). No HKLM.
 
-## Safety checks
-- HKCU only: YES (code-reviewed). No HKLM. No admin. No machine-wide. No Protected Mode bypass.
-- Existing collisions: none found.
-- Unrelated entries preserved: cleanup targets only the listed CLSID/BHO keys.
-- Phase73RegTest.exe not available locally (only DLL/lib artifacts downloaded); plan above matches utility `plan` output logic.
+## Not performed (awaiting explicit authorization)
+- HKCU apply
+- IE BHO load/SetSite/DWebBrowserEvents2/BeforeNavigate2 runtime test
+- Cleanup execution
 
 ## Blockers
-- **Explicit per-test authorization not provided** (required before apply).
-- Process bitness is mixed (64-bit frame, 32-bit tabs). Must choose correct arch/registry view; wrong arch will fail to load.
-- No local Phase73RegTest.exe artifact downloaded; execution would need the built utility or an authorized manual equivalent.
-
-## Result
-- DLL verification: PASS
-- Registration apply: NOT EXECUTED
-- BHO load/SetSite/DWebBrowserEvents2/BeforeNavigate2: NOT EXECUTED
-- Cleanup: NOT EXECUTED (no apply)
+- Explicit user authorization required before any registry write.
+- Utility exe blocked by local policy; if authorized, apply may need an equivalent manual HKCU write using only the reviewed values (still requires explicit authorization) or an allowed execution path.

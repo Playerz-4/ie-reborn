@@ -310,3 +310,5 @@ Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED
 - **No apply performed.** No SetSite/DWebBrowserEvents2/BeforeNavigate2 runtime evidence.
 
 Blocker: explicit per-test authorization to write HKCU keys not provided; Phase73RegTest.exe not available locally from downloaded artifacts.
+
+Update (same phase, prep complete): dry-run plan documented, x86 DLL+utility hashes verified, collisions none. **Final status: PREPARED — AWAITING USER AUTHORIZATION.** No registry writes performed.
