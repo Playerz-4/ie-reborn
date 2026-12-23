@@ -311,8 +311,11 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     host2.Destroy(); host1.Destroy(); result.message = "bookmark while loading caused stuck state"; return result;
   }
   // ensure settles to B
-  bookmarks.Open(c1.instance_id(), {"settle B", urlB});
-  WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS"); }, 20000);
+  auto bmSettle = bookmarks.Open(c1.instance_id(), {"settle B", urlB});
+  if (!bmSettle.ok || !WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") && UrlContains(inst1, "phase73e_nav_b.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark settle failed"; return result;
+  }
 
   // Missing URL
   auto bmMissing = bookmarks.Open(c1.instance_id(), {"missing", ""});
@@ -344,8 +347,11 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     host2.Destroy(); host1.Destroy(); result.message = "https bookmark rejected: " + bmHttps.message; return result;
   }
   // recover to known good page
-  bookmarks.Open(c1.instance_id(), {"recover", urlB});
-  WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS"); }, 20000);
+  auto bmRecover = bookmarks.Open(c1.instance_id(), {"recover", urlB});
+  if (!bmRecover.ok || !WaitForCondition([&]() { return HasTitle(inst1, "IE Reborn Nav B JS") && UrlContains(inst1, "phase73e_nav_b.html"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = "bookmark recover after http/https failed"; return result;
+  }
   // No browser instance exists
   auto bmNoInst = bookmarks.Open(99999, {"none", urlA});
   if (bmNoInst.ok || bmNoInst.status != BookmarkOpenStatus::kBrowserNotFound) {
