@@ -1,0 +1,72 @@
+﻿name: Build Phase 7.5 IE Integration (compile/unit tests)
+
+on:
+  push:
+    branches: ["phase75-ie-integration"]
+    paths:
+      - "Development/Phase75/**"
+      - ".github/workflows/build-phase75-ie-integration.yml"
+  pull_request:
+    branches: ["phase75-ie-integration"]
+    paths:
+      - "Development/Phase75/**"
+      - ".github/workflows/build-phase75-ie-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-phase75:
+    name: Phase75 (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            cmake_arch: Win32
+          - arch: x64
+            cmake_arch: x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S Development/Phase75 -B build/phase75-${{ matrix.arch }} -A ${{ matrix.cmake_arch }}
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --build build/phase75-${{ matrix.arch }} --config Release --verbose
+
+      - name: Run BHO skeleton tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "build/phase75-${{ matrix.arch }}/Release/Phase75BhoTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "BHO tests failed" }
+
+      - name: Run navigation router tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "build/phase75-${{ matrix.arch }}/Release/Phase75NavigationRouterTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "Router tests failed" }
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase75-${{ matrix.arch }}
+          path: |
+            build/phase75-${{ matrix.arch }}/Release/*.exe
+            build/phase75-${{ matrix.arch }}/Release/*.dll
+          if-no-files-found: error
