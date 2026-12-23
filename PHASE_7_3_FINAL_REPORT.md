@@ -262,3 +262,15 @@ Current implementation status for Jade-style components: **UNIMPLEMENTED/BLOCKED
 
 ### Overall Phase 7.3 status
 - **INCOMPLETE / BLOCKED for real IE integration.** Compile foundation exists; genuine-IE per-user COM load/activation and Vega integration remain unproven.
+
+## 18. Phase 7.3C — Genuine IE COM Activation & Integration (2026-12-23)
+
+**Scope:** Stage A assessment + source-level handoff wiring. No HKCU/HKLM registration performed. No admin. No Vega. No Original/C2/C3 modified.
+
+- **Stage A (assessed):** Genuine IEFrame windows present and COM-accessible via ShellWindows/IWebBrowser2 (real IE windows observed). New iexplore.exe about:blank launch redirected to Edge in one test (environment caveat). See GENUINE_IE_AVAILABILITY_REPORT.md.
+- **Stage B/C (BHO/ActiveX activation):** NOT TESTED. No HKCU writes; no registerable COM DLL package; no explicit per-test registration authorization. See BHO_ACTIVATION_REPORT.md, ACTIVEX_ACTIVATION_REPORT.md, HKCU_COM_TEST_REPORT.md.
+- **Stage D (source integration):** BHO wired to C++ NavigationRouter + TicketStore; top-level BeforeNavigate2 route/ticket/cancel-only-after-handoff implemented. Compiles x86/x64 (run 51293227524). Runtime UNVERIFIED. See NAVIGATION_HANDOFF_REPORT.md.
+- **Stage E (DocObject/Bridge):** message validation only; real IPC transport/auth/ticket ownership/process identity and Vega launch NOT IMPLEMENTED. See IPC_INTEGRATION_REPORT.md.
+- **Tests:** Python 19 PASS; C++ x86/x64 compile PASS (51293227524). COM activation/genuine IE runtime tests NOT RUN.
+
+**Phase 7.3C status: BLOCKED** (genuine IE activation not proven). Next safe step: build registerable per-user COM DLL artifacts (CI, no registration), get explicit per-test authorization, run reversible HKCU-only activation tests on controlled genuine-IE machine.
