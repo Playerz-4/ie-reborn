@@ -11,6 +11,7 @@
 
 #include "cef/CefLifecycleManager.h"
 #include "cef/CefRuntime.h"
+#include "host/BrowserSmokeTest.h"
 
 namespace {
 
@@ -31,8 +32,9 @@ bool HasArg(int argc, wchar_t** argv, const wchar_t* name) {
 }
 
 void PrintUsage() {
-  std::cout << "Phase73EHost (Phase 7.3E.2 lifecycle host)\n";
+  std::cout << "Phase73EHost (Phase 7.3E lifecycle/browser host)\n";
   std::cout << "  --lifecycle-smoke   Configure+Initialize+Shutdown CEF (no browser, no navigation)\n";
+  std::cout << "  --browser-smoke     Real browser creation smoke test (host HWND, controlled page, no external nav)\n";
   std::cout << "  --print-config      Print default lifecycle config and exit\n";
   std::cout << "  --help              Show this help\n";
 }
@@ -108,14 +110,16 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
     return 0;
   }
 
-  if (!HasArg(argc, argv, L"--lifecycle-smoke")) {
-    std::cout << "Phase73EHost: no-op. Use --lifecycle-smoke to run CEF init/shutdown (no browser).\n";
+  const bool lifecycle_smoke = HasArg(argc, argv, L"--lifecycle-smoke");
+  const bool browser_smoke = HasArg(argc, argv, L"--browser-smoke");
+  if (!lifecycle_smoke && !browser_smoke) {
+    std::cout << "Phase73EHost: no-op. Use --lifecycle-smoke or --browser-smoke.\n";
     std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
     if (argv) LocalFree(argv);
     return 0;
   }
 
-  std::cout << "LIFECYCLE_SMOKE_START\n";
+  std::cout << (browser_smoke ? "BROWSER_SMOKE_START\n" : "LIFECYCLE_SMOKE_START\n");
   std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
 
   phase73e::LifecycleResult init = runtime.Initialize(sandbox_info);
@@ -123,9 +127,25 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
   std::cout << "init_message=" << init.message << "\n";
   std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
   if (!init.ok) {
-    std::cout << "LIFECYCLE_SMOKE_RESULT=FAIL\n";
+    std::cout << (browser_smoke ? "BROWSER_SMOKE_RESULT=FAIL\n" : "LIFECYCLE_SMOKE_RESULT=FAIL\n");
     if (argv) LocalFree(argv);
     return 10;
+  }
+
+  if (browser_smoke) {
+    phase73e::BrowserSmokeResult smoke = phase73e::RunBrowserSmokeTest();
+    std::cout << "browser_smoke_ok=" << (smoke.ok ? "1" : "0") << "\n";
+    std::cout << "browser_smoke_message=" << smoke.message << "\n";
+    if (!smoke.ok) {
+      // Best-effort shutdown after failure (no browser should remain; manager closes on failure paths).
+      phase73e::LifecycleResult shutdown = runtime.Shutdown();
+      std::cout << "shutdown_ok=" << (shutdown.ok ? "1" : "0") << "\n";
+      std::cout << "shutdown_message=" << shutdown.message << "\n";
+      std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
+      std::cout << "BROWSER_SMOKE_RESULT=FAIL\n";
+      if (argv) LocalFree(argv);
+      return 12;
+    }
   }
 
   phase73e::LifecycleResult shutdown = runtime.Shutdown();
@@ -133,12 +153,12 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
   std::cout << "shutdown_message=" << shutdown.message << "\n";
   std::cout << "state=" << phase73e::LifecycleStateName(runtime.state()) << "\n";
   if (!shutdown.ok) {
-    std::cout << "LIFECYCLE_SMOKE_RESULT=FAIL\n";
+    std::cout << (browser_smoke ? "BROWSER_SMOKE_RESULT=FAIL\n" : "LIFECYCLE_SMOKE_RESULT=FAIL\n");
     if (argv) LocalFree(argv);
     return 11;
   }
 
-  std::cout << "LIFECYCLE_SMOKE_RESULT=PASS\n";
+  std::cout << (browser_smoke ? "BROWSER_SMOKE_RESULT=PASS\n" : "LIFECYCLE_SMOKE_RESULT=PASS\n");
   if (argv) LocalFree(argv);
   return 0;
 }

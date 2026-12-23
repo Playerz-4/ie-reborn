@@ -122,14 +122,18 @@ if(OS_WINDOWS)
   set_target_properties(Phase73ELifecycleStateTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
 endif()
 
-# ---- E.2 host (bootstrap DLL + bootstrap.exe) ----
+# ---- E.2/E.3 host (bootstrap DLL + bootstrap.exe) ----
 # Real CEF lifecycle: CefExecuteProcess -> CefInitialize/CefShutdown.
-# No browser creation, no navigation. Sandbox via bootstrap.exe.
-# bootstrap.exe is copied as Phase73EHost.exe and loads Phase73EHost.dll (same base name).
+# E.3: real browser instance creation/close smoke (controlled local page only).
+# No IE integration, no external navigation, no registry. Sandbox via bootstrap.exe.
 add_library(Phase73EHost SHARED
   src/host/Phase73EHostMain.cpp
+  src/host/BrowserSmokeTest.cpp
   src/cef/CefLifecycleManager.cpp
   src/cef/CefRuntime.cpp
+  src/browser/CefBrowserInstance.cpp
+  src/browser/CefBrowserClient.cpp
+  src/browser/CefBrowserManager.cpp
 )
 target_include_directories(Phase73EHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
 target_compile_definitions(Phase73EHost PRIVATE ${PHASE73E_COMMON_DEFS})
@@ -151,5 +155,18 @@ add_custom_command(
           "${CEF_TARGET_OUT_DIR}/Phase73EHost.exe"
   VERBATIM
 )
+
+# ---- E.3 browser manager unit tests (guards/state; no real browser creation) ----
+add_executable(Phase73EBrowserManagerTests
+  tests/browser_manager_tests.cpp
+  src/browser/CefBrowserInstance.cpp
+  src/browser/CefBrowserManager.cpp
+  src/browser/CefBrowserClient.cpp
+)
+target_include_directories(Phase73EBrowserManagerTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
+target_compile_definitions(Phase73EBrowserManagerTests PRIVATE ${PHASE73E_COMMON_DEFS})
+SET_EXECUTABLE_TARGET_PROPERTIES(Phase73EBrowserManagerTests)
+add_dependencies(Phase73EBrowserManagerTests libcef_dll_wrapper)
+target_link_libraries(Phase73EBrowserManagerTests PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 
 message(STATUS "Phase73E: targets=Phase73ECefCheck,Phase73ELifecycleStateTests,Phase73EHost arch=${CMAKE_GENERATOR_PLATFORM} cef_root=${CEF_ROOT}")

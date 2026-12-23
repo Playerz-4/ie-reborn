@@ -93,7 +93,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
+          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost Phase73EBrowserManagerTests --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 
       - name: Run lifecycle unit tests (state machine)
@@ -133,6 +133,41 @@ jobs:
             Write-Host "Runtime smoke outcome: $outcome (see runtime-smoke-${{ matrix.arch }}.log)"
           }
 
+      - name: Run browser manager unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $exe = "build\phase73e-${{ matrix.arch }}\Release\Phase73EBrowserManagerTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing Phase73EBrowserManagerTests.exe" }
+          & $exe 2>&1 | Tee-Object -FilePath build\logs\browser-manager-tests-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Browser manager unit tests failed with exit code $LASTEXITCODE" }
+
+      - name: Run CEF browser smoke test (real browser creation, no external nav)
+        id: browser_smoke
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "build\phase73e-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase73EHost.exe'
+          if (-not (Test-Path $exe)) { throw "Missing Phase73EHost.exe" }
+          # Real browser creation + controlled local HTML load + JS title callback + close. No external nav.
+          & $exe --browser-smoke 2>&1 | Tee-Object -FilePath build\logs\browser-smoke-${{ matrix.arch }}.log
+          $code = $LASTEXITCODE
+          "BROWSER_SMOKE_EXIT_CODE=$code" | Tee-Object -FilePath build\logs\browser-smoke-${{ matrix.arch }}.log -Append
+          if ($code -ne 0) { throw "Browser smoke failed with exit code $code (reported honestly; sandbox not disabled)" }
+
+      - name: Record browser smoke outcome
+        if: always()
+        shell: pwsh
+        run: |
+          $outcome = '${{ steps.browser_smoke.outcome }}'
+          "BROWSER_SMOKE_OUTCOME=$outcome" | Tee-Object -FilePath build\logs\browser-smoke-outcome-${{ matrix.arch }}.txt
+          if ($outcome -ne 'success') {
+            Write-Host "Browser smoke outcome: $outcome (see browser-smoke-${{ matrix.arch }}.log)"
+          }
       - name: Validate binary architecture and outputs
         shell: pwsh
         run: |
