@@ -93,7 +93,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost Phase73EBrowserManagerTests --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
+          cmake --build build\phase73e-${{ matrix.arch }} --config Release --target Phase73ECefCheck Phase73ELifecycleStateTests Phase73EHost Phase73EBrowserManagerTests Phase73EHostLayoutTests --verbose 2>&1 | Tee-Object -FilePath build\logs\build-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 
       - name: Run lifecycle unit tests (state machine)
