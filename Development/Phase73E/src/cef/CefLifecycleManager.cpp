@@ -132,22 +132,20 @@ bool LifecycleStateMachine::Transition(LifecycleState next, std::string* error) 
 }
 
 bool LifecycleStateMachine::BeginConfigure(std::string* error) {
-  if (state_ == LifecycleState::kInitialized) {
-    return Transition(LifecycleState::kError, error); // will fail with invalid transition; mark duplicate
+  if (state_ == LifecycleState::kConfiguring || state_ == LifecycleState::kInitializing ||
+      state_ == LifecycleState::kInitialized) {
+    const std::string msg = "duplicate initialization rejected: already " + std::string(LifecycleStateName(state_));
+    if (error) *error = msg;
+    return false;
   }
   if (state_ == LifecycleState::kShutdown) {
     const std::string msg = "invalid transition: SHUTDOWN -> CONFIGURING (reinitialization after shutdown not supported)";
     if (error) *error = msg;
-    last_error_ = msg;
     return false;
   }
   if (state_ != LifecycleState::kUninitialized) {
-    std::string msg = "invalid transition: " + std::string(LifecycleStateName(state_)) + " -> CONFIGURING";
-    if (state_ == LifecycleState::kConfiguring || state_ == LifecycleState::kInitializing) {
-      msg = "duplicate initialization rejected: already " + std::string(LifecycleStateName(state_));
-    }
+    const std::string msg = "invalid transition: " + std::string(LifecycleStateName(state_)) + " -> CONFIGURING";
     if (error) *error = msg;
-    last_error_ = msg;
     return false;
   }
   return Transition(LifecycleState::kConfiguring, error);
