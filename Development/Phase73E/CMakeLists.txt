@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.21)
 
 project(IERebornPhase73E LANGUAGES CXX)
 
@@ -139,12 +139,19 @@ add_library(Phase73EHost SHARED
   src/browser/CefBrowserManager.cpp
   src/navigation/BrowserNavigationController.cpp
   src/bookmarks/BookmarkNavigator.cpp
+  src/search/SearchUrl.cpp
+  src/search/SearchProvider.cpp
+  src/search/SearchProviderManager.cpp
+  src/search/OpenSearchParser.cpp
+  src/search/SuggestionsParser.cpp
+  src/search/SuggestionsDropdownModel.cpp
+  src/search/SearchController.cpp
 )
 target_include_directories(Phase73EHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
 target_compile_definitions(Phase73EHost PRIVATE ${PHASE73E_COMMON_DEFS})
 SET_LIBRARY_TARGET_PROPERTIES(Phase73EHost)
 add_dependencies(Phase73EHost libcef_dll_wrapper)
-target_link_libraries(Phase73EHost PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+target_link_libraries(Phase73EHost PRIVATE libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} shell32)
 COPY_FILES("Phase73EHost" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES("Phase73EHost" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
 if(USE_SANDBOX)
@@ -214,6 +221,56 @@ if(OS_WINDOWS)
   set_target_properties(Phase73EHostLayoutTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
 endif()
 
+
+# ---- 7.4 search URL unit tests ----
+add_executable(Phase73ESearchUrlTests
+  tests/search_url_tests.cpp
+  src/search/SearchUrl.cpp
+)
+target_include_directories(Phase73ESearchUrlTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73ESearchUrlTests PRIVATE ${PHASE73E_COMMON_DEFS})
+if(OS_WINDOWS)
+  set_target_properties(Phase73ESearchUrlTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
+endif()
+
+# ---- 7.4 search provider manager tests ----
+add_executable(Phase73ESearchProviderManagerTests
+  tests/search_provider_manager_tests.cpp
+  src/search/SearchUrl.cpp
+  src/search/SearchProvider.cpp
+  src/search/SearchProviderManager.cpp
+)
+target_include_directories(Phase73ESearchProviderManagerTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73ESearchProviderManagerTests PRIVATE ${PHASE73E_COMMON_DEFS})
+if(OS_WINDOWS)
+  set_target_properties(Phase73ESearchProviderManagerTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
+endif()
+target_link_libraries(Phase73ESearchProviderManagerTests PRIVATE shell32)
+
+# ---- 7.4 OpenSearch parser tests ----
+add_executable(Phase73EOpenSearchParserTests
+  tests/opensearch_parser_tests.cpp
+  src/search/SearchUrl.cpp
+  src/search/SearchProvider.cpp
+  src/search/OpenSearchParser.cpp
+)
+target_include_directories(Phase73EOpenSearchParserTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73EOpenSearchParserTests PRIVATE ${PHASE73E_COMMON_DEFS})
+if(OS_WINDOWS)
+  set_target_properties(Phase73EOpenSearchParserTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
+endif()
+
+# ---- 7.4 suggestions parser + dropdown model tests ----
+add_executable(Phase73ESuggestionsParserTests
+  tests/suggestions_parser_tests.cpp
+  src/search/SuggestionsParser.cpp
+  src/search/SuggestionsDropdownModel.cpp
+)
+target_include_directories(Phase73ESuggestionsParserTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(Phase73ESuggestionsParserTests PRIVATE ${PHASE73E_COMMON_DEFS})
+if(OS_WINDOWS)
+  set_target_properties(Phase73ESuggestionsParserTests PROPERTIES LINK_FLAGS "/SUBSYSTEM:CONSOLE")
+endif()
 message(STATUS "Phase73E: targets=Phase73ECefCheck,Phase73ELifecycleStateTests,Phase73EHost arch=${CMAKE_GENERATOR_PLATFORM} cef_root=${CEF_ROOT}")
 
 

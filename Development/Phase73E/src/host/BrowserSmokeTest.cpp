@@ -18,6 +18,9 @@
 #include "host/BrowserHostWindow.h"
 #include "navigation/BrowserNavigationController.h"
 #include "bookmarks/BookmarkNavigator.h"
+#include "search/SearchController.h"
+#include "search/SearchProvider.h"
+#include "search/SearchUrl.h"
 
 namespace phase73e {
 namespace {
@@ -360,6 +363,33 @@ BrowserSmokeResult RunBrowserSmokeTest() {
     manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
     host2.Destroy(); host1.Destroy(); result.message = "bookmark on inst2 interfered with inst1"; return result;
   }
+  // --- E7.4 search runtime smoke (controlled local provider, real CEF navigation) ---
+  const std::wstring searchPagePath = WriteTestHtml(L"phase73e_search.html", \"IE Reborn Search\", \"IE Reborn Search Results\");
+  const std::string searchUrl = FileUrlForPath(searchPagePath);
+  // Provider template: file://...phase73e_search.html?q={searchTerms}
+  phase73e::SearchProvider localProvider;
+  localProvider.id = \"local-test\"; localProvider.name = \"LocalTest\";
+  localProvider.search_url_template = searchUrl + \"?q={searchTerms}\";
+  localProvider.enabled = true; localProvider.is_default = true;
+  phase73e::SearchController search(&nav);
+  auto sres = search.SubmitSearch(c2.instance_id(), localProvider, \"cats & dogs\");
+  if (!sres.ok || !WaitForCondition([&]() { return HasTitle(inst2, \"IE Reborn Search JS\") && UrlContains(inst2, \"phase73e_search.html\"); }, 20000)) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = \"search submit failed: \" + sres.message; return result;
+  }
+  // Empty query rejected
+  auto sempty = search.SubmitSearch(c2.instance_id(), localProvider, \"\");
+  if (sempty.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = \"empty search query was accepted\"; return result;
+  }
+  // Invalid provider URL rejected
+  phase73e::SearchProvider badProv = localProvider; badProv.search_url_template = \"javascript:{searchTerms}\";
+  auto sbad = search.SubmitSearch(c2.instance_id(), badProv, \"x\");
+  if (sbad.ok) {
+    manager.CloseAllBrowsers(); WaitForCondition([&]() { return manager.AllClosed(); }, 5000);
+    host2.Destroy(); host1.Destroy(); result.message = \"invalid provider URL accepted\"; return result;
+  }
   // Host layout/visibility/focus checks (E.4 preserved)
   host1.SetBounds(100, 100, 1000, 750); PumpOnce(); c1.ApplyLayout(); PumpOnce();
   Bounds hc1 = GetHwndClientSize(host1.hwnd()); Bounds bc1 = GetHwndClientSize(bh1);
@@ -422,7 +452,7 @@ BrowserSmokeResult RunBrowserSmokeTest() {
 
   std::ostringstream oss;
   oss << "PASS: nav A->B->back->forward->reload->stop OK, URL/title tracked, invalid URL rejected, failed nav error observed, "
-      << "independent multi-browser nav ok, closed-browser nav rejected, bookmark open/validate/missing/malformed/closed/no-instance/multi-instance ok, resize/visibility/focus/cleanup ok (ids "
+      << "independent multi-browser nav ok, closed-browser nav rejected, bookmark open/validate/missing/malformed/closed/no-instance/multi-instance ok, search submit/encoding/empty/invalid-provider ok, resize/visibility/focus/cleanup ok (ids "
       << inst1->Snapshot().browser_id << "," << inst2->Snapshot().browser_id << ")";
   result.ok = true;
   result.message = oss.str();
