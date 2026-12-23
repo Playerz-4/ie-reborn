@@ -349,3 +349,17 @@ Verified from read-only local arkmage2/Jade research clone (HEAD 2de4f2ef6fc30bf
 - ReB0rn compatibility documented (no interface changes): VegaHost.h, VegaProcess.h, VegaLifecycle.h, HostWindowContract.h, BridgeProtocol.h, HostNavigationRequest; launch guard preserved.
 - Decision rationale: provenance RESOLVED, licensing UNRESOLVED -> CONDITIONALLY APPROVED - LICENSING REVIEW REQUIRED (does not authorize download/integration). Phase 7.3E not started.
 - Reports: Development/Phase73/reports/{VEGA_REPOSITORY_IDENTIFICATION_REPORT,VEGA_CHROMIUM_PROVENANCE_REPORT,VEGA_LICENSE_AUDIT,VEGA_THIRD_PARTY_SBOM,VEGA_REDISTRIBUTION_ASSESSMENT,VEGA_ALTERNATIVES_COMPARISON,PHASE_7_3D1A_FINAL_REPORT}.md
+
+## 25. Phase 7.3D.1B - Windows Compatibility and Clean-Room Renderer Feasibility (2026-12-23)
+
+**Status: INVESTIGATION ONLY — CLEAN_ROOM_REBORN_EMBEDDER_RECOMMENDED** (no download/build/launch/integration; no registry changes)
+
+Verified facts:
+- Renderer runtime vs IE hosting are separate: Chromium/CEF-based renderer runtime is feasible/expected on Windows 11 (Windows 10+ baseline; CEF 156 already staged). Genuine IE desktop app is retired/unsupported on Win11 (COM-launched residual frame observed); IE ActiveX DocObject/BHO hosting remains UNRESOLVED/BLOCKED (ASR Event 1121 / no authorized HKCU registration test / no DocObject proof).
+- Official Chromium Content Shell: BSD-style Chromium source, sandboxed, per-user data dir possible, but raw Chromium build is very heavy (VS 2026+Win11 SDK+depot_tools+GN/Siso, ~100GB) and content_shell is a test embedder (no turnkey embedding/CRX runtime). Infra feasibility LOW on this machine.
+- Jade/Vega: GPL-3.0, Win10/11 explicitly blocked, HKLM/admin/Root-CA/Low-Rights-Elevation-Policy installer — INCOMPATIBLE with project constraints. Not approved.
+- Clean-room ReB0rn embedder (no Jade code; BSD Chromium/CEF base): best fit for existing VegaHost/VegaProcess/VegaLifecycle/BridgeProtocol/HostWindowContract and per-user/sandbox constraints; high effort but architecturally realistic. CEF 156 is the lowest-risk existing BSD baseline.
+- Extension runtime: no genuine CRX/MV2/MV3 runtime in Content Shell/CEF-alloy/Jade; //extensions embedder migration is active upstream but not turnkey. No fake extension support.
+
+Unresolved: Win11 genuine IE hosting proof, full third-party SBOM/codec/Widevine terms for selected renderer, named-pipe ACL/PID auth implementation, branch-specific Chromium toolchain, chosen BSD baseline (CEF 156 vs newer).
+Reports: Development/Phase73/reports/{CHROMIUM_CONTENT_SHELL_FEASIBILITY,REBORN_CLEAN_ROOM_EMBEDDER_REPORT,JADE_VEGA_COMPATIBILITY_REPORT,WINDOWS_11_COMPATIBILITY_REPORT,PER_USER_RENDERER_FEASIBILITY,CHROMIUM_EXTENSION_RUNTIME_FEASIBILITY,REBORN_RENDERER_ARCHITECTURE_COMPARISON,PHASE_7_3D1B_FINAL_REPORT}.md
