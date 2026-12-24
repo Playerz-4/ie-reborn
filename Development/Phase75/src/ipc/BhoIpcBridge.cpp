@@ -128,6 +128,14 @@ bool BhoIpcBridge::SendNavigationRequest(uint64_t ticket_id, uint32_t browser_in
   {
     std::lock_guard<std::mutex> l(mu_);
     if (in_flight_.count(ticket_id) != 0) return false; // duplicate request suppression
+    if (seen_tickets_.count(ticket_id) != 0) return false; // already sent/completed/failed
+  }
+  if (router_) {
+    const auto ticket = router_->Get(ticket_id);
+    if (!ticket.has_value()) return false;
+    if (ticket->state != TicketState::kCreated && ticket->state != TicketState::kRouted) {
+      return false;
+    }
   }
   IpcMessage msg;
   msg.type = MessageType::kNavigationRequest;
@@ -138,11 +146,13 @@ bool BhoIpcBridge::SendNavigationRequest(uint64_t ticket_id, uint32_t browser_in
   msg.payload = url; // protocol payload for navigation request is the URL
   {
     std::lock_guard<std::mutex> l(mu_);
+    if (in_flight_.count(ticket_id) != 0 || seen_tickets_.count(ticket_id) != 0) return false;
     if (!client_->SendAsync(msg)) {
       FailInFlightLocked("ipc unavailable", 0);
       if (router_) (void)router_->Fail(ticket_id, "ipc unavailable");
       return false;
     }
+    seen_tickets_.insert(ticket_id);
     InFlight rec;
     rec.browser_instance = browser_instance_id;
     rec.message_id = msg.message_id;

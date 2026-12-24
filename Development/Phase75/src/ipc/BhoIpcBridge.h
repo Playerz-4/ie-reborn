@@ -8,6 +8,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include "ipc/IpcAuth.h"
 #include "ipc/IpcClient.h"
 #include "router/NavigationRouter.h"
@@ -70,6 +71,7 @@ class BhoIpcBridge {
   std::atomic<bool> running_{false};
   mutable std::mutex mu_;
   std::unordered_map<uint64_t, InFlight> in_flight_;
+  std::unordered_set<uint64_t> seen_tickets_;
   std::condition_variable monitor_cv_;
   std::thread connect_thread_;
   std::thread monitor_thread_;

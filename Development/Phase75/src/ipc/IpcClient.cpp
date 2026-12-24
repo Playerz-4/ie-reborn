@@ -34,7 +34,10 @@ bool IpcClient::ReceiveMessage(uint32_t timeout_ms, IpcMessage* msg, std::string
   if (h == INVALID_HANDLE_VALUE || stop_.load()) return false;
   std::string frame;
   bool timed_out = false;
-  if (!PipeTransport::ReadFrame(h, &frame, timeout_ms, &timed_out, reason)) return false;
+  if (!PipeTransport::ReadFrame(h, &frame, timeout_ms, &timed_out, reason)) {
+    if (timed_out && reason) *reason = "timeout";
+    return false;
+  }
   return Deserialize(frame.data(), frame.size(), msg, reason);
 }
 
@@ -167,10 +170,11 @@ void IpcClient::ReaderLoop() {
   while (!stop_.load()) {
     IpcMessage msg;
     std::string reason;
-    // Long bounded read: avoids cancelling in-flight message-mode reads periodically
-    // while still allowing Stop()/Disconnect() to cancel via CancelIoEx.
-    if (!ReceiveMessage(std::max<uint32_t>(io_timeout_ms_, 30000), &msg, &reason)) {
+    // Poll in 1s slices so Stop()/Disconnect() is responsive even if CancelIoEx
+    // cannot interrupt a pending message-mode read on some pipe implementations.
+    if (!ReceiveMessage(1000, &msg, &reason)) {
       if (stop_.load()) break;
+      if (reason == "timeout") continue;
       FailConnection(reason.empty() ? "pipe disconnected" : reason);
       break;
     }

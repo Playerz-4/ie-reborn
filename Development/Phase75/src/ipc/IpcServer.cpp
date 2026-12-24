@@ -310,15 +310,29 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
 
   // 4. Authenticated, validated message loop.
   const uint64_t session_deadline = auth_now + policy_.session_ttl_ms;
+  uint64_t last_activity_ms = auth_now;
   while (running_.load()) {
     const uint64_t now = NowMs();
     if (now >= session_deadline) { BumpExpired(); break; }
+    const uint64_t idle_left = (last_activity_ms + policy_.idle_timeout_ms > now)
+                                   ? (last_activity_ms + policy_.idle_timeout_ms - now) : 0;
+    if (idle_left == 0) { BumpExpired(); break; }
     IpcMessage msg;
     reason.clear();
-    if (!ReceiveFrame(pipe, policy_.idle_timeout_ms, &msg, &reason)) {
+    const uint32_t slice = static_cast<uint32_t>(std::min<uint64_t>(idle_left, 1000));
+    bool timed_out = false;
+    std::string frame;
+    if (!PipeTransport::ReadFrame(pipe, &frame, slice, &timed_out, &reason)) {
+      if (timed_out && running_.load()) continue; // poll slice; keep waiting until idle deadline
       { std::lock_guard<std::mutex> l(mu_); last_error_ = "loop recv failed: " + reason; }
       break;
     }
+    if (!Deserialize(frame.data(), frame.size(), &msg, &reason)) {
+      { std::lock_guard<std::mutex> l(mu_); last_error_ = "loop decode failed: " + reason; }
+      BumpProtocol();
+      break;
+    }
+    last_activity_ms = NowMs();
     if (msg.session_id != session_id || !IsClientToServerType(msg.type) ||
         !MarkMessageSeen(session_id, msg.message_id) ||
         replay_.IsSessionExpired(session_id, NowMs())) {
