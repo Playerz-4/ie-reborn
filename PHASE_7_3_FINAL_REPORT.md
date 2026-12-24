@@ -570,3 +570,15 @@ Closest viable path (requires explicit authorization): HKCU per-user COM+BHO reg
 - Genuine IE BHO/DocObject activation remains **BLOCKED** (Phase 7.5.3B): no supported admin-free registry-free discovery; no registry/manifest/injection/ASR/UAC/policy bypass attempted.
 
 Reports (phase75-ie-integration): `Development/Phase75C/reports/{CEF_HOST_RUNTIME_IMPLEMENTATION,REBORN_ENGINE_RUNTIME_INTEGRATION,REBORN_NAVIGATION_RUNTIME_INTEGRATION,IPC_CEF_HOST_INTEGRATION,STANDALONE_BROWSER_INTERFACE_REPORT,PER_USER_DEPLOYMENT_REPORT,PROFILE_RUNTIME_INTEGRATION,RUNTIME_TEST_REPORT,PHASE_7_5_3C_FINAL_REPORT}.md`
+
+## 41. Phase 7.5.3D - Genuine IE BHO Activation & Full Integration (2026-12-24)
+
+**Status: BLOCKED (genuine IE activation) / PARTIAL (software integration, CI green)**
+
+- Baselines preserved: Phase 7.5.3A `7b69282`, Phase 7.5.3B `d79521c`, Phase 7.5.3C code `836df3c` / reports `8ee2c5a`, Section 40 `c071320`. Phase 7.5.3D commits (phase75-ie-integration): `8d0463b`, `c9af843`, `1cc630f`, `1b1b1a3`, `baec7ed`, `9779814`.
+- CI (x86+x64, both SUCCESS): Phase75 https://github.com/Playerz-4/ie-reborn/actions/runs/51602007484 (`baec7ed`); Phase75C https://github.com/Playerz-4/ie-reborn/actions/runs/51602007584 (`baec7ed`, includes real CEF host + authenticated IPC smoke, sandbox ON, controlled client).
+- Software work: audited current BHO (exports/CLSID/class factory/IObjectWithSite/IDispatch/DWebBrowserEvents2 connection point/Advise-Unadvise/BeforeNavigate2/top-level routing/ticket+IPC cleanup). Added per-user DPAPI bootstrap helper (`Phase75/src/ipc/IpcBootstrap.*`) and Phase75C host bootstrap publish/delete (`%LOCALAPPDATA%\IE-Reborn\ipc_bootstrap_v1.bin`, no registry writes). BHO auto-connect-on-SetSite experiment was reverted after CI crash to preserve existing test stability; bootstrap plumbing remains.
+- Genuine IE activation/runtime: **BLOCKED/NOT TESTED**. No supported admin-free no-registry-write IE BHO discovery method. HKCU per-user registration requires registry writes and explicit authorization; no registration attempted. No genuine IE BHO load, SetSite, Advise, real BeforeNavigate2, genuine IE-originated authenticated IPC, or visible IE->CEF webpage rendering was verified.
+- Security: no HKCU/HKLM writes, no ASR/Defender/UAC/policy bypass, no injection, no unauthenticated IPC fallback, no `--no-sandbox`.
+
+Reports (phase75-ie-integration): `Development/Phase753D/reports/{CURRENT_BHO_AUDIT,GENUINE_IE_ACTIVATION_REPORT,BHO_COM_RUNTIME_REPORT,BEFORENAVIGATE2_RUNTIME_REPORT,AUTHENTICATED_IPC_IE_INTEGRATION,CEF_HOST_NAVIGATION_INTEGRATION,VISIBLE_RENDERING_VERIFICATION,STABILITY_AND_REGRESSION_REPORT,STANDARD_USER_DEPLOYMENT_REPORT,PHASE_7_5_3D_FINAL_REPORT}.md`
