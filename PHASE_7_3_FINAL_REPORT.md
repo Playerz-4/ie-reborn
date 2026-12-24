@@ -582,3 +582,15 @@ Reports (phase75-ie-integration): `Development/Phase75C/reports/{CEF_HOST_RUNTIM
 - Security: no HKCU/HKLM writes, no ASR/Defender/UAC/policy bypass, no injection, no unauthenticated IPC fallback, no `--no-sandbox`.
 
 Reports (phase75-ie-integration): `Development/Phase753D/reports/{CURRENT_BHO_AUDIT,GENUINE_IE_ACTIVATION_REPORT,BHO_COM_RUNTIME_REPORT,BEFORENAVIGATE2_RUNTIME_REPORT,AUTHENTICATED_IPC_IE_INTEGRATION,CEF_HOST_NAVIGATION_INTEGRATION,VISIBLE_RENDERING_VERIFICATION,STABILITY_AND_REGRESSION_REPORT,STANDARD_USER_DEPLOYMENT_REPORT,PHASE_7_5_3D_FINAL_REPORT}.md`
+
+## 42. Phase 7.5.3E - Authorized BHO Registration & Genuine IE Activation (2026-12-24)
+
+**Status: PARTIAL / BLOCKED (registration authorization + local execution policy)**
+
+- Baselines preserved: 7.5.3A `7b69282`, 7.5.3B `d79521c`, 7.5.3C `836df3c`, 7.5.3D ledger `9ccfb3c`, Section 41 `af1bfac`. Phase 7.5.3E report commit: `e49f2c6` (phase75-ie-integration).
+- Actual attempts: IE present x64/x86 (11.00.26100.9168); x64 `iexplore.exe -Embedding` process observed (PID 27228) then cleaned up; `about:blank` handoff/no persistent process observed. Read-only registry confirmed ReB0rn CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` not registered (HKCU/HKLM/WOW6432Node). Actual `CoCreateInstance` -> `0x80040154 REGDB_E_CLASSNOTREG`. CI artifacts inspected: `Phase75BhoSkeleton.dll` x64 (0x8664) and x86 (0x014C) export `DllGetClassObject/DllCanUnloadNow/DllMain`, no DllRegisterServer. In-process DPAPI protect/unprotect round-trip PASS. Local downloaded CI EXE execution blocked once (`Access is denied`); not retried.
+- CI evidence (green): Phase75 https://github.com/Playerz-4/ie-reborn/actions/runs/51602007484, Phase75C https://github.com/Playerz-4/ie-reborn/actions/runs/51602007584 (x86+x64; controlled client IPC smoke, sandbox ON).
+- Blocked: no explicit authorization for HKCU-only registration (registry write). Therefore genuine IE BHO load / SetSite / DWebBrowserEvents2 / BeforeNavigate2 / genuine IE-originated IPC / visible IE->CEF rendering NOT TESTED.
+- Required next action (explicit authorization): HKCU-only per-user CLSID+InprocServer32(ThreadingModel=Apartment)+BHO key for named matching-bitness DLL path, with rollback and stop-on-ASR rule; no HKLM, no bypass.
+
+Reports (phase75-ie-integration): `Development/Phase753E/reports/{BHO_REGISTRATION_ANALYSIS,REGISTRATION_AUTHORIZATION_REPORT,BHO_DLL_ARTIFACT_VERIFICATION,GENUINE_IE_PROCESS_VERIFICATION,BHO_COM_ACTIVATION_REPORT,BHO_MODULE_LOADING_REPORT,GENUINE_IE_NAVIGATION_EVENTS,IE_TO_CEF_IPC_INTEGRATION,VISIBLE_RENDERING_VERIFICATION,PHASE_7_5_3E_FINAL_REPORT}.md`; ledger preserved at `Development/Phase753D/reports/EXECUTION_FIRST_TEST_LEDGER.md`.
