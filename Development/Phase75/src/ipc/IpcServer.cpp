@@ -266,7 +266,9 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
     cleanup();
     return;
   }
-  replay_.MarkSessionExpired(session_id, auth_now); // old sessions cannot be reused
+  // Retire this session ID after its TTL so old sessions cannot be reused,
+  // while leaving the freshly authenticated session active.
+  replay_.MarkSessionExpired(session_id, auth_now + policy_.session_ttl_ms);
 
   IpcMessage ready;
   ready.type = MessageType::kSessionReady;
