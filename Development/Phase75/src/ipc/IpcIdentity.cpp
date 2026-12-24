@@ -1,7 +1,6 @@
 #include "ipc/IpcIdentity.h"
 #include "ipc/IpcCrypto.h"
 #include <sddl.h>
-#include <aclapi.h>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -223,19 +222,13 @@ bool WriteBootstrapFile(const std::wstring& path, const BootstrapData& data) {
   PSECURITY_DESCRIPTOR sd = nullptr;
   SECURITY_ATTRIBUTES sa{};
   if (!CreateCustomSecurityAttributes(sddl, &sa, &sd)) return false;
-  HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, &sa, CREATE_ALWAYS,
+  // Remove any pre-existing file so the restrictive SECURITY_ATTRIBUTES DACL
+  // always applies to the newly created bootstrap file.
+  (void)DeleteFileW(path.c_str());
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, &sa, CREATE_NEW,
                          FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr);
   bool ok = false;
   if (h != INVALID_HANDLE_VALUE) {
-    // Enforce the restrictive DACL even if the file already existed.
-    BOOL dacl_present = FALSE;
-    PACL dacl = nullptr;
-    if (GetSecurityDescriptorDacl(sa.lpSecurityDescriptor, &dacl_present, &dacl, nullptr) &&
-        dacl_present && dacl) {
-      (void)SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
-                                  DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                                  nullptr, nullptr, dacl, nullptr);
-    }
     DWORD off = 0;
     ok = TRUE == WriteFile(h, body.data(), static_cast<DWORD>(body.size()), &off, nullptr) &&
          off == body.size();
