@@ -22,7 +22,7 @@ int main() {
   CHECK("ticket exists and is routed", t.has_value() && t->state == phase75::TicketState::kRouted);
   CHECK("ticket URL matches", t.has_value() && t->url == "https://example.com/");
 
-  CHECK("complete ticket", router->Complete(d.ticket_id));
+  CHECK("complete ticket", router->Complete(d.ticket_id).ok);
   auto t2 = router->Get(d.ticket_id);
   CHECK("ticket completed", t2.has_value() && t2->state == phase75::TicketState::kCompleted);
 
@@ -35,3 +35,4 @@ int main() {
   std::cout << "FAILURES=" << g_fail << "\n";
   return 1;
 }
+

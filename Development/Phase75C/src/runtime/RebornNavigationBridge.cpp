@@ -41,7 +41,7 @@ uint64_t RebornNavigationBridge::NavigateNewTicket(uint32_t browser_instance_id,
   ev.tick_ms = GetTickCount64();
   const auto decision = router_->HandleBeforeNavigate2(ev);
   if (decision.decision != phase75::RouteDecision::kCancelAndRouteToCef || decision.ticket_id == 0) {
-    if (error) *error = decision.reason.empty() ? "router rejected navigation" : decision.reason;
+    if (error) *error = decision.message.empty() ? "router rejected navigation" : decision.message;
     return 0;
   }
   std::string nav_err;
@@ -70,11 +70,14 @@ bool RebornNavigationBridge::NavigateExistingTicket(uint64_t ticket_id, uint32_t
 }
 
 bool RebornNavigationBridge::CompleteTicket(uint64_t ticket_id) {
-  return router_ ? router_->Complete(ticket_id) : false;
+  if (!router_) return false;
+  return router_->Complete(ticket_id).ok;
 }
 
 bool RebornNavigationBridge::FailTicket(uint64_t ticket_id, const std::string& reason) {
-  return router_ ? router_->Fail(ticket_id, reason) : false;
+  if (!router_) return false;
+  return router_->Fail(ticket_id, reason).ok;
 }
 
 } // namespace phase75c
+
