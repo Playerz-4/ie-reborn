@@ -460,7 +460,8 @@ void TestStressSequentialConcurrentAndRestarts() {
     });
   }
   for (auto& t : workers) t.join();
-  SleepMs(300);
+  for (int i = 0; i < 100 && s.host->ProcessedRequestsForTest() < 18; ++i) SleepMs(20);
+  for (int i = 0; i < 100 && s.bridge->InFlightCountForTest() != 0; ++i) SleepMs(20);
   EXPECT(s.host->ProcessedRequestsForTest() == 18);
   EXPECT(s.bridge->InFlightCountForTest() == 0);
 
@@ -512,4 +513,5 @@ int main() {
             << " (" << g_checks << " checks, " << g_failures << " failures)\n";
   return g_failures == 0 ? 0 : 1;
 }
+
 
