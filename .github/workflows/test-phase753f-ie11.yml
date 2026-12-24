@@ -78,8 +78,8 @@ jobs:
           }
           "===IE COM CLSIDS (read-only) ===" | Tee-Object -FilePath $log -Append
           foreach($name in @('InternetExplorer.Application','Shell.Explorer','htmlfile')){
-            try { $t=[type]::GetTypeFromProgID($name); if($t){ "PROGID=$name CLSID=$($t.GUID)"; } else { "PROGID=$name CLSID=<null>" } } catch { "PROGID=$name ERROR=$_" }
-          } | Tee-Object -FilePath $log -Append
+            try { $t=[type]::GetTypeFromProgID($name); if($t){ "PROGID=$name CLSID=$($t.GUID)" | Tee-Object -FilePath $log -Append } else { "PROGID=$name CLSID=<null>" | Tee-Object -FilePath $log -Append } } catch { "PROGID=$name ERROR=$_" | Tee-Object -FilePath $log -Append }
+          }
           "===EDGE IE MODE / BHO RELATED===" | Tee-Object -FilePath $log -Append
           foreach($k in @('HKLM:\SOFTWARE\Policies\Microsoft\Edge','HKLM:\SOFTWARE\Microsoft\Edge')){
             "KEY=$k EXISTS=$(Test-Path $k)" | Tee-Object -FilePath $log -Append
@@ -161,3 +161,4 @@ jobs:
           name: phase753f-audit-${{ matrix.arch }}
           path: build/phase753f/*
           if-no-files-found: warn
+
