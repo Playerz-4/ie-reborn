@@ -89,3 +89,18 @@ message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75Nav
 
 
 
+
+# Phase 7.5.3I: ATL-based BHO + separate ActiveX DocObject (clean-room).
+option(PHASE75_BUILD_ATL_IE_INTEGRATION "Build Phase 7.5.3I ATL BHO + DocObject" OFF)
+if(PHASE75_BUILD_ATL_IE_INTEGRATION)
+  add_library(Phase75AtlIeIntegration SHARED
+    src/atl/AtlBho.cpp
+    src/atl/AtlDocObject.cpp
+    src/atl/AtlModule.cpp
+    src/atl/Phase75AtlIeIntegration.def
+  )
+  target_include_directories(Phase75AtlIeIntegration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(Phase75AtlIeIntegration PRIVATE Phase75IpcCore)
+  target_compile_definitions(Phase75AtlIeIntegration PRIVATE _ATL_NO_AUTOMATIC_NAMESPACE)
+endif()
+

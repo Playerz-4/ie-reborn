@@ -1,0 +1,80 @@
+﻿name: Build Phase 7.5.3I ATL IE Integration (no registry writes)
+
+on:
+  push:
+    branches: ["phase75-ie-integration"]
+    paths:
+      - "Development/Phase75/**"
+      - "Development/Phase753I/**"
+      - ".github/workflows/build-phase753i-atl.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-atl:
+    name: Phase753I ATL (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            cmake_arch: Win32
+          - arch: x64
+            cmake_arch: x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S Development/Phase75 -B build/phase753i-${{ matrix.arch }} -A ${{ matrix.cmake_arch }} -DPHASE75_BUILD_ATL_IE_INTEGRATION=ON
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --build build/phase753i-${{ matrix.arch }} --config Release --verbose
+
+      - name: Verify outputs and exports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = "build/phase753i-${{ matrix.arch }}/Release/Phase75AtlIeIntegration.dll"
+          if (-not (Test-Path $dll)) { throw "Missing $dll" }
+          $bytes=[System.IO.File]::ReadAllBytes($dll)
+          $peoff=[BitConverter]::ToInt32($bytes,0x3C); $machine=[BitConverter]::ToUInt16($bytes,$peoff+4)
+          $sha=(Get-FileHash $dll -Algorithm SHA256).Hash
+          "DLL=$dll"; "SHA256=$sha"; "MACHINE=0x{0:X4}" -f $machine
+          $dump = & "$env:VSINSTALLDIR" 2>$null
+          # dumpbin may not be on PATH; use link /dump if available
+          $dumpbin = (Get-Command dumpbin.exe -ErrorAction SilentlyContinue).Source
+          if (-not $dumpbin) {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (Test-Path $vswhere) {
+              $inst = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+              $cand = Get-ChildItem "$inst\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+              if ($cand) { $dumpbin = $cand.FullName }
+            }
+          }
+          if ($dumpbin) {
+            & $dumpbin /exports $dll | Tee-Object -FilePath "build/phase753i-${{ matrix.arch }}/exports.txt"
+          } else {
+            "DUMPBIN_NOT_FOUND" | Tee-Object -FilePath "build/phase753i-${{ matrix.arch }}/exports.txt"
+            $text=[System.Text.Encoding]::ASCII.GetString($bytes)
+            foreach($n in 'DllGetClassObject','DllCanUnloadNow','DllRegisterServer','DllUnregisterServer'){ "EXPORT_TEXT:$n=$($text.Contains($n))" }
+          }
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i-atl-${{ matrix.arch }}
+          path: |
+            build/phase753i-${{ matrix.arch }}/Release/*.dll
+            build/phase753i-${{ matrix.arch }}/Release/*.exe
+            build/phase753i-${{ matrix.arch }}/exports.txt
+          if-no-files-found: warn
