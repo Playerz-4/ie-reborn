@@ -93,12 +93,22 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
   std::cout << "ipc_ok=" << (ipc.ok ? "1" : "0") << " msg=" << ipc.message << "\n";
   if (!ipc.ok) { runtime.Shutdown(); std::cout << "IPC_HOST_SMOKE_RESULT=FAIL\n"; if (argv) LocalFree(argv); return 11; }
 
-  auto browser = runtime.CreateInitialBrowser(nullptr, RECT{0,0,800,600});
+  HWND host = CreateWindowExW(0, L"STATIC", L"IERebornSmokeHost", WS_OVERLAPPEDWINDOW, 0,0,800,600, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+  if (!host) { std::cout << "host_window=0\\nIPC_HOST_SMOKE_RESULT=FAIL\\n"; runtime.Shutdown(); if (argv) LocalFree(argv); return 12; }
+  ShowWindow(host, SW_HIDE);
+  auto browser = runtime.CreateInitialBrowser(host, RECT{0,0,800,600});
   std::cout << "browser_ok=" << (browser.ok ? "1" : "0") << " msg=" << browser.message << "\n";
   if (!browser.ok) { runtime.Shutdown(); std::cout << "IPC_HOST_SMOKE_RESULT=FAIL\n"; if (argv) LocalFree(argv); return 12; }
 
   // Pump to allow browser creation.
-  runtime.RunMessageLoopFor(1500);
+  runtime.RunMessageLoopFor(500);
+  for (int i = 0; i < 50; ++i) {
+    auto inst = runtime.Manager().GetInstance(runtime.InitialBrowserId());
+    if (inst && inst->browser()) break;
+    runtime.RunMessageLoopFor(100);
+  }
+  auto inst_check = runtime.Manager().GetInstance(runtime.InitialBrowserId());
+  std::cout << "browser_ready=" << ((inst_check && inst_check->browser()) ? "1" : "0") << "\\n";
 
   // Controlled test client (NOT genuine IE). Authenticates over named pipe and sends navigation.
   bool client_ok = false;
@@ -143,9 +153,12 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
 
   runtime.RunMessageLoopFor(500);
   runtime.Shutdown();
+  if (host) DestroyWindow(host);
   std::cout << "shutdown=1\n";
   std::cout << "IPC_HOST_SMOKE_RESULT=" << (client_ok ? "PASS" : "FAIL") << "\n";
   if (argv) LocalFree(argv);
   return client_ok ? 0 : 20;
 }
+
+
 

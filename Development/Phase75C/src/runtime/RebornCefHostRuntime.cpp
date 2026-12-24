@@ -128,31 +128,30 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequest(const IpcMessage& ms
 
   std::string nav_error;
   bool ok = false;
-  if (msg.ticket_id != 0) {
-    ok = bridge_->NavigateExistingTicket(msg.ticket_id, msg.browser_instance_id, msg.payload, &nav_error);
+  uint64_t ticket_id = msg.ticket_id;
+  if (ticket_id != 0) {
+    ok = bridge_->NavigateExistingTicket(ticket_id, msg.browser_instance_id, msg.payload, &nav_error);
   } else {
     // Standalone/runtime mode: create ticket through authoritative router, then navigate.
-    const uint64_t tid = bridge_->NavigateNewTicket(msg.browser_instance_id, msg.payload, &nav_error);
-    ok = (tid != 0);
-    if (ok) {
-      // update reply ticket id via mutable copy below
-      const_cast<IpcMessage&>(msg).ticket_id = tid;
-    }
+    ticket_id = bridge_->NavigateNewTicket(msg.browser_instance_id, msg.payload, &nav_error);
+    ok = (ticket_id != 0);
   }
+  IpcMessage req = msg;
+  req.ticket_id = ticket_id;
 
   if (!ok) {
-    *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", nav_error.empty() ? "navigation failed" : nav_error);
+    *response = MakeReply(req, MessageType::kNavigationRejected, session_id, "rejected", nav_error.empty() ? "navigation failed" : nav_error);
     return {true, "rejected"};
   }
 
   {
     std::lock_guard<std::mutex> l(mu_);
-    seen_tickets_.insert(msg.ticket_id);
-    ticket_sessions_[msg.ticket_id] = session_id;
-    browser_sessions_[msg.browser_instance_id] = session_id;
+    seen_tickets_.insert(ticket_id);
+    ticket_sessions_[ticket_id] = session_id;
+    browser_sessions_[req.browser_instance_id] = session_id;
     processed_requests_++;
   }
-  *response = MakeReply(msg, MessageType::kNavigationAccepted, session_id, "accepted", "");
+  *response = MakeReply(req, MessageType::kNavigationAccepted, session_id, "accepted", "");
   return {true, "accepted"};
 }
 
@@ -207,3 +206,4 @@ void RebornCefHostRuntime::Shutdown() {
 }
 
 } // namespace phase75c
+

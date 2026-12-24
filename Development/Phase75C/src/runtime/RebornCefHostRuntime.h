@@ -6,6 +6,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <windows.h>
 
 #include "browser/CefBrowserManager.h"
@@ -82,3 +83,4 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
 };
 
 } // namespace phase75c
+
