@@ -44,7 +44,9 @@ std::string IpcServer::LastErrorForTest() const {
 
 size_t IpcServer::ActiveSessionsForTest() const {
   std::lock_guard<std::mutex> l(mu_);
-  return active_pids_.size();
+  size_t total = 0;
+  for (const auto& kv : active_pid_counts_) total += kv.second;
+  return total;
 }
 
 void IpcServer::SetClockForTest(std::function<uint64_t()> clock) {
@@ -185,7 +187,13 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
     if (session_id != 0) replay_.MarkSessionExpired(session_id, NowMs());
     {
       std::lock_guard<std::mutex> l(mu_);
-      if (registered_pid) active_pids_.erase(client_pid);
+      if (registered_pid) {
+        auto it = active_pid_counts_.find(client_pid);
+        if (it != active_pid_counts_.end()) {
+          if (it->second <= 1) active_pid_counts_.erase(it);
+          else --it->second;
+        }
+      }
       seen_message_ids_.erase(session_id);
     }
     UntrackSessionPipe(pipe);
@@ -213,10 +221,12 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
   bool duplicate = false;
   {
     std::lock_guard<std::mutex> l(mu_);
-    if (active_pids_.count(client_pid) != 0) {
+    const auto it = active_pid_counts_.find(client_pid);
+    const bool already_active = (it != active_pid_counts_.end() && it->second > 0);
+    if (policy_.reject_duplicate_pid && already_active) {
       duplicate = true;
     } else {
-      active_pids_.insert(client_pid);
+      active_pid_counts_[client_pid] += 1;
       registered_pid = true;
     }
   }

@@ -9,6 +9,7 @@
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
+#include <unordered_map>
 #include <vector>
 #include <windows.h>
 #include "ipc/IpcAuth.h"
@@ -88,7 +89,7 @@ class IpcServer {
   std::function<uint64_t()> clock_;
 
   mutable std::mutex mu_;
-  std::unordered_set<uint32_t> active_pids_;
+  std::unordered_map<uint32_t, uint32_t> active_pid_counts_;
   std::unordered_map<uint64_t, std::unordered_set<uint64_t>> seen_message_ids_;
   std::vector<HANDLE> accept_pipes_;
   std::vector<HANDLE> session_pipes_;

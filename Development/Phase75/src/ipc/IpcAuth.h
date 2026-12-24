@@ -18,6 +18,9 @@ struct IpcSecurityPolicy {
   uint32_t nonce_replay_ttl_ms = 600000;
   uint32_t allowed_pid = 0; // 0 = no exact-PID pin
   std::vector<std::string> allowed_image_paths; // empty = any image of the authorized user
+  // When true (default), reject a second authenticated session from the same OS
+  // client PID. Tests that exercise multiple same-process clients may disable.
+  bool reject_duplicate_pid = true;
 };
 
 struct IpcAuthCounters {

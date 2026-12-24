@@ -115,10 +115,16 @@ void BhoIpcBridge::OnResponse(const IpcMessage& msg) {
 
 bool BhoIpcBridge::SendNavigationRequest(uint64_t ticket_id, uint32_t browser_instance_id,
                                          const std::string& url) {
-  if (!client_ || !client_->IsConnected() || ticket_id == 0 || browser_instance_id == 0 ||
-      !IsValidNavigationUrl(url)) return false;
+  if (ticket_id == 0 || browser_instance_id == 0 || !IsValidNavigationUrl(url)) return false;
+  if (!client_ || !client_->IsConnected()) {
+    if (router_) (void)router_->Fail(ticket_id, "ipc unavailable");
+    return false;
+  }
   const uint64_t session_id = client_->SessionId();
-  if (session_id == 0) return false;
+  if (session_id == 0) {
+    if (router_) (void)router_->Fail(ticket_id, "ipc unavailable");
+    return false;
+  }
   {
     std::lock_guard<std::mutex> l(mu_);
     if (in_flight_.count(ticket_id) != 0) return false; // duplicate request suppression

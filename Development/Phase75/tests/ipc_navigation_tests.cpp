@@ -180,7 +180,12 @@ struct Stack {
         [] { return GetTickCount64(); });
     MakePipeName(&pipe);
     key = GenerateRandomString(kSessionKeySize);
-    server = std::make_unique<IpcServer>(pipe, key);
+    IpcSecurityPolicy policy;
+    // The navigation integration harness runs multiple authenticated clients in
+    // one process (bridge + raw test peers). Duplicate-PID rejection is covered
+    // by ipc_auth_tests; this harness disables it to exercise navigation flows.
+    policy.reject_duplicate_pid = false;
+    server = std::make_unique<IpcServer>(pipe, key, policy);
     host = std::make_unique<CefHostIpcBridge>(router);
     EXPECT(server->Start(host.get()));
     BhoIpcConfig cfg;
