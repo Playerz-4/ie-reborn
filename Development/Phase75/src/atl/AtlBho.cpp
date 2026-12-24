@@ -146,8 +146,8 @@ void RebornAtlBho::HandleBeforeNavigate2(IDispatch* pDisp, VARIANT* url, VARIANT
   const RouterDecision d = router_->HandleBeforeNavigate2(ev);
   if (d.decision != RouteDecision::kCancelAndRouteToCef) { LogEvent("BeforeNavigate2.Allowed", "browser"); return; }
   if (ipc_bridge_) {
-    const auto send = ipc_bridge_->SendNavigationRequest(d.ticket_id, browser_instance_id_, url_utf8);
-    if (!send.ok) { LogEvent("BeforeNavigate2.IpcSendFailed", send.message.c_str()); return; }
+    const bool sent = ipc_bridge_->SendNavigationRequest(d.ticket_id, browser_instance_id_, url_utf8);
+    if (!sent) { LogEvent("BeforeNavigate2.IpcSendFailed", "send-failed"); return; }
   } else { LogEvent("BeforeNavigate2.NoIpcBridge", "dry-run"); return; }
   *cancel = VARIANT_TRUE;
   LogEvent("BeforeNavigate2.CancelledForCef", url_utf8.c_str());
@@ -185,4 +185,5 @@ STDMETHODIMP RebornAtlBho::Invoke(DISPID dispIdMember, REFIID, LCID, WORD, DISPP
 }
 
 } // namespace phase75::atl
+
 
