@@ -80,6 +80,7 @@ class MockBrowser : public IDispatch, public IConnectionPointContainer {
     args[5].vt = VT_BSTR;
     std::wstring w(url.begin(), url.end());
     args[5].bstrVal = SysAllocString(w.c_str());
+    if (pDisp) pDisp->AddRef(); // VariantClear releases VT_DISPATCH
     args[6].vt = VT_DISPATCH; args[6].pdispVal = pDisp;
     DISPPARAMS p{args, nullptr, 7, 0};
     hr = disp->Invoke(kDispIdBeforeNavigate2, IID_NULL, LOCALE_USER_DEFAULT,
