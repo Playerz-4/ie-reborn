@@ -109,6 +109,17 @@ jobs:
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "IPC navigation tests failed" }
 
+      - name: ASAN diagnostic (advisory)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S Development/Phase75 -B build/phase75-${{ matrix.arch }}-asan -A ${{ matrix.cmake_arch }} -DCMAKE_CXX_FLAGS="/fsanitize=address /Zi /Od"
+          cmake --build build/phase75-${{ matrix.arch }}-asan --config Release --target Phase75IpcAuthTests
+          $env:ASAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
+          & "build/phase75-${{ matrix.arch }}-asan/Release/Phase75IpcAuthTests.exe"
+          Write-Host "ASAN auth test exit code: $LASTEXITCODE"
+
       - name: Static analysis (advisory, where available)
         continue-on-error: true
         shell: pwsh
