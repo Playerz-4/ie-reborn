@@ -1,11 +1,28 @@
-#include "bho/RebornBHO.h"
+﻿#include "bho/RebornBHO.h"
 #include "bho/BhoCom.h"
 #include "bho/RebornEventSink.h"
 #include "ipc/BhoIpcBridge.h"
 #include <shlwapi.h>
 #include <oleauto.h>
 #include <new>
+#include <fstream>
+#include <mutex>
 
+
+namespace {
+std::mutex g_bho_log_mu;
+void LogBhoEvent(const char* event, const char* detail = "") {
+  try {
+    char tmp[MAX_PATH] = {};
+    DWORD n = GetTempPathA(MAX_PATH, tmp);
+    std::string path = (n > 0 && n < MAX_PATH) ? (std::string(tmp) + "ie_reborn_bho.log") : std::string("ie_reborn_bho.log");
+    std::lock_guard<std::mutex> lock(g_bho_log_mu);
+    std::ofstream f(path, std::ios::app);
+    if (!f) return;
+    f << "event=" << (event ? event : "") << " detail=" << (detail ? detail : "") << " pid=" << GetCurrentProcessId() << " tid=" << GetCurrentThreadId() << "\r\n";
+  } catch (...) {}
+}
+} // namespace
 namespace phase75 {
 
 RebornBHO::RebornBHO()
@@ -345,3 +362,5 @@ HRESULT RebornBHO::UnadviseBrowserForTest() {
 }
 
 } // namespace phase75
+
+
