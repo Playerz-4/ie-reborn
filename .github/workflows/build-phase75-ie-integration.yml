@@ -110,6 +110,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "IPC navigation tests failed" }
 
       - name: ASAN diagnostic (advisory)
+        if: always()
         continue-on-error: true
         shell: pwsh
         run: |
