@@ -11,41 +11,70 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_compile_options(/W4 /WX /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN)
 
+add_library(Phase75IpcCore STATIC
+  src/router/NavigationRouter.cpp
+  src/ipc/IpcProtocol.cpp
+  src/ipc/IpcCrypto.cpp
+  src/ipc/IpcIdentity.cpp
+  src/ipc/NamedPipe.cpp
+  src/ipc/IpcAuth.cpp
+  src/ipc/IpcServer.cpp
+  src/ipc/IpcClient.cpp
+  src/ipc/BhoIpcBridge.cpp
+  src/ipc/CefHostIpcBridge.cpp
+)
+target_include_directories(Phase75IpcCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(Phase75IpcCore PUBLIC advapi32 bcrypt crypt32 ole32 oleaut32 shlwapi uuid)
+
 add_library(Phase75BhoSkeleton SHARED
   src/bho/RebornBHO.cpp
   src/bho/RebornEventSink.cpp
   src/bho/ClassFactory.cpp
   src/bho/BhoExports.cpp
   src/bho/Phase75BhoSkeleton.def
-  src/router/NavigationRouter.cpp
 )
 target_include_directories(Phase75BhoSkeleton PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(Phase75BhoSkeleton PRIVATE ole32 oleaut32 shlwapi uuid)
+target_link_libraries(Phase75BhoSkeleton PRIVATE Phase75IpcCore)
 
 add_executable(Phase75BhoTests
   tests/bho_skeleton_tests.cpp
   src/bho/RebornBHO.cpp
   src/bho/RebornEventSink.cpp
   src/bho/ClassFactory.cpp
-  src/router/NavigationRouter.cpp
 )
 target_include_directories(Phase75BhoTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(Phase75BhoTests PRIVATE ole32 oleaut32 shlwapi uuid)
+target_link_libraries(Phase75BhoTests PRIVATE Phase75IpcCore)
 
 add_executable(Phase75NavigationRouterTests
   tests/navigation_router_tests.cpp
-  src/router/NavigationRouter.cpp
 )
 target_include_directories(Phase75NavigationRouterTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(Phase75NavigationRouterTests PRIVATE Phase75IpcCore)
 
 add_executable(Phase75BhoEventSinkTests
   tests/bho_event_sink_tests.cpp
   src/bho/RebornBHO.cpp
   src/bho/RebornEventSink.cpp
   src/bho/ClassFactory.cpp
-  src/router/NavigationRouter.cpp
 )
 target_include_directories(Phase75BhoEventSinkTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(Phase75BhoEventSinkTests PRIVATE ole32 oleaut32 shlwapi uuid)
+target_link_libraries(Phase75BhoEventSinkTests PRIVATE Phase75IpcCore)
 
-message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests, Phase75BhoEventSinkTests")
+add_executable(Phase75IpcProtocolTests tests/ipc_protocol_tests.cpp)
+target_link_libraries(Phase75IpcProtocolTests PRIVATE Phase75IpcCore)
+
+add_executable(Phase75IpcNamedPipeTests tests/ipc_named_pipe_tests.cpp)
+target_link_libraries(Phase75IpcNamedPipeTests PRIVATE Phase75IpcCore)
+
+add_executable(Phase75IpcAuthTests tests/ipc_auth_tests.cpp)
+target_link_libraries(Phase75IpcAuthTests PRIVATE Phase75IpcCore)
+
+add_executable(Phase75IpcNavigationTests
+  tests/ipc_navigation_tests.cpp
+  src/bho/RebornBHO.cpp
+  src/bho/RebornEventSink.cpp
+  src/bho/ClassFactory.cpp
+)
+target_link_libraries(Phase75IpcNavigationTests PRIVATE Phase75IpcCore)
+
+message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests, Phase75BhoEventSinkTests, Phase75IpcProtocolTests, Phase75IpcNamedPipeTests, Phase75IpcAuthTests, Phase75IpcNavigationTests")

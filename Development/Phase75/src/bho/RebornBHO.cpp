@@ -1,6 +1,7 @@
 #include "bho/RebornBHO.h"
 #include "bho/BhoCom.h"
 #include "bho/RebornEventSink.h"
+#include "ipc/BhoIpcBridge.h"
 #include <shlwapi.h>
 #include <oleauto.h>
 #include <new>
@@ -198,11 +199,13 @@ void RebornBHO::HandleBeforeNavigate2(IDispatch* pDisp, VARIANT* url, VARIANT* /
   // Never cancel unless the router explicitly authorizes routing to CEF.
   if (!cancel) return; // cannot signal cancel safely
   std::shared_ptr<NavigationRouter> router;
+  std::shared_ptr<ipc::BhoIpcBridge> bridge;
   IUnknown* browser = nullptr;
   uint32_t browser_instance = 0;
   {
     std::lock_guard<std::mutex> lock(state_mu_);
     router = router_;
+    bridge = ipc_bridge_;
     browser = browser_;
     browser_instance = browser_instance_id_;
   }
@@ -228,7 +231,11 @@ void RebornBHO::HandleBeforeNavigate2(IDispatch* pDisp, VARIANT* url, VARIANT* /
 
   const RouterDecision decision = router->HandleBeforeNavigate2(ev);
   if (decision.decision == RouteDecision::kCancelAndRouteToCef) {
-    // Router explicitly authorized routing to CEF host.
+    // Router explicitly authorized routing to CEF host: send the existing ticket
+    // asynchronously through authenticated IPC (never blocks the browser UI thread).
+    if (bridge) {
+      (void)bridge->SendNavigationRequest(decision.ticket_id, browser_instance, url_utf8);
+    }
     *cancel = VARIANT_TRUE;
   }
   // Otherwise leave Cancel unchanged.
@@ -285,6 +292,9 @@ HRESULT RebornBHO::DisconnectSink() {
 void RebornBHO::Detach() {
   // Assumes state_mu_ held by callers that need synchronization (SetSite); destructor also calls without lock.
   (void)DisconnectSink();
+  if (ipc_bridge_ && browser_instance_id_ != 0) {
+    ipc_bridge_->OnBrowserShutdown(browser_instance_id_);
+  }
   if (browser_) {
     browser_->Release();
     browser_ = nullptr;
@@ -299,6 +309,16 @@ void RebornBHO::Detach() {
 void RebornBHO::SetNavigationRouterForTest(std::shared_ptr<NavigationRouter> router) {
   std::lock_guard<std::mutex> lock(state_mu_);
   router_ = std::move(router);
+}
+
+void RebornBHO::SetIpcBridgeForTest(std::shared_ptr<ipc::BhoIpcBridge> bridge) {
+  std::lock_guard<std::mutex> lock(state_mu_);
+  ipc_bridge_ = std::move(bridge);
+}
+
+std::shared_ptr<ipc::BhoIpcBridge> RebornBHO::IpcBridgeForTest() const {
+  std::lock_guard<std::mutex> lock(state_mu_);
+  return ipc_bridge_;
 }
 
 HRESULT RebornBHO::AdviseBrowserForTest(IUnknown* browser) {

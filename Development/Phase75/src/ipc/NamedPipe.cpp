@@ -1,0 +1,160 @@
+#include "ipc/NamedPipe.h"
+#include "ipc/IpcIdentity.h"
+#include <algorithm>
+#include <cstring>
+
+namespace phase75::ipc {
+namespace {
+
+bool Utf8ToWide(const std::string& s, std::wstring* out) {
+  if (!out) return false;
+  int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
+  if (n <= 0) return false;
+  out->resize(static_cast<size_t>(n));
+  return MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()),
+                             out->data(), n) == n;
+}
+
+// Cancels an in-flight overlapped operation and waits for its completion so the
+// OVERLAPPED and event handles cannot be reused or destroyed while pending.
+void CancelAndDrain(HANDLE pipe, OVERLAPPED* ov) {
+  (void)CancelIoEx(pipe, ov);
+  DWORD bytes = 0;
+  (void)GetOverlappedResult(pipe, ov, &bytes, TRUE);
+}
+
+bool WaitOverlapped(HANDLE pipe, OVERLAPPED* ov, DWORD op_result, uint32_t timeout_ms,
+                    DWORD* bytes, bool* timed_out) {
+  if (op_result == ERROR_SUCCESS) {
+    *bytes = ov->InternalHigh;
+    return true;
+  }
+  if (op_result != ERROR_IO_PENDING) return false;
+  const DWORD wait = WaitForSingleObject(ov->hEvent, timeout_ms);
+  if (wait == WAIT_TIMEOUT) {
+    if (timed_out) *timed_out = true;
+    CancelAndDrain(pipe, ov);
+    return false;
+  }
+  if (wait != WAIT_OBJECT_0) {
+    CancelAndDrain(pipe, ov);
+    return false;
+  }
+  return GetOverlappedResult(pipe, ov, bytes, FALSE) == TRUE;
+}
+
+} // namespace
+
+bool PipeTransport::IsLocalPipeName(const std::string& name) {
+  const std::string prefix = "\\\\.\\pipe\\";
+  if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0) return false;
+  if (name.find('/') != std::string::npos) return false;
+  return true;
+}
+
+bool PipeTransport::CreateServerPipe(const std::string& pipe_name, const std::string& sddl, HANDLE* out) {
+  if (!out) return false;
+  *out = INVALID_HANDLE_VALUE;
+  if (!IsLocalPipeName(pipe_name)) return false;
+  std::wstring wname;
+  if (!Utf8ToWide(pipe_name, &wname)) return false;
+  PSECURITY_DESCRIPTOR sd = nullptr;
+  SECURITY_ATTRIBUTES sa{};
+  if (!CreateCustomSecurityAttributes(sddl, &sa, &sd)) return false;
+  HANDLE h = CreateNamedPipeW(
+      wname.c_str(),
+      PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+      PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+      PIPE_UNLIMITED_INSTANCES,
+      kFrameBufferSize, kFrameBufferSize, 0, &sa);
+  if (sd) LocalFree(sd);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  *out = h;
+  return true;
+}
+
+bool PipeTransport::OpenClientPipe(const std::string& pipe_name, uint32_t timeout_ms, HANDLE* out) {
+  if (!out) return false;
+  *out = INVALID_HANDLE_VALUE;
+  if (!IsLocalPipeName(pipe_name)) return false;
+  std::wstring wname;
+  if (!Utf8ToWide(pipe_name, &wname)) return false;
+  const uint64_t deadline = GetTickCount64() + timeout_ms;
+  for (;;) {
+    HANDLE h = CreateFileW(wname.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+    if (h != INVALID_HANDLE_VALUE) { *out = h; return true; }
+    const DWORD err = GetLastError();
+    if (err == ERROR_ACCESS_DENIED) return false; // do not retry unauthorized access
+    if (err != ERROR_PIPE_BUSY) return false;
+    const uint64_t now = GetTickCount64();
+    if (now >= deadline) return false;
+    const DWORD remaining = static_cast<DWORD>(std::min<uint64_t>(deadline - now, 0x7fffffffULL));
+    if (!WaitNamedPipeW(wname.c_str(), remaining)) return false;
+  }
+}
+
+bool PipeTransport::WaitForConnect(HANDLE pipe, uint32_t timeout_ms, bool* timed_out) {
+  if (!pipe || pipe == INVALID_HANDLE_VALUE) return false;
+  if (timed_out) *timed_out = false;
+  HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  if (!ev) return false;
+  OVERLAPPED ov{};
+  ov.hEvent = ev;
+  BOOL ok = ConnectNamedPipe(pipe, &ov);
+  DWORD err = ok ? ERROR_SUCCESS : GetLastError();
+  DWORD bytes = 0;
+  const bool connected = WaitOverlapped(pipe, &ov, err, timeout_ms, &bytes, timed_out);
+  CloseHandle(ev);
+  if (err == ERROR_PIPE_CONNECTED) return true; // client connected before overlapped call
+  return connected;
+}
+
+bool PipeTransport::WriteFrame(HANDLE pipe, const std::string& data, uint32_t timeout_ms) {
+  if (!pipe || pipe == INVALID_HANDLE_VALUE || data.empty() ||
+      data.size() > kFrameBufferSize) return false;
+  HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  if (!ev) return false;
+  OVERLAPPED ov{};
+  ov.hEvent = ev;
+  BOOL ok = WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), nullptr, &ov);
+  DWORD err = ok ? ERROR_SUCCESS : GetLastError();
+  DWORD bytes = 0;
+  const bool written = WaitOverlapped(pipe, &ov, err, timeout_ms, &bytes, nullptr);
+  CloseHandle(ev);
+  return written && bytes == data.size();
+}
+
+bool PipeTransport::ReadFrame(HANDLE pipe, std::string* out, uint32_t timeout_ms,
+                              bool* timed_out, std::string* reason) {
+  if (!pipe || pipe == INVALID_HANDLE_VALUE || !out) return false;
+  if (timed_out) *timed_out = false;
+  out->clear();
+  HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  if (!ev) return false;
+  std::string buf(kFrameBufferSize, '\0');
+  OVERLAPPED ov{};
+  ov.hEvent = ev;
+  BOOL ok = ReadFile(pipe, buf.data(), static_cast<DWORD>(buf.size()), nullptr, &ov);
+  DWORD err = ok ? ERROR_SUCCESS : GetLastError();
+  DWORD bytes = 0;
+  const bool read = WaitOverlapped(pipe, &ov, err, timeout_ms, &bytes, timed_out);
+  CloseHandle(ev);
+  if (!read) {
+    if (!*timed_out && reason) *reason = err == ERROR_MORE_DATA ? "oversized frame" : "read failed";
+    return false;
+  }
+  if (bytes == 0) { if (reason) *reason = "empty frame"; return false; }
+  out->assign(buf.data(), bytes);
+  SecureClear(&buf);
+  return true;
+}
+
+void PipeTransport::ClosePipe(HANDLE* pipe) {
+  if (!pipe || *pipe == INVALID_HANDLE_VALUE) return;
+  (void)DisconnectNamedPipe(*pipe); // server handles only; harmless failure on client handles
+  CloseHandle(*pipe);
+  *pipe = INVALID_HANDLE_VALUE;
+}
+
+} // namespace phase75::ipc

@@ -13,6 +13,7 @@
 namespace phase75 {
 
 class RebornEventSink;
+namespace ipc { class BhoIpcBridge; }
 
 // Minimal BHO skeleton (NOT REGISTERED / NOT ACTIVATED).
 // Compile/test target only. No registry writes.
@@ -51,6 +52,8 @@ class RebornBHO : public IObjectWithSite, public IOleCommandTarget, public IDisp
   DWORD AdviseCookieForTest() const { return advise_cookie_; }
   uint32_t BrowserInstanceIdForTest() const { return browser_instance_id_; }
   void SetNavigationRouterForTest(std::shared_ptr<NavigationRouter> router);
+  void SetIpcBridgeForTest(std::shared_ptr<ipc::BhoIpcBridge> bridge);
+  std::shared_ptr<ipc::BhoIpcBridge> IpcBridgeForTest() const;
   void SetBrowserInstanceIdForTest(uint32_t id) { browser_instance_id_ = id; }
 
   // Internal connection helpers exposed for mocked unit tests.
@@ -77,6 +80,7 @@ class RebornBHO : public IObjectWithSite, public IOleCommandTarget, public IDisp
   bool advised_;
   uint32_t browser_instance_id_;
   std::shared_ptr<NavigationRouter> router_;
+  std::shared_ptr<ipc::BhoIpcBridge> ipc_bridge_;
   std::mutex state_mu_;
 };
 
