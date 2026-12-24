@@ -297,7 +297,10 @@ void TestDuplicateConnectionAndDisconnect() {
   EXPECT(f.server.ActiveSessionsForTest() == 1);
   IpcClient c2(f.pipe);
   std::cout << "[step] dup c2 connect" << std::endl;
-  EXPECT(!c2.Connect(f.server.ProtectedKeyForTest()));
+  const bool c2_connected = c2.Connect(f.server.ProtectedKeyForTest());
+  std::cout << "[step] dup c2 connect returned " << c2_connected
+            << " err=" << c2.LastConnectErrorForTest() << std::endl;
+  EXPECT(!c2_connected);
   EXPECT(f.server.Counters().duplicate_connections >= 1);
   EXPECT(f.server.Counters().authenticated_sessions == 1);
   std::cout << "[step] dup c1 disconnect" << std::endl;
