@@ -124,8 +124,10 @@ bool RebornAtlBho::VariantToUrlString(const VARIANT& v, std::string* out) {
 bool RebornAtlBho::IsTopLevelFrame(IUnknown* browser, IDispatch* frame_disp) {
   if (!browser) return false;
   if (!frame_disp) return true;
-  ATL::CComQIPtr<IUnknown> frame_unk(frame_disp);
-  ATL::CComQIPtr<IUnknown> browser_unk(browser);
+  ATL::CComPtr<IUnknown> frame_unk;
+  ATL::CComPtr<IUnknown> browser_unk;
+  if (frame_disp) frame_disp->QueryInterface(IID_IUnknown, reinterpret_cast<void**>(&frame_unk));
+  if (browser) browser->QueryInterface(IID_IUnknown, reinterpret_cast<void**>(&browser_unk));
   return frame_unk && browser_unk && frame_unk.p == browser_unk.p;
 }
 
@@ -183,3 +185,4 @@ STDMETHODIMP RebornAtlBho::Invoke(DISPID dispIdMember, REFIID, LCID, WORD, DISPP
 }
 
 } // namespace phase75::atl
+
