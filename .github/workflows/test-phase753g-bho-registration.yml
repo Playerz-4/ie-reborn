@@ -1,0 +1,178 @@
+﻿name: Phase 7.5.3G BHO Registration Dry-Run / Authorized Experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_hkcu_disposable_runner:
+        description: "Type YES to authorize temporary HKCU-only registry writes on this disposable windows-2022 runner. Anything else = dry-run only."
+        required: true
+        default: "NO"
+      artifact_run_id:
+        description: "GitHub Actions run id containing Phase75BhoSkeleton.dll artifacts (default: 51602007484)"
+        required: true
+        default: "51602007484"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  dry-run:
+    name: BHO registration dry-run (${{ matrix.arch }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            artifact: phase75-x64
+            dll_name: Phase75BhoSkeleton.dll
+            reg_view: '64'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Safety gate
+        shell: pwsh
+        run: |
+          $v = '${{ inputs.authorize_hkcu_disposable_runner }}'
+          "authorize_hkcu_disposable_runner=$v"
+          if ($v -ne 'YES') { "MODE=DRY_RUN (no registry writes)" } else { "MODE=AUTHORIZED_TEMPORARY_HKCU_RUNNER_ONLY" }
+
+      - name: Download BHO artifact (read-only)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run='${{ inputs.artifact_run_id }}'
+          $dir='build\phase753g\artifact'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          gh run download $run --repo ${{ github.repository }} --name ${{ matrix.artifact }} --dir $dir
+          $dll = Get-ChildItem $dir -Recurse -Filter '${{ matrix.dll_name }}' | Select-Object -First 1
+          if (-not $dll) { throw "DLL not found" }
+          "DLL=$($dll.FullName)"
+          "SHA256=$((Get-FileHash $dll.FullName -Algorithm SHA256).Hash)"
+          "SIZE=$($dll.Length)"
+          Copy-Item $dll.FullName "build\phase753g\${{ matrix.dll_name }}" -Force
+
+      - name: Verify DLL exports (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bytes = [System.IO.File]::ReadAllBytes("build\phase753g\${{ matrix.dll_name }}")
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          $peoff=[BitConverter]::ToInt32($bytes,0x3C)
+          $machine=[BitConverter]::ToUInt16($bytes,$peoff+4)
+          "MACHINE=0x{0:X4}" -f $machine
+          foreach($n in 'DllGetClassObject','DllCanUnloadNow','DllMain','DllRegisterServer','DllUnregisterServer'){
+            "EXPORT:$n=$($text.Contains($n))"
+          }
+
+      - name: COM activation dry-run (expected REGDB_E_CLASSNOTREG)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $code = @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class C {
+            [DllImport("ole32.dll")] public static extern int CoInitializeEx(IntPtr pv, int coinit);
+            [DllImport("ole32.dll")] public static extern void CoUninitialize();
+            [DllImport("ole32.dll")] public static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, int dwClsContext, ref Guid riid, out IntPtr ppv);
+          }
+          "@
+          Add-Type -TypeDefinition $code -Language CSharp
+          [C]::CoInitializeEx([IntPtr]::Zero,2) | Out-Null
+          $clsid=[Guid]'D7A4B8C1-6D31-4F2A-9E55-100000000001'
+          $iid=[Guid]'00000000-0000-0000-C000-000000000046'
+          $ppv=[IntPtr]::Zero
+          $hr=[C]::CoCreateInstance([ref]$clsid,[IntPtr]::Zero,1,[ref]$iid,[ref]$ppv)
+          "CLSCTX_INPROC HRESULT=0x{0:X8}" -f $hr
+          if($ppv -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::Release($ppv) | Out-Null }
+          [C]::CoUninitialize()
+
+      - name: Print proposed HKCU registration (NO WRITE)
+        shell: pwsh
+        run: |
+          $dll=(Resolve-Path "build\phase753g\${{ matrix.dll_name }}").Path
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          "PROPOSED (NOT WRITTEN):"
+          "HKCU\Software\Classes\CLSID\$clsid = IE Reborn BHO (Phase 7.5)"
+          "HKCU\Software\Classes\CLSID\$clsid\InprocServer32 = $dll"
+          "HKCU\Software\Classes\CLSID\$clsid\InprocServer32\ThreadingModel = Apartment"
+          "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid = IE Reborn BHO"
+          "ROLLBACK: reg delete HKCU\Software\Classes\CLSID\$clsid /f ; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid /f"
+
+      - name: AUTHORIZED - temporary HKCU registration (DISPOSABLE RUNNER ONLY)
+        if: ${{ inputs.authorize_hkcu_disposable_runner == 'YES' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll=(Resolve-Path "build\phase753g\${{ matrix.dll_name }}").Path
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $base="HKCU:\Software\Classes\CLSID\$clsid"
+          New-Item -Path $base -Force | Out-Null
+          Set-Item -Path $base -Value 'IE Reborn BHO (Phase 7.5)'
+          New-Item -Path "$base\InprocServer32" -Force | Out-Null
+          Set-Item -Path "$base\InprocServer32" -Value $dll
+          New-ItemProperty -Path "$base\InprocServer32" -Name ThreadingModel -Value 'Apartment' -PropertyType String -Force | Out-Null
+          $bho="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid"
+          New-Item -Path $bho -Force | Out-Null
+          Set-Item -Path $bho -Value 'IE Reborn BHO'
+          "REGISTRATION_WRITTEN=HKCU_ONLY"
+          Get-ItemProperty "$base\InprocServer32" | Format-List | Out-String
+
+      - name: AUTHORIZED - CoCreateInstance after registration
+        if: ${{ inputs.authorize_hkcu_disposable_runner == 'YES' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $code = @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class C2 {
+            [DllImport("ole32.dll")] public static extern int CoInitializeEx(IntPtr pv, int coinit);
+            [DllImport("ole32.dll")] public static extern void CoUninitialize();
+            [DllImport("ole32.dll")] public static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, int dwClsContext, ref Guid riid, out IntPtr ppv);
+          }
+          "@
+          Add-Type -TypeDefinition $code -Language CSharp
+          [C2]::CoInitializeEx([IntPtr]::Zero,2) | Out-Null
+          $clsid=[Guid]'D7A4B8C1-6D31-4F2A-9E55-100000000001'
+          $iunk=[Guid]'00000000-0000-0000-C000-000000000046'
+          $iows=[Guid]'FC4801A3-2BA9-11CF-A229-00AA003D7352'
+          $ppv=[IntPtr]::Zero
+          $hr=[C2]::CoCreateInstance([ref]$clsid,[IntPtr]::Zero,1,[ref]$iunk,[ref]$ppv)
+          "COCREATE_IUNKNOWN_HRESULT=0x{0:X8}" -f $hr
+          if($ppv -ne [IntPtr]::Zero){
+            "IUNKNOWN_PTR=nonzero"
+            $ppv2=[IntPtr]::Zero
+            $hr2=[System.Runtime.InteropServices.Marshal]::QueryInterface($ppv,[ref]$iows,[ref]$ppv2)
+            "QI_IObjectWithSite_HRESULT=0x{0:X8}" -f $hr2
+            if($ppv2 -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::Release($ppv2) | Out-Null }
+            [System.Runtime.InteropServices.Marshal]::Release($ppv) | Out-Null
+          } else {
+            "IUNKNOWN_PTR=zero"
+          }
+          [C2]::CoUninitialize()
+
+      - name: AUTHORIZED - rollback HKCU keys (always)
+        if: ${{ always() && inputs.authorize_hkcu_disposable_runner == 'YES' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          Remove-Item -Path "HKCU:\Software\Classes\CLSID\$clsid" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid" -Recurse -Force -ErrorAction SilentlyContinue
+          "ROLLBACK_DONE=1"
+          "CLSID_EXISTS=$(Test-Path "HKCU:\Software\Classes\CLSID\$clsid")"
+          "BHO_EXISTS=$(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid")"
+
+      - name: Upload dry-run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753g-${{ matrix.arch }}
+          path: build/phase753g/*
+          if-no-files-found: warn
