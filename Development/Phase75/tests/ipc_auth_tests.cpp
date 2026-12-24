@@ -1,5 +1,7 @@
 #include <windows.h>
+#include <dbghelp.h>
 #include <chrono>
+#pragma comment(lib, "dbghelp.lib")
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -381,7 +383,29 @@ void TestUnauthorizedMessagesNeverReachNavigation() {
   f.server.Stop();
 }
 
+static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
+  if (!info || !info->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
+  std::cerr << "[crash] code=0x" << std::hex << info->ExceptionRecord->ExceptionCode
+            << " addr=" << info->ExceptionRecord->ExceptionAddress << std::dec << std::endl;
+  HANDLE proc = GetCurrentProcess();
+  SymInitialize(proc, nullptr, TRUE);
+  void* frames[32] = {};
+  USHORT count = CaptureStackBackTrace(0, 32, frames, nullptr);
+  for (USHORT i = 0; i < count; ++i) {
+    char buf[sizeof(SYMBOL_INFO) + 256] = {};
+    auto* sym = reinterpret_cast<SYMBOL_INFO*>(buf);
+    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+    sym->MaxNameLen = 255;
+    DWORD64 disp = 0;
+    const char* name = SymFromAddr(proc, reinterpret_cast<DWORD64>(frames[i]), &disp, sym)
+                           ? sym->Name : "?";
+    std::cerr << "[frame] " << i << " " << name << "+" << disp << " @" << frames[i] << std::endl;
+  }
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+
 int main() {
+  SetUnhandledExceptionFilter(CrashFilter);
   std::cout << "[test] TestValidClientAndAuthentication" << std::endl;
   TestValidClientAndAuthentication();
   std::cout << "[test] TestIdentityVerificationWrongSidAndPid" << std::endl;
