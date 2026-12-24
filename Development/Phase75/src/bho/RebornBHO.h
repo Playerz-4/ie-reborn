@@ -81,7 +81,7 @@ class RebornBHO : public IObjectWithSite, public IOleCommandTarget, public IDisp
   uint32_t browser_instance_id_;
   std::shared_ptr<NavigationRouter> router_;
   std::shared_ptr<ipc::BhoIpcBridge> ipc_bridge_;
-  std::mutex state_mu_;
+  mutable std::mutex state_mu_;
 };
 
 } // namespace phase75

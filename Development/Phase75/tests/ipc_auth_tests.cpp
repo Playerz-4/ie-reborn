@@ -15,6 +15,7 @@
 #include "ipc/IpcServer.h"
 #include "ipc/NamedPipe.h"
 
+using namespace phase75;
 using namespace phase75::ipc;
 
 static int g_failures = 0;

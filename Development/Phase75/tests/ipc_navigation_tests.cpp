@@ -41,7 +41,7 @@ class MockConnectionPoint;
 class MockBrowser : public IDispatch, public IConnectionPointContainer {
  public:
   friend class MockConnectionPoint;
-  MockBrowser() : ref_count_(1), cp_(new MockConnectionPoint(this)) { cp_->SetContainer(this); }
+  MockBrowser();
   STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
     if (!ppv) return E_POINTER;
     *ppv = nullptr;
@@ -62,12 +62,7 @@ class MockBrowser : public IDispatch, public IConnectionPointContainer {
   STDMETHODIMP GetIDsOfNames(REFIID, LPOLESTR*, UINT, LCID, DISPID*) override { return E_NOTIMPL; }
   STDMETHODIMP Invoke(DISPID, REFIID, LCID, WORD, DISPPARAMS*, VARIANT*, EXCEPINFO*, UINT*) override { return E_NOTIMPL; }
   STDMETHODIMP EnumConnectionPoints(IEnumConnectionPoints**) override { return E_NOTIMPL; }
-  STDMETHODIMP FindConnectionPoint(REFIID riid, IConnectionPoint** pp) override {
-    if (!pp) return E_POINTER;
-    *pp = nullptr;
-    if (riid == DIID_DWebBrowserEvents2) { *pp = cp_; (*pp)->AddRef(); return S_OK; }
-    return CONNECT_E_NOCONNECTION;
-  }
+  STDMETHODIMP FindConnectionPoint(REFIID riid, IConnectionPoint** pp) override;
   IUnknown* Sink() const { return sink_; }
   void SetSink(IUnknown* s) { sink_ = s; }
   HRESULT FireBeforeNavigate2(IDispatch* pDisp, const std::string& url, VARIANT_BOOL* cancel) {
@@ -93,10 +88,8 @@ class MockBrowser : public IDispatch, public IConnectionPointContainer {
     disp->Release();
     return hr;
   }
-  ~MockBrowser() {
-    if (sink_) sink_->Release();
-    if (cp_) cp_->Release();
-  }
+  ~MockBrowser();
+
  private:
   LONG ref_count_;
   MockConnectionPoint* cp_;
@@ -119,9 +112,7 @@ class MockConnectionPoint : public IConnectionPoint {
     ULONG c = (ULONG)InterlockedDecrement(&ref_count_); if (c == 0) delete this; return c;
   }
   STDMETHODIMP GetConnectionInterface(IID* p) override { if (!p) return E_POINTER; *p = DIID_DWebBrowserEvents2; return S_OK; }
-  STDMETHODIMP GetConnectionPointContainer(IConnectionPointContainer** pp) override {
-    if (!pp) return E_POINTER; *pp = owner_; owner_->AddRef(); return S_OK;
-  }
+  STDMETHODIMP GetConnectionPointContainer(IConnectionPointContainer** pp) override;
   STDMETHODIMP Advise(IUnknown* sink, DWORD* cookie) override {
     if (!sink || !cookie) return E_POINTER;
     if (owner_->Sink()) return CONNECT_E_ADVISELIMIT;
@@ -142,6 +133,33 @@ class MockConnectionPoint : public IConnectionPoint {
   LONG ref_count_;
   MockBrowser* owner_;
 };
+
+MockBrowser::MockBrowser() : ref_count_(1), cp_(new MockConnectionPoint(this)) {
+  cp_->SetContainer(static_cast<IConnectionPointContainer*>(this));
+}
+
+MockBrowser::~MockBrowser() {
+  if (sink_) sink_->Release();
+  if (cp_) cp_->Release();
+}
+
+STDMETHODIMP MockBrowser::FindConnectionPoint(REFIID riid, IConnectionPoint** pp) {
+  if (!pp) return E_POINTER;
+  *pp = nullptr;
+  if (riid == DIID_DWebBrowserEvents2) {
+    *pp = static_cast<IConnectionPoint*>(cp_);
+    (*pp)->AddRef();
+    return S_OK;
+  }
+  return CONNECT_E_NOCONNECTION;
+}
+
+STDMETHODIMP MockConnectionPoint::GetConnectionPointContainer(IConnectionPointContainer** pp) {
+  if (!pp) return E_POINTER;
+  *pp = static_cast<IConnectionPointContainer*>(owner_);
+  (*pp)->AddRef();
+  return S_OK;
+}
 
 struct Stack {
   std::shared_ptr<NavigationRouter> router;
@@ -177,7 +195,7 @@ struct Stack {
     bho = std::make_unique<RebornBHO>(router);
     bho->SetIpcBridgeForTest(bridge);
     browser = std::make_unique<MockBrowser>();
-    EXPECT(SUCCEEDED(bho->AdviseBrowserForTest(browser.get())));
+    EXPECT(SUCCEEDED(bho->AdviseBrowserForTest(static_cast<IDispatch*>(browser.get()))));
   }
 
   VARIANT_BOOL Fire(const std::string& url) {
@@ -357,7 +375,7 @@ void TestMultipleBrowserInstances() {
   auto bho2 = std::make_unique<RebornBHO>(s.router);
   bho2->SetIpcBridgeForTest(s.bridge);
   auto browser2 = std::make_unique<MockBrowser>();
-  EXPECT(SUCCEEDED(bho2->AdviseBrowserForTest(browser2.get())));
+  EXPECT(SUCCEEDED(bho2->AdviseBrowserForTest(static_cast<IDispatch*>(browser2.get()))));
   EXPECT(bho2->BrowserInstanceIdForTest() != s.bho->BrowserInstanceIdForTest());
   VARIANT_BOOL c1 = VARIANT_FALSE, c2 = VARIANT_FALSE;
   (void)s.browser->FireBeforeNavigate2(static_cast<IDispatch*>(s.browser.get()),
