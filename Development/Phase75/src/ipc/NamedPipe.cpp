@@ -1,7 +1,9 @@
 #include "ipc/NamedPipe.h"
+#include "ipc/IpcCrypto.h"
 #include "ipc/IpcIdentity.h"
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace phase75::ipc {
 namespace {
@@ -26,7 +28,8 @@ void CancelAndDrain(HANDLE pipe, OVERLAPPED* ov) {
 bool WaitOverlapped(HANDLE pipe, OVERLAPPED* ov, DWORD op_result, uint32_t timeout_ms,
                     DWORD* bytes, bool* timed_out) {
   if (op_result == ERROR_SUCCESS) {
-    *bytes = ov->InternalHigh;
+    if (ov->InternalHigh > std::numeric_limits<DWORD>::max()) return false;
+    *bytes = static_cast<DWORD>(ov->InternalHigh);
     return true;
   }
   if (op_result != ERROR_IO_PENDING) return false;

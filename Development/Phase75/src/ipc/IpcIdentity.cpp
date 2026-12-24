@@ -1,6 +1,7 @@
 #include "ipc/IpcIdentity.h"
 #include "ipc/IpcCrypto.h"
 #include <sddl.h>
+#include <aclapi.h>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -133,9 +134,16 @@ bool CreateCustomSecurityAttributes(const std::string& sddl, SECURITY_ATTRIBUTES
   sa->lpSecurityDescriptor = nullptr;
   sa->bInheritHandle = FALSE;
   *sd = nullptr;
+  int wide_len = MultiByteToWideChar(CP_UTF8, 0, sddl.c_str(), static_cast<int>(sddl.size()),
+                                     nullptr, 0);
+  if (wide_len <= 0) return false;
+  std::wstring wsddl(static_cast<size_t>(wide_len), L'\0');
+  if (MultiByteToWideChar(CP_UTF8, 0, sddl.c_str(), static_cast<int>(sddl.size()),
+                          wsddl.data(), wide_len) != wide_len) return false;
   PSECURITY_DESCRIPTOR local = nullptr;
   ULONG len = 0;
-  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &local, &len)) {
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(wsddl.c_str(), SDDL_REVISION_1,
+                                                            &local, &len)) {
     return false;
   }
   sa->lpSecurityDescriptor = local;

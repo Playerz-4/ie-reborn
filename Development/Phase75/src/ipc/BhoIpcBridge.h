@@ -68,7 +68,7 @@ class BhoIpcBridge {
   std::string protected_key_;
   uint32_t request_timeout_ms_;
   std::atomic<bool> running_{false};
-  std::mutex mu_;
+  mutable std::mutex mu_;
   std::unordered_map<uint64_t, InFlight> in_flight_;
   std::condition_variable monitor_cv_;
   std::thread connect_thread_;
