@@ -7,15 +7,19 @@
 
 class RebornAtlModule : public ATL::CAtlDllModuleT<RebornAtlModule> {
  public:
-  // no typelib
+  // No typelib / no registry resource script. Registration is handled by explicit
+  // Phase 7.5 scripts when explicitly authorized; this phase does not register.
 };
 
 static RebornAtlModule g_atlModule;
 
-BEGIN_OBJECT_MAP(ObjectMap)
-  OBJECT_ENTRY(phase75::atl::CLSID_RebornBhoAtl, phase75::atl::RebornAtlBho)
-  OBJECT_ENTRY(phase75::atl::CLSID_RebornDocObject, phase75::atl::RebornDocObject)
-END_OBJECT_MAP()
+// Phase 7.5.3I.2 root-cause fix:
+// Use OBJECT_ENTRY_AUTO so CAtlDllModuleT's ATL7+ auto object map is populated.
+// The previous BEGIN_OBJECT_MAP/OBJECT_ENTRY named map was never wired into
+// CAtlDllModuleT, leaving the object map empty and causing DllGetClassObject to
+// return CLASS_E_CLASSNOTAVAILABLE (0x80040111) for valid CLSIDs.
+OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornBhoAtl, phase75::atl::RebornAtlBho)
+OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornDocObject, phase75::atl::RebornDocObject)
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID lpReserved) {
   return g_atlModule.DllMain(dwReason, lpReserved);
@@ -36,4 +40,3 @@ STDAPI DllRegisterServer(void) {
 STDAPI DllUnregisterServer(void) {
   return g_atlModule.DllUnregisterServer(FALSE);
 }
-

@@ -105,3 +105,12 @@ if(PHASE75_BUILD_ATL_IE_INTEGRATION)
 endif()
 
 
+
+# Phase 7.5.3I.2 registry-independent ATL class factory diagnostic (no registration)
+if(PHASE75_BUILD_ATL_IE_INTEGRATION)
+  if(NOT TARGET Phase75AtlClassFactoryDiag)
+    add_executable(Phase75AtlClassFactoryDiag tests/atl_class_factory_diag.cpp)
+    target_link_libraries(Phase75AtlClassFactoryDiag PRIVATE ole32)
+    target_compile_definitions(Phase75AtlClassFactoryDiag PRIVATE UNICODE _UNICODE)
+  endif()
+endif()

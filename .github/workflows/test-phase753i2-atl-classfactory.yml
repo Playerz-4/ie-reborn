@@ -1,0 +1,54 @@
+﻿name: Phase 7.5.3I.2 ATL Class Factory Diagnostic (no registry)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: ATL class factory diag (x64)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build x64 ATL DLL + diag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cmake -S Development/Phase75 -B build/phase753i2-x64 -A x64 -DPHASE75_BUILD_ATL_IE_INTEGRATION=ON
+          cmake --build build/phase753i2-x64 --config Release --target Phase75AtlIeIntegration Phase75AtlClassFactoryDiag --verbose
+
+      - name: DLL metadata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force -Path build/phase753i2-evidence | Out-Null
+          $dll = Resolve-Path 'build/phase753i2-x64/Release/Phase75AtlIeIntegration.dll'
+          $bytes=[System.IO.File]::ReadAllBytes($dll)
+          $peoff=[BitConverter]::ToInt32($bytes,0x3C); $machine=[BitConverter]::ToUInt16($bytes,$peoff+4)
+          $sha=(Get-FileHash $dll -Algorithm SHA256).Hash
+          $exports = @('DllGetClassObject','DllCanUnloadNow','DllRegisterServer','DllUnregisterServer')
+          $text=[System.Text.Encoding]::ASCII.GetString($bytes)
+          $out=[ordered]@{ Dll=$dll.Path; SHA256=$sha; Machine=('0x{0:X4}' -f $machine) }
+          foreach($n in $exports){ $out["Export_$n"] = $text.Contains($n); if(-not $text.Contains($n)){ throw "Missing export $n" } }
+          $out | ConvertTo-Json -Depth 5 | Tee-Object -FilePath build/phase753i2-evidence/dll_meta.json
+
+      - name: Registry-independent class factory diagnostic (x64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $dll = (Resolve-Path 'build/phase753i2-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $exe = (Resolve-Path 'build/phase753i2-x64/Release/Phase75AtlClassFactoryDiag.exe').Path
+          & $exe $dll '{D7A4B8C1-6D31-4F2A-9E55-100000000001}' 2>&1 | Tee-Object -FilePath build/phase753i2-evidence/diag_bho.txt
+          "EXIT=$LASTEXITCODE" | Tee-Object -FilePath build/phase753i2-evidence/diag_bho_exit.txt
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i2-classfactory-evidence
+          path: build/phase753i2-evidence/*
+          if-no-files-found: warn
