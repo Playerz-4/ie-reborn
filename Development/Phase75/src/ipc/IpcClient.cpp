@@ -64,7 +64,7 @@ bool IpcClient::Connect(const std::string& protected_key,
   session_id_ = 0;
 
   if (!PipeTransport::OpenClientPipe(pipe_name_, connect_timeout_ms_, &pipe_)) {
-    last_connect_error_ = "open pipe failed";
+    last_connect_error_ = "open pipe failed, gle=" + std::to_string(GetLastError());
     ClosePipeOnly();
     return false;
   }
