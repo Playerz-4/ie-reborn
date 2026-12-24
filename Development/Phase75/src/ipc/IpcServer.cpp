@@ -299,6 +299,8 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
     if (handler_) {
       auto response = handler_->OnMessage(msg, client, session_id);
       if (response.has_value()) {
+        // Correlate the reply with the originating request message ID.
+        response->message_id = msg.message_id;
         if (!IsServerToClientType(response->type) ||
             response->session_id != session_id || !SendFrame(pipe, *response)) {
           BumpProtocol();
