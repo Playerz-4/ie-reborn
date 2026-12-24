@@ -40,11 +40,10 @@ std::optional<IpcMessage> CefHostIpcBridge::OnMessage(const IpcMessage& msg,
 
   if (msg.type == MessageType::kNavigationRequest) {
     if (!router_) return reply(MessageType::kNavigationRejected, "rejected", "router unavailable");
-    NavigationIpcMessage contract;
-    if (!DecodeNavigationPayload(msg.payload, &contract) ||
-        contract.url != msg.payload || contract.ticket_id != msg.ticket_id ||
-        contract.browser_instance_id != msg.browser_instance_id) {
-      return reply(MessageType::kNavigationRejected, "rejected", "invalid navigation payload");
+    // Navigation request payload is the validated URL; ticket and browser IDs
+    // are carried in the 40-byte wire header.
+    if (!IsValidNavigationUrl(msg.payload)) {
+      return reply(MessageType::kNavigationRejected, "rejected", "invalid navigation url");
     }
     const auto ticket = router_->Get(msg.ticket_id);
     if (!ticket.has_value()) {
