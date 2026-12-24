@@ -49,6 +49,7 @@ class IpcServer {
   const std::string& ProtectedKeyForTest() const { return protected_key_; }
   const std::string& SessionKeyForTest() const { return session_key_; }
   IpcAuthCounters Counters() const;
+  std::string LastAcceptErrorForTest() const;
   size_t ActiveSessionsForTest() const;
   void SetClockForTest(std::function<uint64_t()> clock);
 
@@ -80,6 +81,7 @@ class IpcServer {
   std::atomic<bool> running_{false};
   ProcessIdentity server_identity_;
   std::string user_sddl_;
+  std::string last_accept_error_;
   NonceReplayGuard replay_;
   std::function<uint64_t()> clock_;
 

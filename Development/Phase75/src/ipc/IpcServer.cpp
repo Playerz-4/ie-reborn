@@ -32,6 +32,11 @@ IpcAuthCounters IpcServer::Counters() const {
   return counters_;
 }
 
+std::string IpcServer::LastAcceptErrorForTest() const {
+  std::lock_guard<std::mutex> l(mu_);
+  return last_accept_error_;
+}
+
 size_t IpcServer::ActiveSessionsForTest() const {
   std::lock_guard<std::mutex> l(mu_);
   return active_pids_.size();
@@ -98,6 +103,11 @@ void IpcServer::AcceptLoop() {
   while (running_.load()) {
     HANDLE pipe = INVALID_HANDLE_VALUE;
     if (!PipeTransport::CreateServerPipe(pipe_name_, user_sddl_, &pipe)) {
+      {
+        std::lock_guard<std::mutex> l(mu_);
+        last_accept_error_ = "create pipe failed gle=" + std::to_string(GetLastError()) +
+                             " sddl=" + user_sddl_ + " name=" + pipe_name_;
+      }
       return; // cannot create pipe (ACL/policy/network failure); never fall back to insecure ACL
     }
     TrackAcceptPipe(pipe);
