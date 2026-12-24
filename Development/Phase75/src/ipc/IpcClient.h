@@ -41,6 +41,7 @@ class IpcClient {
   const std::string& PipeName() const { return pipe_name_; }
   uint64_t SessionId() const { return session_id_; }
   ProcessIdentity SelfIdentityForTest() const { return self_; }
+  std::string LastConnectErrorForTest() const { return last_connect_error_; }
 
   // Test helper: wait for a specific server response message ID.
   bool WaitForResponse(uint64_t message_id, IpcMessage* out, uint32_t timeout_ms);
@@ -58,6 +59,7 @@ class IpcClient {
   uint32_t io_timeout_ms_;
   HANDLE pipe_ = INVALID_HANDLE_VALUE;
   std::string session_key_;
+  std::string last_connect_error_;
   ProcessIdentity self_;
   uint64_t session_id_ = 0;
   std::atomic<bool> connected_{false};

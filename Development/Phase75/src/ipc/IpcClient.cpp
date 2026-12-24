@@ -50,9 +50,13 @@ bool IpcClient::SendFrameNow(const IpcMessage& msg) {
 bool IpcClient::Connect(const std::string& protected_key,
                         ResponseCallback on_response,
                         DisconnectCallback on_disconnect) {
+  last_connect_error_.clear();
   if (connected_.load() || protected_key.empty() ||
       !PipeTransport::IsLocalPipeName(pipe_name_) ||
-      !GetCurrentProcessIdentity(&self_) || self_.sid.empty()) return false;
+      !GetCurrentProcessIdentity(&self_) || self_.sid.empty()) {
+    last_connect_error_ = "precondition";
+    return false;
+  }
   stop_.store(false);
   disconnect_notified_.store(false);
   on_response_ = std::move(on_response);
@@ -60,6 +64,7 @@ bool IpcClient::Connect(const std::string& protected_key,
   session_id_ = 0;
 
   if (!PipeTransport::OpenClientPipe(pipe_name_, connect_timeout_ms_, &pipe_)) {
+    last_connect_error_ = "open pipe failed";
     ClosePipeOnly();
     return false;
   }
@@ -70,15 +75,24 @@ bool IpcClient::Connect(const std::string& protected_key,
   if (!ReceiveMessage(std::max<uint32_t>(io_timeout_ms_, 5000), &init, &reason) ||
       init.type != MessageType::kSessionInit || !IsServerToClientType(init.type) ||
       init.session_id == 0 || init.ticket_id != 0 || init.browser_instance_id != 0) {
+    last_connect_error_ = "session init failed: " + reason;
     ClosePipeOnly();
     return false;
   }
   SessionInitPayload init_payload;
-  if (!UnpackSessionInit(init.payload, &init_payload) ||
-      init_payload.server_nonce.size() != kNonceSize ||
-      !ConstantTimeEqual(init_payload.protected_key, protected_key) ||
-      !UnprotectUserBlob(init_payload.protected_key, &session_key_) ||
+  if (!UnpackSessionInit(init.payload, &init_payload)) {
+    last_connect_error_ = "unpack init failed";
+    ClosePipeOnly();
+    return false;
+  }
+  if (!ConstantTimeEqual(init_payload.protected_key, protected_key)) {
+    last_connect_error_ = "protected key mismatch";
+    ClosePipeOnly();
+    return false;
+  }
+  if (!UnprotectUserBlob(init_payload.protected_key, &session_key_) ||
       session_key_.size() != kSessionKeySize) {
+    last_connect_error_ = "dpapi unprotect failed";
     SecureClear(&session_key_);
     ClosePipeOnly();
     return false;
@@ -108,6 +122,7 @@ bool IpcClient::Connect(const std::string& protected_key,
   auth.payload = packed_auth;
   SecureClear(&hmac);
   if (!SendFrameNow(auth)) {
+    last_connect_error_ = "send auth failed";
     SecureClear(&session_key_);
     ClosePipeOnly();
     return false;
@@ -117,6 +132,7 @@ bool IpcClient::Connect(const std::string& protected_key,
   IpcMessage ready;
   if (!ReceiveMessage(std::max<uint32_t>(io_timeout_ms_, 5000), &ready, &reason) ||
       ready.type != MessageType::kSessionReady || ready.session_id != init.session_id) {
+    last_connect_error_ = "session ready failed: " + reason;
     SecureClear(&session_key_);
     ClosePipeOnly();
     return false;

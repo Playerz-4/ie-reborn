@@ -117,7 +117,13 @@ void TestValidClientAndAuthentication() {
   Fixture f;
   EXPECT(f.Start());
   IpcClient client(f.pipe);
-  EXPECT(client.Connect(f.server.ProtectedKeyForTest()));
+  const bool connected = client.Connect(f.server.ProtectedKeyForTest());
+  std::cout << "[diag] connect=" << connected << " error=" << client.LastConnectErrorForTest()
+            << " counters auth=" << f.server.Counters().authenticated_sessions
+            << " unauth=" << f.server.Counters().unauthorized_connections
+            << " handshake=" << f.server.Counters().failed_handshakes
+            << " proto=" << f.server.Counters().protocol_rejections << std::endl;
+  EXPECT(connected);
   EXPECT(client.IsConnected() && client.SessionId() != 0);
   EXPECT(f.server.Counters().authenticated_sessions == 1);
   EXPECT(f.handler.Count() == 0); // handshake messages never hit navigation handler
