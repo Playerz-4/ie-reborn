@@ -101,6 +101,7 @@ if(PHASE75_BUILD_ATL_IE_INTEGRATION)
   )
   target_include_directories(Phase75AtlIeIntegration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   target_link_libraries(Phase75AtlIeIntegration PRIVATE Phase75IpcCore)
-  target_compile_definitions(Phase75AtlIeIntegration PRIVATE _ATL_NO_AUTOMATIC_NAMESPACE)
+  # ATL automatic namespace enabled for simplicity
 endif()
+
 

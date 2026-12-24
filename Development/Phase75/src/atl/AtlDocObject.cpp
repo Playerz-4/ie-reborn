@@ -114,8 +114,8 @@ HRESULT RebornDocObject::ActivateInPlace(HWND hwndParent, LPCRECT pos) {
   hr = in_place_site_->OnInPlaceActivate();
   if (FAILED(hr)) return hr;
   in_place_active_ = true;
-  CComPtr<IOleInPlaceFrame> frame;
-  CComPtr<IOleInPlaceUIWindow> docWin;
+  ATL::CComPtr<IOleInPlaceFrame> frame;
+  ATL::CComPtr<IOleInPlaceUIWindow> docWin;
   OLEINPLACEFRAMEINFO frameInfo{};
   frameInfo.cb = sizeof(frameInfo);
   RECT posRect = rc, clipRect = clip;
@@ -253,3 +253,4 @@ STDMETHODIMP RebornDocObject::GetSizeMax(ULARGE_INTEGER* p) { if (!p) return E_P
 STDMETHODIMP RebornDocObject::InitNew() { return S_OK; }
 
 } // namespace phase75::atl
+

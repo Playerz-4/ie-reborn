@@ -4,6 +4,7 @@
 #include <atlcom.h>
 #include <oleidl.h>
 #include <ocidl.h>
+#include <docobj.h>
 #include <objsafe.h>
 #include <string>
 #include <mutex>
@@ -12,13 +13,13 @@
 namespace phase75::atl {
 
 class ATL_NO_VTABLE RebornDocObject :
-    public CComObjectRootEx<CComSingleThreadModel>,
-    public CComCoClass<RebornDocObject, &CLSID_RebornDocObject>,
+    public ATL::CComObjectRootEx<ATL::CComSingleThreadModel>,
+    public ATL::CComCoClass<RebornDocObject, &CLSID_RebornDocObject>,
     public IOleObject,
     public IOleInPlaceObjectWindowless,
     public IOleInPlaceActiveObject,
     public IOleCommandTarget,
-    public IObjectWithSiteImpl<RebornDocObject>,
+    public ATL::IObjectWithSiteImpl<RebornDocObject>,
     public IObjectSafety,
     public IPersistStreamInit {
  public:
@@ -30,18 +31,17 @@ class ATL_NO_VTABLE RebornDocObject :
 
   BEGIN_COM_MAP(RebornDocObject)
     COM_INTERFACE_ENTRY(IOleObject)
-    COM_INTERFACE_ENTRY(IOleWindow)
-    COM_INTERFACE_ENTRY(IOleInPlaceObject)
     COM_INTERFACE_ENTRY(IOleInPlaceObjectWindowless)
+    COM_INTERFACE_ENTRY(IOleInPlaceObject)
     COM_INTERFACE_ENTRY(IOleInPlaceActiveObject)
+    COM_INTERFACE_ENTRY2(IOleWindow, IOleInPlaceActiveObject)
     COM_INTERFACE_ENTRY(IOleCommandTarget)
     COM_INTERFACE_ENTRY(IObjectWithSite)
     COM_INTERFACE_ENTRY(IObjectSafety)
-    COM_INTERFACE_ENTRY(IPersist)
     COM_INTERFACE_ENTRY(IPersistStreamInit)
+    COM_INTERFACE_ENTRY2(IPersist, IPersistStreamInit)
   END_COM_MAP()
 
-  // IOleObject
   STDMETHOD(SetClientSite)(IOleClientSite* pClientSite) override;
   STDMETHOD(GetClientSite)(IOleClientSite** ppClientSite) override;
   STDMETHOD(SetHostNames)(LPCOLESTR, LPCOLESTR) override;
@@ -64,34 +64,27 @@ class ATL_NO_VTABLE RebornDocObject :
   STDMETHOD(GetMiscStatus)(DWORD, DWORD* pdwStatus) override;
   STDMETHOD(SetColorScheme)(LOGPALETTE*) override;
 
-  // IOleWindow / IOleInPlaceObject
   STDMETHOD(GetWindow)(HWND* phwnd) override;
   STDMETHOD(ContextSensitiveHelp)(BOOL) override;
   STDMETHOD(InPlaceDeactivate)() override;
   STDMETHOD(UIDeactivate)() override;
   STDMETHOD(SetObjectRects)(LPCRECT lprcPosRect, LPCRECT lprcClipRect) override;
   STDMETHOD(ReactivateAndUndo)() override;
-
-  // IOleInPlaceObjectWindowless
   STDMETHOD(OnWindowMessage)(UINT, WPARAM, LPARAM, LRESULT*) override;
   STDMETHOD(GetDropTarget)(IDropTarget**) override;
 
-  // IOleInPlaceActiveObject
   STDMETHOD(TranslateAccelerator)(LPMSG) override;
   STDMETHOD(OnFrameWindowActivate)(BOOL) override;
   STDMETHOD(OnDocWindowActivate)(BOOL) override;
   STDMETHOD(ResizeBorder)(LPCRECT, IOleInPlaceUIWindow*, BOOL) override;
   STDMETHOD(EnableModeless)(BOOL) override;
 
-  // IOleCommandTarget
   STDMETHOD(QueryStatus)(const GUID* pguidCmdGroup, ULONG cCmds, OLECMD prgCmds[], OLECMDTEXT* pCmdText) override;
   STDMETHOD(Exec)(const GUID* pguidCmdGroup, DWORD nCmdID, DWORD nCmdexecopt, VARIANT* pvaIn, VARIANT* pvaOut) override;
 
-  // IObjectSafety
   STDMETHOD(GetInterfaceSafetyOptions)(REFIID riid, DWORD* pdwSupportedOptions, DWORD* pdwEnabledOptions) override;
   STDMETHOD(SetInterfaceSafetyOptions)(REFIID riid, DWORD dwOptionSetMask, DWORD dwEnabledOptions) override;
 
-  // IPersist / IPersistStreamInit
   STDMETHOD(GetClassID)(CLSID* pClassID) override;
   STDMETHOD(IsDirty)() override;
   STDMETHOD(Load)(IStream*) override;
@@ -109,8 +102,8 @@ class ATL_NO_VTABLE RebornDocObject :
   static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
   void LogEvent(const char* event, const char* detail = "") const;
 
-  CComPtr<IOleClientSite> client_site_;
-  CComPtr<IOleInPlaceSite> in_place_site_;
+  ATL::CComPtr<IOleClientSite> client_site_;
+  ATL::CComPtr<IOleInPlaceSite> in_place_site_;
   HWND hwnd_ = nullptr;
   RECT pos_ = {0,0,0,0};
   bool in_place_active_ = false;

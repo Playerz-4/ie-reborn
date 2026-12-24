@@ -5,6 +5,7 @@
 #include <exdisp.h>
 #include <exdispid.h>
 #include <ocidl.h>
+#include <docobj.h>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -16,10 +17,10 @@ namespace phase75 { namespace ipc { class BhoIpcBridge; } }
 namespace phase75::atl {
 
 class ATL_NO_VTABLE RebornAtlBho :
-    public CComObjectRootEx<CComSingleThreadModel>,
-    public CComCoClass<RebornAtlBho, &CLSID_RebornBhoAtl>,
-    public IObjectWithSiteImpl<RebornAtlBho>,
-    public IDispatchImpl<IDispatch, &IID_IDispatch, &LIBID_STDole, 1, 0> {
+    public ATL::CComObjectRootEx<ATL::CComSingleThreadModel>,
+    public ATL::CComCoClass<RebornAtlBho, &CLSID_RebornBhoAtl>,
+    public ATL::IObjectWithSiteImpl<RebornAtlBho>,
+    public IDispatch {
  public:
   RebornAtlBho();
   ~RebornAtlBho() override;
@@ -43,11 +44,9 @@ class ATL_NO_VTABLE RebornAtlBho :
                     DISPPARAMS* pDispParams, VARIANT* pVarResult,
                     EXCEPINFO* pExcepInfo, UINT* puArgErr) override;
 
-  // Test/diagnostic helpers
   bool IsAdvisedForTest() const { return advised_; }
   DWORD CookieForTest() const { return cookie_; }
   IWebBrowser2* BrowserForTest() const { return browser_; }
-
   void SetRouterForTest(std::shared_ptr<NavigationRouter> r) { router_ = std::move(r); }
   void SetIpcBridgeForTest(std::shared_ptr<ipc::BhoIpcBridge> b) { ipc_bridge_ = std::move(b); }
 
@@ -64,9 +63,9 @@ class ATL_NO_VTABLE RebornAtlBho :
   void HandleNavigateError(IDispatch* pDisp, VARIANT* url, VARIANT* status_code);
   void HandleOnQuit();
 
-  CComPtr<IUnknown> site_;
-  CComPtr<IWebBrowser2> browser_;
-  CComPtr<IConnectionPoint> connection_point_;
+  ATL::CComPtr<IUnknown> site_;
+  ATL::CComPtr<IWebBrowser2> browser_;
+  ATL::CComPtr<IConnectionPoint> connection_point_;
   DWORD cookie_ = 0;
   bool advised_ = false;
   uint32_t browser_instance_id_ = 0;
@@ -76,4 +75,3 @@ class ATL_NO_VTABLE RebornAtlBho :
 };
 
 } // namespace phase75::atl
-
