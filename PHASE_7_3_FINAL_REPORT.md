@@ -665,3 +665,18 @@ Reports: `Development/Phase753I1/reports/PHASE_7_5_3I_1_EXECUTION_REPORT.md` (ph
 - Not proven: genuine IE11 BHO load/SetSite/Advise/BeforeNavigate2/CEF rendering. No activation experiment rerun. Any new HKCU/HKLM registration or IE activation requires separate explicit user authorization.
 
 Report: `Development/Phase753I2/reports/ATL_CLASS_FACTORY_DIAGNOSTIC_REPORT.md` (phase75-ie-integration).
+
+## 48. Phase 7.5.3I.3 - Genuine IE11 BHO activation experiment (authorized, 2026-12-25)
+
+**Status: BLOCKED (COM activation fixed; genuine IE BHO not loaded)**
+
+- Preserved: Sections 1-47.
+- Authorized scope executed (disposable GitHub Actions `windows-2022` only, HKCU x64 BHO CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` only, no HKLM/x86/DocObject/Flags/policy bypass, rollback+verification): run https://github.com/Playerz-4/ie-reborn/actions/runs/51668100443 (SUCCESS), ref `phase75-ie-integration` @ `7f5dbd8`.
+- Corrected x64 DLL (built from fixed source): `Phase75AtlIeIntegration.dll` SHA256 `EBCF31E2F8AE69D15CFCBF73B3CDB0411144B7FBE2FCDCEFECF42BC9FEAD78E2` (0x8664), exports OK.
+- Registry: pre-write snapshot captured; approved HKCU temp registration applied (CLSID/InprocServer32/ThreadingModel/BHO NoExplorer=1/PreApproved key-only); no pre-existing values changed.
+- COM activation: `CoCreateInstance=0x00000000` (S_OK), `QI(IObjectWithSite)=0x00000000` (S_OK) — class factory fixed/functional.
+- Genuine IE11: `InternetExplorer.Application` launched; navigated `about:blank` then `https://example.com`. x64 iexplore.exe PID 4500 and x86 IEXPLORE.EXE PID 4572 both `BHO_MODULE_LOADED=False` before/after. BHO ATL log missing. No SetSite/Advise/BeforeNavigate2 evidence.
+- Rollback: `registry_rollback.json` Ok=true, removed 4 created values/4 created keys, 0 errors; post-rollback snapshot verification passed (workflow success).
+- Conclusion: genuine IE11 did not load the corrected BHO despite S_OK COM activation; IE->ReB0rn interception/IPC/CEF rendering remains NOT PROVEN. Further diagnosis needed (policy/add-on state/IE process model) without security bypass.
+
+Report: `Development/Phase753I3/reports/GENUINE_IE_BHO_ACTIVATION_REPORT.md` (phase75-ie-integration).
