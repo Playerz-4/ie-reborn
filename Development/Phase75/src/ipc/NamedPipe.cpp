@@ -89,7 +89,10 @@ bool PipeTransport::OpenClientPipe(const std::string& pipe_name, uint32_t timeou
     if (h != INVALID_HANDLE_VALUE) { *out = h; return true; }
     const DWORD err = GetLastError();
     if (err == ERROR_ACCESS_DENIED) return false; // do not retry unauthorized access
-    if (err != ERROR_PIPE_BUSY) return false;
+    // Server recreates pipe instances between accept cycles; retry transient
+    // absence/busy states within the bounded connect timeout.
+    if (err != ERROR_PIPE_BUSY && err != ERROR_FILE_NOT_FOUND &&
+        err != ERROR_PATH_NOT_FOUND) return false;
     const uint64_t now = GetTickCount64();
     if (now >= deadline) return false;
     const DWORD remaining = static_cast<DWORD>(std::min<uint64_t>(deadline - now, 0x7fffffffULL));
