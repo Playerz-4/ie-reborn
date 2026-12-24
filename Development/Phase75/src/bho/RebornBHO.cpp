@@ -233,12 +233,11 @@ void RebornBHO::HandleBeforeNavigate2(IDispatch* pDisp, VARIANT* url, VARIANT* /
   if (decision.decision == RouteDecision::kCancelAndRouteToCef) {
     // Router explicitly authorized routing to CEF host: send the existing ticket
     // asynchronously through authenticated IPC (never blocks the browser UI thread).
-    // If IPC is unavailable, the bridge fails the ticket; IE navigation was
-    // already cancelled per router decision (host-side CEF routing was intended).
+    // When a bridge is configured, it fails the ticket if IPC is unavailable.
+    // When no bridge is configured (legacy 7.5.2 mode), preserve the existing
+    // behavior: cancel IE per router decision and leave ticket state to router.
     if (bridge) {
       (void)bridge->SendNavigationRequest(decision.ticket_id, browser_instance, url_utf8);
-    } else if (router) {
-      (void)router->Fail(decision.ticket_id, "ipc unavailable");
     }
     *cancel = VARIANT_TRUE;
   }
