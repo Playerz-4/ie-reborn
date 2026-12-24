@@ -101,14 +101,14 @@ SET_LIBRARY_TARGET_PROPERTIES(Phase75CRuntimeCore)
 add_dependencies(Phase75CRuntimeCore libcef_dll_wrapper)
 target_link_libraries(Phase75CRuntimeCore PUBLIC libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} advapi32 bcrypt crypt32 ole32 oleaut32 shlwapi uuid user32 gdi32)
 
-# ---- Standalone CEF host executable ----
-add_executable(Phase75CHost
+# ---- Standalone CEF host (DLL loaded by CEF bootstrap.exe; sandbox ON) ----
+add_library(Phase75CHost SHARED
   src/host/Phase75CHostMain.cpp
   src/host/StandaloneBrowserWindow.cpp
 )
 target_include_directories(Phase75CHost PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${PHASE73E_SRC} ${PHASE75_SRC})
 target_compile_definitions(Phase75CHost PRIVATE ${PHASE75C_COMMON_DEFS})
-SET_EXECUTABLE_TARGET_PROPERTIES(Phase75CHost)
+SET_LIBRARY_TARGET_PROPERTIES(Phase75CHost)
 add_dependencies(Phase75CHost libcef_dll_wrapper)
 target_link_libraries(Phase75CHost PRIVATE Phase75CRuntimeCore libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 COPY_FILES("Phase75CHost" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
@@ -131,13 +131,13 @@ target_include_directories(Phase75CNavigationBridgeTests PRIVATE ${CMAKE_CURRENT
 target_compile_definitions(Phase75CNavigationBridgeTests PRIVATE ${PHASE75C_COMMON_DEFS})
 target_link_libraries(Phase75CNavigationBridgeTests PRIVATE advapi32 ole32 oleaut32 shlwapi uuid)
 
-# ---- IPC-to-CEF-host runtime smoke (real CEF, real IPC, sandbox ON) ----
-add_executable(Phase75CIpcHostSmokeTests
+# ---- IPC-to-CEF-host runtime smoke (real CEF, real IPC, sandbox ON; DLL + bootstrap.exe) ----
+add_library(Phase75CIpcHostSmokeTests SHARED
   tests/ipc_host_smoke_tests.cpp
 )
 target_include_directories(Phase75CIpcHostSmokeTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${PHASE73E_SRC} ${PHASE75_SRC})
 target_compile_definitions(Phase75CIpcHostSmokeTests PRIVATE ${PHASE75C_COMMON_DEFS})
-SET_EXECUTABLE_TARGET_PROPERTIES(Phase75CIpcHostSmokeTests)
+SET_LIBRARY_TARGET_PROPERTIES(Phase75CIpcHostSmokeTests)
 add_dependencies(Phase75CIpcHostSmokeTests libcef_dll_wrapper Phase75CHost)
 target_link_libraries(Phase75CIpcHostSmokeTests PRIVATE Phase75CRuntimeCore libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 COPY_FILES("Phase75CIpcHostSmokeTests" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
@@ -152,4 +152,6 @@ if(USE_SANDBOX)
 endif()
 
 message(STATUS "Phase75C targets: Phase75CRuntimeCore, Phase75CHost, Phase75CNavigationBridgeTests, Phase75CIpcHostSmokeTests")
+
+
 
