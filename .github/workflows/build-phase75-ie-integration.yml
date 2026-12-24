@@ -115,7 +115,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake -S Development/Phase75 -B build/phase75-${{ matrix.arch }}-asan -A ${{ matrix.cmake_arch }} -DCMAKE_CXX_FLAGS="/fsanitize=address /Zi /Od /EHsc"
+          $vcroot = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $msvc = (Get-ChildItem "$vcroot\VC\Tools\MSVC" | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          $env:PATH = "$msvc\bin\Hostx64\${{ matrix.arch }};$env:PATH"
+          cmake -S Development/Phase75 -B build/phase75-${{ matrix.arch }}-asan -A ${{ matrix.cmake_arch }} -DCMAKE_CXX_FLAGS="/fsanitize=address /Zi /Od /EHsc /DEBUG" -DCMAKE_EXE_LINKER_FLAGS="/DEBUG /fsanitize=address"
           cmake --build build/phase75-${{ matrix.arch }}-asan --config Release --target Phase75IpcAuthTests
           $env:ASAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
           & "build/phase75-${{ matrix.arch }}-asan/Release/Phase75IpcAuthTests.exe"
