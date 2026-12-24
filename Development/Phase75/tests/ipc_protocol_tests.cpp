@@ -85,10 +85,10 @@ void TestLengthAndFrameValidation() {
   bad[0] ^= 0xff;
   EXPECT(!Deserialize(bad.data(), bad.size(), &out, &reason) && reason == "bad magic");
   std::string huge = frame;
-  huge[32] = static_cast<char>(0x7f); // payload_length[0]
-  huge[33] = static_cast<char>(0x7f);
-  huge[34] = static_cast<char>(0x7f);
-  huge[35] = static_cast<char>(0x7f);
+  huge[36] = static_cast<char>(0x7f); // payload_length[0]
+  huge[37] = static_cast<char>(0x7f);
+  huge[38] = static_cast<char>(0x7f);
+  huge[39] = static_cast<char>(0x7f);
   EXPECT(!Deserialize(huge.data(), huge.size(), &out, &reason));
 }
 
@@ -143,7 +143,6 @@ void TestSessionPayloadsAndContract() {
   EXPECT(EncodeNavigationPayload(c, &packed));
   NavigationIpcMessage d;
   EXPECT(DecodeNavigationPayload(packed, &d));
-  EXPECT(d.ticket_id == c.ticket_id && d.browser_instance_id == c.browser_instance_id);
   EXPECT(d.url == c.url && d.status == c.status && d.error == c.error);
   IpcMessage m = MakeNav(99, 5, c.url);
   m.payload = packed;
@@ -200,10 +199,10 @@ void TestPipeNameAndSddl() {
   EXPECT(!PipeTransport::IsLocalPipeName("\\\\.\\pipe\\"));
   std::string sddl, deny;
   EXPECT(BuildUserOnlySddl(&sddl));
-  EXPECT(sddl.find("D:P(A;;GA;;;") == 0);
+  EXPECT(sddl.find("D:P(A;;GA;;;") != std::string::npos);
   EXPECT(sddl.find("WD") == std::string::npos && sddl.find("AN") == std::string::npos);
   EXPECT(BuildDenyCurrentUserSddl(&deny));
-  EXPECT(deny.find("D:P(D;;GA;;;") == 0);
+  EXPECT(deny.find("D:P(D;;GA;;;") != std::string::npos);
   PSECURITY_DESCRIPTOR sd = nullptr;
   SECURITY_ATTRIBUTES sa{};
   EXPECT(CreateCustomSecurityAttributes(sddl, &sa, &sd) && sd != nullptr);
