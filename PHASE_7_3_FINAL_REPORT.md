@@ -653,3 +653,15 @@ Reports: `Development/Phase753G/reports/*` (phase75-ie-integration).
 - Conclusion: Genuine IE11 did not load the new ATL BHO; no SetSite/Advise/BeforeNavigate2 evidence. COM in-process activation also failed (0x80040111). IE->CEF rendering remains NOT PROVEN.
 
 Reports: `Development/Phase753I1/reports/PHASE_7_5_3I_1_EXECUTION_REPORT.md` (phase75-ie-integration).
+
+## 47. Phase 7.5.3I.2 - ATL class-factory root-cause diagnosis/fix (2026-12-25)
+
+**Status: ROOT CAUSE IDENTIFIED/FIXED (registry-independent); genuine IE activation NOT rerun**
+
+- Preserved: Sections 1-46.
+- Root cause: `Development/Phase75/src/atl/AtlModule.cpp` used old ATL3 named object map (`BEGIN_OBJECT_MAP`/`OBJECT_ENTRY`/`END_OBJECT_MAP`) with `CAtlDllModuleT` (ATL7+). The named map was never wired to the module's auto object map, so `DllGetClassObject` returned `CLASS_E_CLASSNOTAVAILABLE` (0x80040111) for valid CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}`. This matches 7.5.3I.1.
+- Fix (minimal, source-only; CLSIDs/interfaces/IPC/sandbox unchanged): switched to `OBJECT_ENTRY_AUTO` for `RebornAtlBho` and `RebornDocObject` (`0b5b043`, build-fix `1a9a178`, `phase75-ie-integration`). No registry writes.
+- Registry-independent diagnostic (disposable windows-2022, run https://github.com/Playerz-4/ie-reborn/actions/runs/51666437772, SUCCESS): fixed x64 DLL SHA256 `59BE6D26B145F41B8832B713A8E3193E2F95D7E62CA27573769E2F94D0F48E8E` (0x8664). Direct `LoadLibraryW` + `GetProcAddress(DllGetClassObject)` test: unknown CLSID => `0x80040111` (expected); requested BHO CLSID => `DllGetClassObject=0x00000000`, `CreateInstance(IUnknown)=0x00000000`, `QI(IObjectWithSite)=0x00000000`, cleanup OK.
+- Not proven: genuine IE11 BHO load/SetSite/Advise/BeforeNavigate2/CEF rendering. No activation experiment rerun. Any new HKCU/HKLM registration or IE activation requires separate explicit user authorization.
+
+Report: `Development/Phase753I2/reports/ATL_CLASS_FACTORY_DIAGNOSTIC_REPORT.md` (phase75-ie-integration).
