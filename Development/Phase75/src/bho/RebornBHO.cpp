@@ -1,7 +1,8 @@
-#include "bho/RebornBHO.h"
+﻿#include "bho/RebornBHO.h"
 #include "bho/BhoCom.h"
 #include "bho/RebornEventSink.h"
 #include "ipc/BhoIpcBridge.h"
+#include "ipc/IpcBootstrap.h"
 #include <shlwapi.h>
 #include <oleauto.h>
 #include <new>
@@ -75,6 +76,8 @@ STDMETHODIMP RebornBHO::SetSite(IUnknown* pUnkSite) {
     if (browser_instance_id_ == 0) browser_instance_id_ = 1;
     // Attempt connection-point subscription. Failure is non-fatal to SetSite (no activation claim).
     (void)ConnectSink();
+    // Best-effort: connect to running Phase75C host via per-user DPAPI bootstrap (no registry writes).
+    EnsureIpcBridgeLocked();
   }
   return S_OK;
 }
@@ -298,6 +301,11 @@ void RebornBHO::Detach() {
   if (ipc_bridge_ && browser_instance_id_ != 0) {
     ipc_bridge_->OnBrowserShutdown(browser_instance_id_);
   }
+  // Stop bridge if we own it (best-effort). Clear under lock scope owned by caller.
+  if (ipc_bridge_) {
+    ipc_bridge_->Stop();
+    ipc_bridge_.reset();
+  }
   if (browser_) {
     browser_->Release();
     browser_ = nullptr;
@@ -307,6 +315,28 @@ void RebornBHO::Detach() {
     site_->Release();
     site_ = nullptr;
   }
+}
+
+void RebornBHO::EnsureIpcBridgeLocked() {
+  if (ipc_bridge_ || !browser_) return;
+  if (!router_) {
+    router_ = std::make_shared<NavigationRouter>(
+        [](uint32_t, const std::string&, std::string*) { return true; },
+        [] { return static_cast<uint64_t>(GetTickCount64()); });
+  }
+  phase75::ipc::IpcBootstrapData bd;
+  std::string err;
+  const std::wstring path = phase75::ipc::DefaultBootstrapPath();
+  if (path.empty() || !phase75::ipc::ReadBootstrapFile(path, &bd, &err)) return;
+  phase75::ipc::BhoIpcConfig cfg;
+  cfg.pipe_name = bd.pipe_name;
+  cfg.protected_key = bd.protected_key;
+  cfg.connect_timeout_ms = 3000;
+  cfg.io_timeout_ms = 5000;
+  cfg.request_timeout_ms = 5000;
+  auto bridge = std::make_shared<phase75::ipc::BhoIpcBridge>(router_, cfg);
+  bridge->Start();
+  ipc_bridge_ = bridge;
 }
 
 void RebornBHO::SetNavigationRouterForTest(std::shared_ptr<NavigationRouter> router) {
@@ -345,3 +375,5 @@ HRESULT RebornBHO::UnadviseBrowserForTest() {
 }
 
 } // namespace phase75
+
+

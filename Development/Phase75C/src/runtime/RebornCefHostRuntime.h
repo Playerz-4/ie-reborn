@@ -16,6 +16,7 @@
 #include "navigation/BrowserNavigationController.h"
 #include "router/NavigationRouter.h"
 #include "runtime/RebornNavigationBridge.h"
+#include "ipc/IpcBootstrap.h"
 
 namespace phase75c {
 
@@ -80,7 +81,9 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
   size_t processed_requests_ = 0;
   int initial_browser_id_ = 0;
   bool initialized_ = false;
+  std::wstring bootstrap_path_;
 };
 
 } // namespace phase75c
+
 

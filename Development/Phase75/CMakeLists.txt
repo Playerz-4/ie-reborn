@@ -21,6 +21,7 @@ add_library(Phase75IpcCore STATIC
   src/ipc/IpcServer.cpp
   src/ipc/IpcClient.cpp
   src/ipc/BhoIpcBridge.cpp
+  src/ipc/IpcBootstrap.cpp
   src/ipc/CefHostIpcBridge.cpp
 )
 target_include_directories(Phase75IpcCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -85,5 +86,6 @@ target_include_directories(Phase75RegFreeComTests PRIVATE ${CMAKE_CURRENT_SOURCE
 target_link_libraries(Phase75RegFreeComTests PRIVATE ole32 oleaut32 uuid)
 
 message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests, Phase75BhoEventSinkTests, Phase75IpcProtocolTests, Phase75IpcNamedPipeTests, Phase75IpcAuthTests, Phase75IpcNavigationTests, Phase75RegFreeComTests")
+
 
 

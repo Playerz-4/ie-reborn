@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <windows.h>
 #include <ole2.h>
 #include <ocidl.h>
@@ -64,6 +64,7 @@ class RebornBHO : public IObjectWithSite, public IOleCommandTarget, public IDisp
   void Detach();
   HRESULT ConnectSink();
   HRESULT DisconnectSink();
+  void EnsureIpcBridgeLocked();
   static bool VariantToString(const VARIANT& v, std::wstring* out);
   static bool VariantToUrlString(const VARIANT& v, std::string* out);
   static bool IsTopLevelFrame(IUnknown* browser, IDispatch* frame_disp);

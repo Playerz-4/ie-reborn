@@ -43,6 +43,17 @@ RuntimeStatus RebornCefHostRuntime::StartIpc() {
   policy.reject_duplicate_pid = false; // allow controlled local test client in same user session
   server_ = std::make_unique<IpcServer>(config_.pipe_name, config_.session_key, policy);
   if (!server_->Start(this)) return {false, "ipc server start failed"};
+  // Publish per-user DPAPI bootstrap for BHO-side discovery (no registry writes).
+  bootstrap_path_ = phase75::ipc::DefaultBootstrapPath();
+  phase75::ipc::IpcBootstrapData bd;
+  bd.pipe_name = server_->PipeName();
+  bd.protected_key = server_->ProtectedKeyForTest();
+  std::string berr;
+  if (!bootstrap_path_.empty() && !phase75::ipc::WriteBootstrapFile(bootstrap_path_, bd, &berr)) {
+    server_->Stop();
+    server_.reset();
+    return {false, "ipc bootstrap publish failed: " + berr};
+  }
   return {true, "ipc listening"};
 }
 
@@ -192,6 +203,7 @@ std::string RebornCefHostRuntime::PipeName() const {
 
 void RebornCefHostRuntime::Shutdown() {
   if (server_) { server_->Stop(); server_.reset(); }
+  if (!bootstrap_path_.empty()) { phase75::ipc::DeleteBootstrapFile(bootstrap_path_); bootstrap_path_.clear(); }
   if (initialized_) {
     manager_.SetCefShuttingDown(true);
     (void)manager_.CloseAllBrowsers();
@@ -206,4 +218,6 @@ void RebornCefHostRuntime::Shutdown() {
 }
 
 } // namespace phase75c
+
+
 
