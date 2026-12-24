@@ -159,7 +159,15 @@ bool ValidateMessage(const IpcMessage& m, std::string* reason) {
     if (!m.payload.empty()) return fail("unexpected session ready payload");
     return true;
   }
+  if (m.type == MessageType::kSessionInit) {
+    // Binary payload: 32-byte nonce + 4-byte length + user-scoped DPAPI blob.
+    if (m.payload.size() < kNonceSize + 5 || m.payload.size() > kMaxPayload) {
+      return fail("invalid session init payload length");
+    }
+    return true;
+  }
   if (m.type == MessageType::kSessionAuth) {
+    // Binary payload: 32-byte client nonce + 32-byte HMAC-SHA256.
     if (m.payload.size() != kNonceSize * 2) return fail("invalid session auth payload length");
     return true;
   }
