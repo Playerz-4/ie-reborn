@@ -15,6 +15,7 @@ class RebornBHO;
 class RebornEventSink : public IDispatch {
  public:
   explicit RebornEventSink(RebornBHO* owner);
+  ~RebornEventSink();
 
   STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
   STDMETHODIMP_(ULONG) AddRef() override;

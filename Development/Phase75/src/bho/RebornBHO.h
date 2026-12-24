@@ -71,7 +71,8 @@ class RebornBHO : public IObjectWithSite, public IOleCommandTarget, public IDisp
   mutable LONG ref_count_;
   IUnknown* site_;
   IUnknown* browser_; // IWebBrowser2 when available; kept as IUnknown for connection-point/lifecycle
-  IConnectionPoint* connection_point_;\n  RebornEventSink* sink_; // dedicated non-cyclic event sink
+  IConnectionPoint* connection_point_;
+  RebornEventSink* sink_; // dedicated non-cyclic event sink
   DWORD advise_cookie_;
   bool advised_;
   uint32_t browser_instance_id_;

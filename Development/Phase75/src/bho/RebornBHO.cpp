@@ -1,5 +1,6 @@
 #include "bho/RebornBHO.h"
-#include "bho/BhoCom.h"`n#include "bho/RebornEventSink.h"
+#include "bho/BhoCom.h"
+#include "bho/RebornEventSink.h"
 #include <shlwapi.h>
 #include <oleauto.h>
 #include <new>
