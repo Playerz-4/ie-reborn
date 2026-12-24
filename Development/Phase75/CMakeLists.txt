@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+﻿cmake_minimum_required(VERSION 3.20)
 project(IERebornPhase75 LANGUAGES CXX)
 
 if(NOT WIN32)
@@ -77,4 +77,12 @@ add_executable(Phase75IpcNavigationTests
 )
 target_link_libraries(Phase75IpcNavigationTests PRIVATE Phase75IpcCore)
 
-message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests, Phase75BhoEventSinkTests, Phase75IpcProtocolTests, Phase75IpcNamedPipeTests, Phase75IpcAuthTests, Phase75IpcNavigationTests")
+# Registration-free COM activation feasibility test (no registry writes).
+# Proves the DLL can be activated via activation-context manifest in a client
+# process; does NOT prove IE/BHO host discovery without registration.
+add_executable(Phase75RegFreeComTests tests/regfree_com_tests.cpp)
+target_include_directories(Phase75RegFreeComTests PRIVATE /src)
+target_link_libraries(Phase75RegFreeComTests PRIVATE ole32 oleaut32 uuid)
+
+message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests, Phase75BhoEventSinkTests, Phase75IpcProtocolTests, Phase75IpcNamedPipeTests, Phase75IpcAuthTests, Phase75IpcNavigationTests, Phase75RegFreeComTests")
+
