@@ -23,6 +23,7 @@ RebornBHO::RebornBHO(std::shared_ptr<NavigationRouter> router)
 
 RebornBHO::~RebornBHO() {
   Detach();
+  if (ipc_bridge_) { ipc_bridge_->Stop(); ipc_bridge_.reset(); }
   InterlockedDecrement(&g_server_objects);
 }
 
@@ -55,7 +56,10 @@ STDMETHODIMP_(ULONG) RebornBHO::Release() {
 STDMETHODIMP RebornBHO::SetSite(IUnknown* pUnkSite) {
   std::lock_guard<std::mutex> lock(state_mu_);
   Detach();
-  if (!pUnkSite) return S_OK;
+  if (!pUnkSite) {
+    if (ipc_bridge_) { ipc_bridge_->Stop(); ipc_bridge_.reset(); }
+    return S_OK;
+  }
   site_ = pUnkSite;
   site_->AddRef();
   // Prefer IWebBrowser2, but accept any site that exposes IConnectionPointContainer for connection-point tests.
@@ -301,11 +305,8 @@ void RebornBHO::Detach() {
   if (ipc_bridge_ && browser_instance_id_ != 0) {
     ipc_bridge_->OnBrowserShutdown(browser_instance_id_);
   }
-  // Stop bridge if we own it (best-effort). Clear under lock scope owned by caller.
-  if (ipc_bridge_) {
-    ipc_bridge_->Stop();
-    ipc_bridge_.reset();
-  }
+  // Do not stop/reset ipc_bridge_ here: tests set bridge then call AdviseBrowserForTest(),
+  // and real BHO may reconnect on next SetSite. Bridge is stopped on explicit release paths.
   if (browser_) {
     browser_->Release();
     browser_ = nullptr;
@@ -375,5 +376,8 @@ HRESULT RebornBHO::UnadviseBrowserForTest() {
 }
 
 } // namespace phase75
+
+
+
 
 

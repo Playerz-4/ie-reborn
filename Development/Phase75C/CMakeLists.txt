@@ -86,8 +86,8 @@ add_library(Phase75CRuntimeCore STATIC
   ${PHASE75_SRC}/ipc/IpcIdentity.cpp
   ${PHASE75_SRC}/ipc/NamedPipe.cpp
   ${PHASE75_SRC}/ipc/IpcAuth.cpp
-  /ipc/IpcServer.cpp
-  /ipc/IpcBootstrap.cpp
+  ${PHASE75_SRC}/ipc/IpcServer.cpp
+  ${PHASE75_SRC}/ipc/IpcBootstrap.cpp
   ${PHASE75_SRC}/ipc/IpcClient.cpp
   src/runtime/RebornNavigationBridge.cpp
   src/runtime/RebornCefHostRuntime.cpp
@@ -153,6 +153,7 @@ if(USE_SANDBOX)
 endif()
 
 message(STATUS "Phase75C targets: Phase75CRuntimeCore, Phase75CHost, Phase75CNavigationBridgeTests, Phase75CIpcHostSmokeTests")
+
 
 
 
