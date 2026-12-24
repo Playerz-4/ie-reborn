@@ -292,20 +292,26 @@ void TestDuplicateConnectionAndDisconnect() {
   Fixture f;
   EXPECT(f.Start());
   IpcClient c1(f.pipe);
+  std::cout << "[step] dup c1 connect" << std::endl;
   EXPECT(c1.Connect(f.server.ProtectedKeyForTest()));
   EXPECT(f.server.ActiveSessionsForTest() == 1);
   IpcClient c2(f.pipe);
+  std::cout << "[step] dup c2 connect" << std::endl;
   EXPECT(!c2.Connect(f.server.ProtectedKeyForTest()));
   EXPECT(f.server.Counters().duplicate_connections >= 1);
   EXPECT(f.server.Counters().authenticated_sessions == 1);
+  std::cout << "[step] dup c1 disconnect" << std::endl;
   c1.Disconnect();
   SleepMs(100);
   EXPECT(f.server.ActiveSessionsForTest() == 0);
   IpcClient c3(f.pipe);
+  std::cout << "[step] dup c3 connect" << std::endl;
   EXPECT(c3.Connect(f.server.ProtectedKeyForTest()));
   EXPECT(f.server.Counters().authenticated_sessions == 2);
   c3.Disconnect();
+  std::cout << "[step] dup server stop" << std::endl;
   f.server.Stop();
+  std::cout << "[step] dup fixture destroy" << std::endl;
 }
 
 void TestUnauthorizedMessagesNeverReachNavigation() {
