@@ -134,9 +134,7 @@ class MockConnectionPoint : public IConnectionPoint {
   MockBrowser* owner_;
 };
 
-MockBrowser::MockBrowser() : ref_count_(1), cp_(new MockConnectionPoint(this)) {
-  cp_->SetContainer(static_cast<IConnectionPointContainer*>(this));
-}
+MockBrowser::MockBrowser() : ref_count_(1), cp_(new MockConnectionPoint(this)) {}
 
 MockBrowser::~MockBrowser() {
   if (sink_) sink_->Release();
@@ -348,7 +346,7 @@ void TestHostFailureUpdatesTicket() {
   RebornBHO bho(router);
   bho.SetIpcBridgeForTest(bridge);
   MockBrowser browser;
-  EXPECT(SUCCEEDED(bho.AdviseBrowserForTest(&browser)));
+  EXPECT(SUCCEEDED(bho.AdviseBrowserForTest(static_cast<IDispatch*>(&browser))));
   VARIANT_BOOL cancel = VARIANT_FALSE;
   (void)browser.FireBeforeNavigate2(static_cast<IDispatch*>(&browser),
                                     "https://example.com/host-fail", &cancel);
