@@ -19,3 +19,8 @@
 ## Not verified
 - Full back/forward/reload/stop runtime evidence in CI (only smoke path implemented).
 - Genuine IE BeforeNavigate2 origin.
+
+
+## CI evidence
+- https://github.com/Playerz-4/ie-reborn/actions/runs/51588587693 SUCCESS (x86+x64, commit 836df3c). Build + navigation bridge unit tests + real CEF host/authenticated IPC smoke (sandbox ON, controlled client) passed.
+

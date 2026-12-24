@@ -1,6 +1,6 @@
 ﻿# Phase 7.5.3C Final Report (Standalone CEF Host Runtime Integration)
 
-## Status: PARTIAL (implementation scaffold pushed; CI verification pending)
+## Status: PARTIAL (standalone CEF host/runtime + authenticated IPC smoke verified on CI x86/x64; genuine IE integration remains blocked)
 
 ## Baseline preserved
 - Phase 7.5.3A: `7b69282` (authenticated IPC). 
@@ -11,12 +11,14 @@
 - `587143c` Phase 7.5.3C: add standalone CEF host runtime scaffold and IPC smoke test
 - `b9bddc0` Phase 7.5.3C: fix smoke test windowing and IPC response handling; add reports
 - `e440480` Phase 7.5.3C: fix RouterDecision/RouterResult API usage
+- `26e5db1` Phase 7.5.3C: add partial final report (CI pending)
+- `8c9d13c` Phase 7.5.3C: fix CefDoMessageLoopWork include and x64 HMENU cast warning
+- `836df3c` Phase 7.5.3C: build host/smoke as CEF bootstrap DLL targets
 
-## CI
-- Workflow: `.github/workflows/build-phase75c-cef-host.yml`
-- Failed (compile bug, fixed): https://github.com/Playerz-4/ie-reborn/actions/runs/51579924381 (commit 587143c)
-- Failed/obsolete due to compile bug (superseded): https://github.com/Playerz-4/ie-reborn/actions/runs/51581215743 (commit b9bddc0)
-- Pending (fix applied): https://github.com/Playerz-4/ie-reborn/actions/runs/51581448662 may be created for `e440480` (verify actual run).
+## CI (actual)
+- Green: https://github.com/Playerz-4/ie-reborn/actions/runs/51588587693 (commit `836df3c`) **SUCCESS** x86+x64
+- Passed steps (both arches): configure, build, `Phase75CNavigationBridgeTests`, `Phase75CIpcHostSmokeTests --ipc-host-smoke` (sandbox ON), artifacts.
+- Fixed failures: 51579924381, 51581215743, 51581780885, 51587113684.
 
 ## What was implemented
 - `Development/Phase75C/` isolated standalone runtime:
@@ -30,22 +32,22 @@
 ## Completion criteria
 | Criterion | Status |
 |---|---|
-| CEF host builds x86/x64 | PENDING CI (compile fixes pushed) |
-| CEF runtime initializes | PENDING CI smoke result |
-| Real browser instances created | PENDING CI smoke result |
-| ReB0rn Navigation System connects to CEF | PARTIAL (code path implemented; CI smoke pending) |
-| Authenticated IPC connects to real host process | PARTIAL (controlled test client; CI smoke pending) |
-| Standard-user deployment verified | NOT TESTED |
-| Chromium sandbox enabled | PASS by configuration (no --no-sandbox; bootstrap/sandbox ON) |
-| CI passes | PENDING |
-| Reports committed/pushed | PASS (this commit) |
+| CEF host builds x86/x64 | **PASS** (CI 51588587693) |
+| CEF runtime initializes | **PASS** (CI smoke, sandbox ON) |
+| Real browser instances created | **PASS** (CI smoke, hidden host window) |
+| ReB0rn Navigation System connects to CEF | **PASS (smoke scope)** - router ticket + CEF navigation path exercised via controlled IPC request; full UI/back/forward runtime not fully evidenced |
+| Authenticated IPC connects to real host process | **PASS (controlled client)** - real named-pipe auth + nav request/accept; **NOT genuine IE** |
+| Standard-user deployment verified | **NOT TESTED** |
+| Chromium sandbox remains enabled | **PASS** (bootstrap/sandbox ON, no --no-sandbox) |
+| CI passes | **PASS** (x86+x64) |
+| Reports committed and pushed | **PASS** |
 
 ## Genuine IE integration
 - Still BLOCKED per Phase 7.5.3B. No IE registry/manifest/injection/ASR/UAC/policy bypass. No genuine IE-to-CEF claim.
 
 ## Known limitations / blockers
 - No visual screenshot/render proof.
-- Multi-tab/profile/full UI not complete.
+- Multi-tab/profile/full UI not complete (foundation only).
 - No standard-user desktop deployment/runtime proof.
 - Genuine IE BHO/DocObject activation remains blocked.
 - Smoke test uses controlled client, not genuine IE.

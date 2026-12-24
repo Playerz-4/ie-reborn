@@ -13,3 +13,8 @@
 - No genuine IE integration (blocked per 7.5.3B).
 - No profile isolation proof.
 - No full browser product behavior.
+
+
+## CI evidence
+- https://github.com/Playerz-4/ie-reborn/actions/runs/51588587693 SUCCESS (x86+x64, commit 836df3c). Build + navigation bridge unit tests + real CEF host/authenticated IPC smoke (sandbox ON, controlled client) passed.
+

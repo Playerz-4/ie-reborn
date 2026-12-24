@@ -15,3 +15,8 @@
 - CI build/runtime smoke: pending at report creation (see Phase75C final report for link/status).
 - No screenshots/visual rendering proof.
 - Full multi-tab browser UX not complete (interface foundation only).
+
+
+## CI evidence
+- https://github.com/Playerz-4/ie-reborn/actions/runs/51588587693 SUCCESS (x86+x64, commit 836df3c). Build + navigation bridge unit tests + real CEF host/authenticated IPC smoke (sandbox ON, controlled client) passed.
+
