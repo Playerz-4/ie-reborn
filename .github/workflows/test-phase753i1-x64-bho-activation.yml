@@ -1,0 +1,254 @@
+﻿name: Phase 7.5.3I.1 x64 BHO Genuine IE Activation (read-only prep / authorized HKCU only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_phase753i1_hkcu_x64:
+        description: "Type YES_AUTHORIZE_PHASE753I1_HKCU_X64 to run the temporary HKCU x64 BHO registration+genuine IE test. Anything else = read-only prep only."
+        required: true
+        default: "NO"
+
+permissions:
+  contents: read
+
+jobs:
+  phase753i1:
+    name: Phase 7.5.3I.1 x64 (${{ inputs.authorize_phase753i1_hkcu_x64 }})
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Safety gate (read-only unless explicitly authorized)
+        id: gate
+        shell: pwsh
+        run: |
+          $v='${{ inputs.authorize_phase753i1_hkcu_x64 }}'
+          "authorization_input=$v"
+          if ($v -eq 'YES_AUTHORIZE_PHASE753I1_HKCU_X64') {
+            "AUTHORIZED=YES" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "MODE=AUTHORIZED_HKCU_TEMP_EXPERIMENT"
+          } else {
+            "AUTHORIZED=NO" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "MODE=READ_ONLY_PREP"
+            Write-Warning "Read-only prep only. No registry writes will be performed."
+          }
+
+      - name: Build Phase75 ATL x64 (verify source)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cmake -S Development/Phase75 -B build/phase753i1-x64 -A x64 -DPHASE75_BUILD_ATL_IE_INTEGRATION=ON
+          cmake --build build/phase753i1-x64 --config Release --target Phase75AtlIeIntegration --verbose
+
+      - name: Verify x64 BHO artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force -Path build/phase753i1-evidence | Out-Null
+          $dll = Resolve-Path 'build/phase753i1-x64/Release/Phase75AtlIeIntegration.dll'
+          $bytes=[System.IO.File]::ReadAllBytes($dll)
+          $peoff=[BitConverter]::ToInt32($bytes,0x3C); $machine=[BitConverter]::ToUInt16($bytes,$peoff+4)
+          $sha=(Get-FileHash $dll -Algorithm SHA256).Hash
+          $out = [ordered]@{ Dll=$dll.Path; SHA256=$sha; Machine=('0x{0:X4}' -f $machine); Arch=$(if($machine -eq 0x8664){'x64'} else {'unexpected'}) }
+          $text=[System.Text.Encoding]::ASCII.GetString($bytes)
+          foreach($n in 'DllGetClassObject','DllCanUnloadNow','DllRegisterServer','DllUnregisterServer'){
+            $out["Export_$n"] = $text.Contains($n)
+            if(-not $text.Contains($n)){ throw "Missing export $n" }
+          }
+          if($machine -ne 0x8664){ throw "Not x64 DLL" }
+          $out | ConvertTo-Json -Depth 5 | Tee-Object -FilePath build/phase753i1-evidence/artifact.json
+          "VERIFIED_X64_BHO=YES"
+
+      - name: Verify genuine IE11 presence (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $e = [ordered]@{}
+          $paths = @("$env:ProgramFiles\Internet Explorer\iexplore.exe","${env:ProgramFiles(x86)}\Internet Explorer\iexplore.exe")
+          foreach($p in $paths){ $e[$p] = [ordered]@{ Exists=(Test-Path $p); Version=$(if(Test-Path $p){ (Get-Item $p).VersionInfo.ProductVersion } else { $null }) } }
+          $e | ConvertTo-Json -Depth 6 | Tee-Object -FilePath build/phase753i1-evidence/ie_presence.json
+
+      - name: Run rollback/snapshot unit tests (no registry writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File Development/Phase753I1/scripts/HkcuBhoExperiment.Tests.ps1
+
+      - name: Inspect relevant HKCU state (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $paths = @(
+            "HKCU:\Software\Classes\CLSID\$clsid",
+            "HKCU:\Software\Classes\CLSID\$clsid\InprocServer32",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings\$clsid"
+          )
+          $r = @()
+          foreach($p in $paths){
+            $o=[ordered]@{Path=$p; Exists=(Test-Path $p)}
+            if(Test-Path $p){
+              $o.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue
+              try { $flags = (Get-Item -Path $p).GetValue('Flags',$null,'DoNotExpandEnvironmentNames'); if($null -ne $flags){ $o.FlagsValue=$flags; $o.FlagsKind=(Get-Item -Path $p).GetValueKind('Flags').ToString() } } catch {}
+            }
+            $r += [pscustomobject]$o
+          }
+          $r | ConvertTo-Json -Depth 8 | Tee-Object -FilePath build/phase753i1-evidence/hkcu_before.json
+
+      - name: Print exact planned HKCU values (no writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          . Development/Phase753I1/scripts/HkcuBhoExperiment.ps1
+          $dll=(Resolve-Path 'build/phase753i1-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $plan = Get-Phase753I1Plan -DllPath $dll
+          $plan | ConvertTo-Json -Depth 8 | Tee-Object -FilePath build/phase753i1-evidence/planned_hkcu_values.json
+          Write-Host "NO WRITES PERFORMED. Explicit authorization input YES_AUTHORIZE_PHASE753I1_HKCU_X64 required for registration stage."
+
+      - name: AUTHORIZED - snapshot + apply temporary HKCU registration
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        id: apply
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          . Development/Phase753I1/scripts/HkcuBhoExperiment.ps1
+          $dll=(Resolve-Path 'build/phase753i1-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $plan = Get-Phase753I1Plan -DllPath $dll
+          $provider = New-RealRegistryProvider
+          $snapshot = New-Phase753I1Snapshot -Provider $provider -Plan $plan
+          Save-Phase753I1Snapshot -Snapshot $snapshot -Path 'build/phase753i1-evidence/registry_snapshot_before.json'
+          "SNAPSHOT_CAPTURED=YES"
+          $apply = Invoke-Phase753I1Apply -Provider $provider -Plan $plan
+          $apply | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i1-evidence/registry_apply.json' -Encoding UTF8
+          "REGISTRATION_APPLIED=HKCU_TEMP_X64"
+
+      - name: AUTHORIZED - verify written HKCU values
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $paths = @(
+            "HKCU:\Software\Classes\CLSID\$clsid",
+            "HKCU:\Software\Classes\CLSID\$clsid\InprocServer32",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid"
+          )
+          $r=@(); foreach($p in $paths){ $o=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ $o.Values=Get-ItemProperty -Path $p -ErrorAction SilentlyContinue }; $r+=[pscustomobject]$o }
+          $r | ConvertTo-Json -Depth 8 | Tee-Object -FilePath build/phase753i1-evidence/hkcu_after_write.json
+
+      - name: AUTHORIZED - COM activation check
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $code = @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class C3 {
+            [DllImport("ole32.dll")] public static extern int CoInitializeEx(IntPtr pv, int coinit);
+            [DllImport("ole32.dll")] public static extern void CoUninitialize();
+            [DllImport("ole32.dll")] public static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, int dwClsContext, ref Guid riid, out IntPtr ppv);
+          }
+          "@
+          Add-Type -TypeDefinition $code -Language CSharp
+          [C3]::CoInitializeEx([IntPtr]::Zero,2) | Out-Null
+          $clsid=[Guid]'D7A4B8C1-6D31-4F2A-9E55-100000000001'
+          $iunk=[Guid]'00000000-0000-0000-C000-000000000046'
+          $iows=[Guid]'FC4801A3-2BA9-11CF-A229-00AA003D7352'
+          $ppv=[IntPtr]::Zero
+          $hr=[C3]::CoCreateInstance([ref]$clsid,[IntPtr]::Zero,1,[ref]$iunk,[ref]$ppv)
+          "COCREATE_HRESULT=0x{0:X8}" -f $hr | Tee-Object -FilePath build/phase753i1-evidence/cocreate.txt
+          if($ppv -ne [IntPtr]::Zero){
+            $ppv2=[IntPtr]::Zero
+            $hr2=[System.Runtime.InteropServices.Marshal]::QueryInterface($ppv,[ref]$iows,[ref]$ppv2)
+            "QI_IObjectWithSite_HRESULT=0x{0:X8}" -f $hr2 | Tee-Object -FilePath build/phase753i1-evidence/cocreate.txt -Append
+            if($ppv2 -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::Release($ppv2) | Out-Null }
+            [System.Runtime.InteropServices.Marshal]::Release($ppv) | Out-Null
+          }
+          [C3]::CoUninitialize()
+
+      - name: AUTHORIZED - genuine IE11 x64 activation test
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $log = 'build/phase753i1-evidence/ie_test.txt'
+          $bhoLog = Join-Path $env:TEMP 'ie_reborn_bho_atl.log'
+          Remove-Item $bhoLog -Force -ErrorAction SilentlyContinue
+          "===PHASE 7.5.3I.1 GENUINE IE11 X64 BHO TEST===" | Tee-Object -FilePath $log
+          try {
+            $ie = New-Object -ComObject InternetExplorer.Application
+            $ie.Visible = $false
+            "IE_COM_OBJECT=OK" | Tee-Object -FilePath $log -Append
+            Start-Sleep -Seconds 3
+            $procs = Get-Process iexplore -ErrorAction SilentlyContinue
+            foreach($p in $procs){
+              "PROC pid=$($p.Id) path=$($p.Path)" | Tee-Object -FilePath $log -Append
+              try {
+                $mods = $p.Modules | Select-Object -ExpandProperty ModuleName
+                $hit = $mods | Where-Object { $_ -match 'Phase75AtlIeIntegration' }
+                "  MODULE_COUNT=$($mods.Count)" | Tee-Object -FilePath $log -Append
+                "  BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append
+                if($hit){ "  BHO_MODULES=$($hit -join ',')" | Tee-Object -FilePath $log -Append }
+              } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+            $ie.Navigate('about:blank')
+            Start-Sleep -Seconds 3
+            "NAVIGATED=about:blank" | Tee-Object -FilePath $log -Append
+            try { $ie.Navigate('https://example.com'); Start-Sleep -Seconds 6; "NAVIGATED=https://example.com" | Tee-Object -FilePath $log -Append } catch { "NAV2_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            $procs = Get-Process iexplore -ErrorAction SilentlyContinue
+            foreach($p in $procs){
+              "POST_PROC pid=$($p.Id) path=$($p.Path)" | Tee-Object -FilePath $log -Append
+              try {
+                $mods = $p.Modules | Select-Object -ExpandProperty ModuleName
+                $hit = $mods | Where-Object { $_ -match 'Phase75AtlIeIntegration' }
+                "  MODULE_COUNT=$($mods.Count)" | Tee-Object -FilePath $log -Append
+                "  BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append
+                if($hit){ "  BHO_MODULES=$($hit -join ',')" | Tee-Object -FilePath $log -Append }
+              } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+            try { $ie.Quit() } catch {}
+            Start-Sleep -Seconds 2
+          } catch { "IE_TEST_ERROR=$_" | Tee-Object -FilePath $log -Append }
+          "===BHO ATL LOG===" | Tee-Object -FilePath $log -Append
+          if(Test-Path $bhoLog){ Get-Content $bhoLog | Tee-Object -FilePath $log -Append; Copy-Item $bhoLog build/phase753i1-evidence/ie_reborn_bho_atl.log -Force } else { "BHO_ATL_LOG_MISSING" | Tee-Object -FilePath $log -Append }
+
+      - name: AUTHORIZED - rollback HKCU keys (always)
+        if: always() && steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          . Development/Phase753I1/scripts/HkcuBhoExperiment.ps1
+          $snapshotPath = 'build/phase753i1-evidence/registry_snapshot_before.json'
+          if (-not (Test-Path -LiteralPath $snapshotPath)) {
+            "ROLLBACK_ERROR=SNAPSHOT_MISSING"
+            "ROLLBACK_FAILED=1"
+            exit 1
+          }
+          $dll=(Resolve-Path 'build/phase753i1-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $plan = Get-Phase753I1Plan -DllPath $dll
+          $provider = New-RealRegistryProvider
+          $snapshot = Read-Phase753I1Snapshot -Path $snapshotPath
+          $rb = Invoke-Phase753I1Rollback -Provider $provider -Plan $plan -Snapshot $snapshot
+          $rb | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i1-evidence/registry_rollback.json' -Encoding UTF8
+          $mismatches = @(Assert-Phase753I1StateMatchesSnapshot -Provider $provider -Snapshot $snapshot)
+          $mismatches | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i1-evidence/registry_post_rollback_mismatches.json' -Encoding UTF8
+          if (-not $rb.Ok -or $mismatches.Count -gt 0) {
+            "ROLLBACK_FAILED=1"
+            if (-not $rb.Ok) { $rb.Errors | ForEach-Object { "ROLLBACK_ERROR=$_" } }
+            if ($mismatches.Count -gt 0) { $mismatches | ForEach-Object { "ROLLBACK_MISMATCH=$_" } }
+            exit 1
+          }
+          "ROLLBACK_OK=1"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i1-x64-evidence
+          path: build/phase753i1-evidence/*
+          if-no-files-found: warn
