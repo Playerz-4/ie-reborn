@@ -513,3 +513,15 @@ Reports: `Development/Phase75/reports/{IE_ENVIRONMENT_COMPATIBILITY_REPORT,BHO_I
 - Registration requirements documented (HKCU-only, x86/x64 notes); no HKCU/HKLM writes performed. Genuine IE activation/BHO load/live navigation interception: NOT VERIFIED.
 
 Reports: `Development/Phase75/reports/{BHO_IMPLEMENTATION_AUDIT,BHO_COM_INTERFACE_VERIFICATION,IE_ENVIRONMENT_VERIFICATION,IE_ACTIVATION_COMPATIBILITY_REPORT,BHO_REGISTRATION_REQUIREMENTS,DEFENDER_ASR_BLOCKER_ANALYSIS,NAVIGATION_ROUTER_READINESS_REPORT,PHASE_7_5_1_FINAL_REPORT}.md`
+
+## 37. Phase 7.5.2 - BHO Navigation Event Integration (2026-12-24)
+
+**Status: IMPLEMENTATION-COMPLETE (mocked-COM tests PASS); genuine IE activation and live interception remain UNVERIFIED/BLOCKED**
+
+- Baseline: `ee283c5` (`phase75-ie-integration`); Phase 7.5.2 commits `5225a08`, `cb97b88`, `577993b`, `6884b68`, `7bc3d47`, `a9a6bfa`, `c420bf8`. All prior commits and 7.5.1 reports preserved.
+- Implemented dedicated `RebornEventSink` (`IDispatch`, `IUnknown`, `DIID_DWebBrowserEvents2`) with non-owning BHO back-pointer to prevent COM refcount cycles; `RebornBHO` extended with `IDispatch` QI, `BeforeNavigate2` (DISPID 250) reverse-`DISPPARAMS` handling, safe VARIANT/URL extraction and top-level frame check, and `IConnectionPointContainer::FindConnectionPoint`/`Advise`/cookie/`Unadvise` lifecycle (`SetSite` -> Advise -> events -> `SetSite(nullptr)`/dtor -> Unadvise -> Release).
+- `NavigationRouter::HandleBeforeNavigate2` wired as the single routing decision point; `Cancel` is set only when router explicitly authorizes CEF routing. `NavigationTicket` extended with frame/top-level and tick metadata; duplicate/expiration/complete/fail/cancel handling added. Future IPC contract header `NavigationIpcContract.h` added (ticket/browser/status/error fields only; NO authenticated IPC transport implemented).
+- CI 51531577291 SUCCESS (x86 job 159258962289 PASS, x64 job 159258961899 PASS): 7.5.1 `bho_skeleton_tests` PASS, 13 `navigation_router_tests` PASS, 16 labeled mocked-COM `bho_event_sink_tests` PASS.
+- No registry writes, no BHO registration, no IE launch, no Defender/ASR/sandbox changes, no admin privileges. Genuine IE activation still blocked (no HKCU registration authorization; ASR Event 1121 rule 01443614-CD74-433A-B99E-2ECDC07BFC25 previously blocked Phase73RegTest.exe). Live navigation interception and authenticated IPC: NOT CLAIMED.
+
+Reports: `Development/Phase75/reports/{BHO_EVENT_SINK_IMPLEMENTATION,DWEBBROWSEREVENTS2_INTERFACE_REPORT,COM_CONNECTION_POINT_IMPLEMENTATION,BEFORENAVIGATE2_IMPLEMENTATION,NAVIGATION_ROUTER_EVENT_INTEGRATION,NAVIGATION_TICKET_EVENT_INTEGRATION,BHO_EVENT_LIFECYCLE_REPORT,BHO_EVENT_TEST_REPORT,PHASE_7_5_2_FINAL_REPORT}.md`
