@@ -96,12 +96,17 @@ void IpcServer::Stop() {
     cancels.insert(cancels.end(), session_pipes_.begin(), session_pipes_.end());
   }
   for (HANDLE h : cancels) (void)CancelIoEx(h, nullptr);
-  std::vector<std::thread> to_join;
-  {
-    std::lock_guard<std::mutex> l(threads_mu_);
-    to_join.swap(threads_);
+  // Drain repeatedly: AcceptLoop may still be finishing a spawn that raced
+  // with running_=false. No joinable thread may survive into destruction.
+  for (;;) {
+    std::vector<std::thread> to_join;
+    {
+      std::lock_guard<std::mutex> l(threads_mu_);
+      to_join.swap(threads_);
+    }
+    if (to_join.empty()) break;
+    for (auto& t : to_join) { if (t.joinable()) t.join(); }
   }
-  for (auto& t : to_join) { if (t.joinable()) t.join(); }
 }
 
 void IpcServer::AcceptLoop() {
@@ -128,14 +133,22 @@ void IpcServer::AcceptLoop() {
       continue;
     }
     bool spawned = false;
+    bool stopping = false;
     try {
       std::lock_guard<std::mutex> l(threads_mu_);
-      threads_.emplace_back(&IpcServer::ConnectionLoop, this, pipe);
-      spawned = true;
+      if (!running_.load()) {
+        stopping = true;
+      } else {
+        threads_.emplace_back(&IpcServer::ConnectionLoop, this, pipe);
+        spawned = true;
+      }
     } catch (...) {
       BumpUnauthorized();
     }
-    if (!spawned) PipeTransport::ClosePipe(&pipe);
+    if (!spawned) {
+      PipeTransport::ClosePipe(&pipe);
+      if (stopping) break;
+    }
   }
 }
 
@@ -196,15 +209,21 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
   client_pid = client.pid;
 
   // 2. Duplicate connection from same OS client PID while session is active.
+  // Never call BumpDuplicate()/cleanup() while holding mu_: both acquire mu_.
+  bool duplicate = false;
   {
     std::lock_guard<std::mutex> l(mu_);
     if (active_pids_.count(client_pid) != 0) {
-      BumpDuplicate();
-      cleanup();
-      return;
+      duplicate = true;
+    } else {
+      active_pids_.insert(client_pid);
+      registered_pid = true;
     }
-    active_pids_.insert(client_pid);
-    registered_pid = true;
+  }
+  if (duplicate) {
+    BumpDuplicate();
+    cleanup();
+    return;
   }
 
   session_id = NewSessionId();
