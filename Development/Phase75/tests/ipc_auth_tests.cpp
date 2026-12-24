@@ -124,7 +124,7 @@ void TestValidClientAndAuthentication() {
             << " handshake=" << f.server.Counters().failed_handshakes
             << " proto=" << f.server.Counters().protocol_rejections
             << " accept=" << f.server.LastAcceptErrorForTest()
-            << " sddl=" << f.server.PipeName() << std::endl;
+            << " server=" << f.server.LastErrorForTest() << std::endl;
   EXPECT(connected);
   EXPECT(client.IsConnected() && client.SessionId() != 0);
   EXPECT(f.server.Counters().authenticated_sessions == 1);

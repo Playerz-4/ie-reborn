@@ -155,9 +155,13 @@ bool PipeTransport::ReadFrame(HANDLE pipe, std::string* out, uint32_t timeout_ms
   DWORD err = ok ? ERROR_SUCCESS : GetLastError();
   DWORD bytes = 0;
   const bool read = WaitOverlapped(pipe, &ov, err, timeout_ms, &bytes, timed_out);
+  const DWORD gle = GetLastError();
   CloseHandle(ev);
   if (!read) {
-    if (!*timed_out && reason) *reason = err == ERROR_MORE_DATA ? "oversized frame" : "read failed";
+    if (!*timed_out && reason) {
+      *reason = err == ERROR_MORE_DATA ? "oversized frame"
+                                       : "read failed gle=" + std::to_string(gle);
+    }
     return false;
   }
   if (bytes == 0) { if (reason) *reason = "empty frame"; return false; }

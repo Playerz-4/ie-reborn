@@ -37,6 +37,11 @@ std::string IpcServer::LastAcceptErrorForTest() const {
   return last_accept_error_;
 }
 
+std::string IpcServer::LastErrorForTest() const {
+  std::lock_guard<std::mutex> l(mu_);
+  return last_error_;
+}
+
 size_t IpcServer::ActiveSessionsForTest() const {
   std::lock_guard<std::mutex> l(mu_);
   return active_pids_.size();
@@ -222,6 +227,7 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
   }
   init.payload = packed_init;
   if (!SendFrame(pipe, init)) {
+    { std::lock_guard<std::mutex> l(mu_); last_error_ = "send init failed gle=" + std::to_string(GetLastError()); }
     BumpFailedHandshake();
     cleanup();
     return;
@@ -237,6 +243,7 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
   std::string expected_hmac;
   bool auth_ok = false;
   if (!got_auth) {
+    { std::lock_guard<std::mutex> l(mu_); last_error_ = "recv auth failed: " + reason; }
     if (auth_now >= auth_deadline) BumpExpired();
     else BumpFailedHandshake();
   } else if (auth.type != MessageType::kSessionAuth || auth.session_id != session_id ||
