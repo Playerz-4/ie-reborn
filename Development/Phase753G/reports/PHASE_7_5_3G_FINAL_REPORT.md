@@ -1,20 +1,31 @@
 ﻿# Phase 7.5.3G Final Report
 
-## Status: PARTIAL — stopped at authorization gate (no registry writes)
+## Status: PARTIAL — COM activation PASS (HKCU, runner-only); genuine IE BHO loading NOT observed
 
 ## Preserved
 - Prior baselines/sections preserved (through Section 43 `3e7ca9a`).
 
-## Completed (read-only)
-- Correct BHO artifact audited: `Phase75BhoSkeleton.dll` is the only/current BHO DLL target (real ReB0rn BHO implementation; legacy name).
-- COM registration vs BHO discovery separated in analysis.
-- Dry-run workflow created: `.github/workflows/test-phase753g-bho-registration.yml` (default NO writes; explicit YES input required for HKCU writes; automatic rollback step).
-- Authorization request/report prepared with exact keys, rollback, boundaries.
+## Authorized scope (executed)
+- User explicitly authorized: "Authorized for temporary HKCU-only registration on GitHub-hosted windows-2022 runner only".
+- All registry writes were HKCU-only, on disposable windows-2022 runner, with automatic rollback verified.
 
-## Not executed
-- Any HKCU/HKLM registry write.
-- COM activation after registration.
-- Genuine IE BHO loading / SetSite / BeforeNavigate2 / IE->CEF navigation / visible rendering.
+## Actual results
+- Dry-run: https://github.com/Playerz-4/ie-reborn/actions/runs/51619821921 (SUCCESS, no writes) — CoCreateInstance pre-reg = 0x80040154.
+- Authorized COM test: https://github.com/Playerz-4/ie-reborn/actions/runs/51620813607 (SUCCESS)
+  - CoCreateInstance post-reg = 0x00000000 (S_OK)
+  - IObjectWithSite QI = 0x00000000 (S_OK)
+  - Rollback confirmed (CLSID/BHO keys absent)
+- Authorized IE module-load test: https://github.com/Playerz-4/ie-reborn/actions/runs/51621688697 (SUCCESS)
+  - IE COM object launched, navigated about:blank
+  - x64 iexplore.exe PID 3256: Phase75BhoSkeleton.dll NOT loaded
+  - x86 iexplore.exe PID 6568: Phase75BhoSkeleton.dll NOT loaded
+  - Rollback confirmed
 
-## Gate
-Explicit authorization required for temporary HKCU-only registration on disposable windows-2022 runner only.
+## Outcome
+- **Outcome B:** COM activation succeeds, but genuine IE did not load the BHO under tested HKCU x64-only registration.
+
+## Not completed
+- Genuine IE BHO load/SetSite/BeforeNavigate2/IE-originated IPC/visible rendering.
+
+## Security
+- No HKLM. No school-laptop changes. No policy/ASR/UAC bypass. Rollback executed.
