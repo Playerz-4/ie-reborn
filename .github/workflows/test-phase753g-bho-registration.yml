@@ -1,6 +1,11 @@
 ﻿name: Phase 7.5.3G BHO Registration Dry-Run / Authorized Experiment
 
 on:
+  push:
+    branches:
+      - phase75-ie-integration
+    paths:
+      - '.github/workflows/test-phase753g-bho-registration.yml'
   workflow_dispatch:
     inputs:
       authorize_hkcu_disposable_runner:
@@ -176,3 +181,4 @@ jobs:
           name: phase753g-${{ matrix.arch }}
           path: build/phase753g/*
           if-no-files-found: warn
+
