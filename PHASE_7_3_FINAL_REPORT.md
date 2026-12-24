@@ -636,3 +636,20 @@ Reports: `Development/Phase753G/reports/*` (phase75-ie-integration).
 - Conclusion: COM activation works under HKLM for the verified x64 ReB0rn BHO DLL, but genuine IE11 did not load the BHO on windows-2022 under tested HKLM registration. Genuine IE BHO load/SetSite/DWebBrowserEvents2/BeforeNavigate2/IE-originated authenticated IPC/visible rendering remain NOT PROVEN. Per instruction, IPC-to-CEF-156 testing was not continued because genuine IE activation did not succeed.
 
 Reports: `Development/Phase753G/reports/*` (phase75-ie-integration).
+
+## 46. Phase 7.5.3I / 7.5.3I.1 - ATL BHO build + authorized HKCU genuine IE activation experiment (2026-12-25)
+
+**Status: PARTIAL / NOT ACTIVATED (safe experiment executed; genuine IE BHO load not observed)**
+
+- Preserved: Sections 1-45.
+- Code: Phase 7.5.3I clean-room ATL BHO/DocObject scaffold pushed on `phase75-ie-integration` (`699c407`..`a3434de`; build fix `8522022`). BHO CLSID preserved `{D7A4B8C1-6D31-4F2A-9E55-100000000001}`. ATL x64/x64 builds passed (run 51644852407 / 51643755144 evidence). Existing Phase75/75C builds remained green.
+- Rollback safety fix (before experiment): `9b3345d` (`phase75-ie-integration`) hardened snapshot/rollback (`HkcuBhoExperiment.ps1` + 11 in-memory tests PASS; no registry writes).
+- Authorized experiment (explicit user authorization, disposable windows-2022 only, HKCU x64 only): run https://github.com/Playerz-4/ie-reborn/actions/runs/51659273340 (SUCCESS, ref `phase75-ie-integration`). Workflow copy on `main` for dispatch discovery only: `f00663d`.
+- Artifact: x64 `Phase75AtlIeIntegration.dll` SHA256 `8BBEEBF715C904AD7711074091C71F17DB9BE36845A3D71BDE6C2B3FE6E42F98`, machine 0x8664, exports OK.
+- Registry: HKCU snapshot captured before write; temp HKCU CLSID+InprocServer32+ThreadingModel+BHO NoExplorer+PreApproved key applied; no HKLM/no Flags changes/no DocObject.
+- COM activation (in-process): `CoCreateInstance` = `0x80040111` (CLASS_E_CLASSNOTAVAILABLE), no instance/QI.
+- Genuine IE11 x64 test: IE COM object OK; navigated `about:blank` then `https://example.com`. x64 iexplore.exe PID 3808 and x86 IEXPLORE.EXE PID 7684 both `BHO_MODULE_LOADED=False` before/after navigation. BHO ATL log missing (no SetSite/ConnectSink/BeforeNavigate2).
+- Rollback: `ROLLBACK_OK=1`; removed 4 created values/4 created keys; 0 errors; post-rollback state matched original snapshot.
+- Conclusion: Genuine IE11 did not load the new ATL BHO; no SetSite/Advise/BeforeNavigate2 evidence. COM in-process activation also failed (0x80040111). IE->CEF rendering remains NOT PROVEN.
+
+Reports: `Development/Phase753I1/reports/PHASE_7_5_3I_1_EXECUTION_REPORT.md` (phase75-ie-integration).
