@@ -169,6 +169,7 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
 
   auto cleanup = [&]() {
     if (handler_ && session_id != 0) handler_->OnSessionClosed(session_id, client);
+    if (session_id != 0) replay_.MarkSessionExpired(session_id, NowMs());
     {
       std::lock_guard<std::mutex> l(mu_);
       if (registered_pid) active_pids_.erase(client_pid);
@@ -266,10 +267,6 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
     cleanup();
     return;
   }
-  // Retire this session ID after its TTL so old sessions cannot be reused,
-  // while leaving the freshly authenticated session active.
-  replay_.MarkSessionExpired(session_id, auth_now + policy_.session_ttl_ms);
-
   IpcMessage ready;
   ready.type = MessageType::kSessionReady;
   ready.message_id = NewMessageId();
