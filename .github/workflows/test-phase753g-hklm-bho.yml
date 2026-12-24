@@ -1,0 +1,165 @@
+﻿name: Phase 7.5.3G HKLM BHO Registration Experiment (authorized disposable runner)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_hklm_disposable_runner:
+        description: "Type YES to authorize temporary HKLM COM+BHO registration on this disposable windows-2022 runner only."
+        required: true
+        default: "NO"
+
+permissions:
+  contents: read
+
+jobs:
+  hklm-experiment:
+    name: HKLM BHO experiment (x64)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Safety gate
+        shell: pwsh
+        run: |
+          $v='${{ inputs.authorize_hklm_disposable_runner }}'
+          "authorize_hklm_disposable_runner=$v"
+          if($v -ne 'YES'){ throw "STOP: explicit HKLM disposable-runner authorization required (input must be YES)" }
+
+      - name: Build Phase75 x64 (current source, includes instrumentation)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cmake -S Development\Phase75 -B build\phase75-x64 -A x64
+          cmake --build build\phase75-x64 --config Release --target Phase75BhoSkeleton
+
+      - name: Verify correct BHO DLL before registration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dll = Resolve-Path 'build\phase75-x64\Release\Phase75BhoSkeleton.dll'
+          $bytes=[System.IO.File]::ReadAllBytes($dll)
+          $text=[System.Text.Encoding]::ASCII.GetString($bytes)
+          $peoff=[BitConverter]::ToInt32($bytes,0x3C); $machine=[BitConverter]::ToUInt16($bytes,$peoff+4)
+          $sha=(Get-FileHash $dll -Algorithm SHA256).Hash
+          "DLL=$dll"; "SHA256=$sha"; "MACHINE=0x{0:X4}" -f $machine
+          foreach($n in 'DllGetClassObject','DllCanUnloadNow','DllMain'){ if(-not $text.Contains($n)){ throw "Missing export $n" } else { "EXPORT:$n=True" } }
+          if($machine -ne 0x8664){ throw "Not x64 DLL" }
+          "VERIFIED=YES"
+
+      - name: Register HKLM COM + BHO discovery (temporary, disposable runner)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $dll=(Resolve-Path 'build\phase75-x64\Release\Phase75BhoSkeleton.dll').Path
+          $clsRoot="HKLM:\SOFTWARE\Classes\CLSID\$clsid"
+          $bhoRoot="HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid"
+          New-Item -Path $clsRoot -Force | Out-Null
+          Set-Item -Path $clsRoot -Value 'IE Reborn BHO (Phase 7.5)'
+          New-Item -Path "$clsRoot\InprocServer32" -Force | Out-Null
+          Set-Item -Path "$clsRoot\InprocServer32" -Value $dll
+          New-ItemProperty -Path "$clsRoot\InprocServer32" -Name ThreadingModel -Value 'Apartment' -PropertyType String -Force | Out-Null
+          New-Item -Path $bhoRoot -Force | Out-Null
+          Set-Item -Path $bhoRoot -Value 'IE Reborn BHO'
+          "REGISTRATION_WRITTEN=HKLM_COM_AND_BHO"
+          "DLL_PATH=$dll"
+          Get-ItemProperty "$clsRoot\InprocServer32" | Format-List | Out-String
+
+      - name: CoCreateInstance verification after HKLM registration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $code = @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class C2 {
+            [DllImport("ole32.dll")] public static extern int CoInitializeEx(IntPtr pv, int coinit);
+            [DllImport("ole32.dll")] public static extern void CoUninitialize();
+            [DllImport("ole32.dll")] public static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, int dwClsContext, ref Guid riid, out IntPtr ppv);
+          }
+          "@
+          Add-Type -TypeDefinition $code -Language CSharp
+          [C2]::CoInitializeEx([IntPtr]::Zero,2) | Out-Null
+          $clsid=[Guid]'D7A4B8C1-6D31-4F2A-9E55-100000000001'
+          $iunk=[Guid]'00000000-0000-0000-C000-000000000046'
+          $iows=[Guid]'FC4801A3-2BA9-11CF-A229-00AA003D7352'
+          $ppv=[IntPtr]::Zero
+          $hr=[C2]::CoCreateInstance([ref]$clsid,[IntPtr]::Zero,1,[ref]$iunk,[ref]$ppv)
+          "COCREATE_IUNKNOWN_HRESULT=0x{0:X8}" -f $hr
+          if($ppv -ne [IntPtr]::Zero){
+            "IUNKNOWN_PTR=nonzero"
+            $ppv2=[IntPtr]::Zero
+            $hr2=[System.Runtime.InteropServices.Marshal]::QueryInterface($ppv,[ref]$iows,[ref]$ppv2)
+            "QI_IObjectWithSite_HRESULT=0x{0:X8}" -f $hr2
+            if($ppv2 -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::Release($ppv2) | Out-Null }
+            [System.Runtime.InteropServices.Marshal]::Release($ppv) | Out-Null
+          } else { "IUNKNOWN_PTR=zero" }
+          [C2]::CoUninitialize()
+
+      - name: Genuine IE11 x64 BHO load + navigation test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          New-Item -ItemType Directory -Force -Path build\phase753g | Out-Null
+          $log = 'build\phase753g\ie-hklm.txt'
+          $bhoLog = Join-Path $env:TEMP 'ie_reborn_bho.log'
+          Remove-Item $bhoLog -Force -ErrorAction SilentlyContinue
+          "===GENUINE IE11 HKLM BHO TEST===" | Tee-Object -FilePath $log
+          try {
+            $ie = New-Object -ComObject InternetExplorer.Application
+            $ie.Visible = $false
+            "IE_COM_OBJECT=OK" | Tee-Object -FilePath $log -Append
+            Start-Sleep -Seconds 3
+            $procs = Get-Process iexplore -ErrorAction SilentlyContinue
+            foreach($p in $procs){
+              "PROC pid=$($p.Id) path=$($p.Path)" | Tee-Object -FilePath $log -Append
+              try {
+                $mods = $p.Modules | Select-Object -ExpandProperty ModuleName
+                $hit = $mods | Where-Object { $_ -match 'Phase75BhoSkeleton' }
+                "  MODULE_COUNT=$($mods.Count)" | Tee-Object -FilePath $log -Append
+                "  BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append
+              } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+            $ie.Navigate('about:blank')
+            Start-Sleep -Seconds 3
+            "NAVIGATED=about:blank" | Tee-Object -FilePath $log -Append
+            try { $ie.Navigate('http://example.com') ; Start-Sleep -Seconds 5; "NAVIGATED=http://example.com" | Tee-Object -FilePath $log -Append } catch { "NAV2_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            $procs = Get-Process iexplore -ErrorAction SilentlyContinue
+            foreach($p in $procs){
+              "POST_PROC pid=$($p.Id) path=$($p.Path)" | Tee-Object -FilePath $log -Append
+              try {
+                $mods = $p.Modules | Select-Object -ExpandProperty ModuleName
+                $hit = $mods | Where-Object { $_ -match 'Phase75BhoSkeleton' }
+                "  MODULE_COUNT=$($mods.Count)" | Tee-Object -FilePath $log -Append
+                "  BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append
+              } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+            try { $ie.Quit() } catch {}
+            Start-Sleep -Seconds 2
+          } catch { "IE_TEST_ERROR=$_" | Tee-Object -FilePath $log -Append }
+          "===BHO LOG===" | Tee-Object -FilePath $log -Append
+          if(Test-Path $bhoLog){ Get-Content $bhoLog | Tee-Object -FilePath $log -Append } else { "BHO_LOG_MISSING" | Tee-Object -FilePath $log -Append }
+          Copy-Item $log "build\phase753g\ie-hklm.txt" -Force -ErrorAction SilentlyContinue
+          if(Test-Path $bhoLog){ Copy-Item $bhoLog "build\phase753g\ie_reborn_bho.log" -Force -ErrorAction SilentlyContinue }
+
+      - name: Rollback HKLM keys (always)
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          Remove-Item -Path "HKLM:\SOFTWARE\Classes\CLSID\$clsid" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid" -Recurse -Force -ErrorAction SilentlyContinue
+          "ROLLBACK_DONE=1"
+          "CLSID_EXISTS=$(Test-Path "HKLM:\SOFTWARE\Classes\CLSID\$clsid")"
+          "BHO_EXISTS=$(Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid")"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753g-hklm-x64
+          path: build/phase753g/*
+          if-no-files-found: warn
+
