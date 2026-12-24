@@ -2,8 +2,10 @@
 #include "ipc/IpcCrypto.h"
 #include "ipc/IpcIdentity.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <limits>
+#include <thread>
 
 namespace phase75::ipc {
 namespace {
@@ -96,7 +98,15 @@ bool PipeTransport::OpenClientPipe(const std::string& pipe_name, uint32_t timeou
     const uint64_t now = GetTickCount64();
     if (now >= deadline) return false;
     const DWORD remaining = static_cast<DWORD>(std::min<uint64_t>(deadline - now, 0x7fffffffULL));
-    if (!WaitNamedPipeW(wname.c_str(), remaining)) return false;
+    if (!WaitNamedPipeW(wname.c_str(), remaining)) {
+      const DWORD wait_err = GetLastError();
+      if (wait_err == ERROR_FILE_NOT_FOUND || wait_err == ERROR_PATH_NOT_FOUND ||
+          wait_err == ERROR_SEM_TIMEOUT) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        continue; // server recreates its listen instance; bounded by deadline
+      }
+      return false;
+    }
   }
 }
 
