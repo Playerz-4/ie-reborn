@@ -105,7 +105,7 @@ int main() {
   }
 
   IUnknown* unk = nullptr;
-  HRESULT hr = CoCreateInstance(phase75::kRebornBhoClsid, nullptr, CLSCTX_INPROC_SERVER,
+  HRESULT hr = CoCreateInstance(phase75::CLSID_RebornBHO, nullptr, CLSCTX_INPROC_SERVER,
                                 IID_IUnknown, reinterpret_cast<void**>(&unk));
   std::cout << "CoCreateInstance HRESULT=0x" << std::hex << (unsigned)hr << std::dec << "\n";
   CHECK("CoCreateInstance via reg-free activation context succeeded", SUCCEEDED(hr) && unk != nullptr);
@@ -132,7 +132,7 @@ int main() {
 
   // Confirm CoCreateInstance fails without activation context (proves test is meaningful).
   IUnknown* unk2 = nullptr;
-  HRESULT hr2 = CoCreateInstance(phase75::kRebornBhoClsid, nullptr, CLSCTX_INPROC_SERVER,
+  HRESULT hr2 = CoCreateInstance(phase75::CLSID_RebornBHO, nullptr, CLSCTX_INPROC_SERVER,
                                  IID_IUnknown, reinterpret_cast<void**>(&unk2));
   std::cout << "CoCreateInstance without context HRESULT=0x" << std::hex << (unsigned)hr2 << std::dec << "\n";
   CHECK("CoCreateInstance WITHOUT activation context fails (expected)", FAILED(hr2));
@@ -147,3 +147,4 @@ int main() {
   std::cout << "FAILURES=" << g_fail << "\n";
   return 1;
 }
+
