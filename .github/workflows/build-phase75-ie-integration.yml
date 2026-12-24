@@ -115,7 +115,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cmake -S Development/Phase75 -B build/phase75-${{ matrix.arch }}-asan -A ${{ matrix.cmake_arch }} -DCMAKE_CXX_FLAGS="/fsanitize=address /Zi /Od"
+          cmake -S Development/Phase75 -B build/phase75-${{ matrix.arch }}-asan -A ${{ matrix.cmake_arch }} -DCMAKE_CXX_FLAGS="/fsanitize=address /Zi /Od /EHsc"
           cmake --build build/phase75-${{ matrix.arch }}-asan --config Release --target Phase75IpcAuthTests
           $env:ASAN_OPTIONS = "halt_on_error=1:print_stacktrace=1"
           & "build/phase75-${{ matrix.arch }}-asan/Release/Phase75IpcAuthTests.exe"
