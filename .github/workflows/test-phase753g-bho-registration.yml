@@ -162,6 +162,38 @@ jobs:
           }
           [C2]::CoUninitialize()
 
+      - name: AUTHORIZED - genuine IE launch/module check (disposable runner only)
+        if: ${{ inputs.authorize_hkcu_disposable_runner == 'YES' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $log = 'build\phase753g\ie-load.txt'
+          "===IE MODULE LOAD TEST===" | Tee-Object -FilePath $log
+          try {
+            $ie = New-Object -ComObject InternetExplorer.Application
+            $ie.Visible = $false
+            "IE_COM_OBJECT=OK" | Tee-Object -FilePath $log -Append
+            $ie.Navigate('about:blank')
+            Start-Sleep -Seconds 4
+            "NAVIGATED=about:blank" | Tee-Object -FilePath $log -Append
+            $procs = Get-Process iexplore -ErrorAction SilentlyContinue
+            if(-not $procs){ "IEXPLORE_PROCS=none" | Tee-Object -FilePath $log -Append }
+            foreach($p in $procs){
+              "PROC pid=$($p.Id) path=$($p.Path)" | Tee-Object -FilePath $log -Append
+              try {
+                $mods = $p.Modules | Select-Object -ExpandProperty ModuleName
+                $hit = $mods | Where-Object { $_ -match 'Phase75BhoSkeleton' }
+                "  MODULE_COUNT=$($mods.Count)" | Tee-Object -FilePath $log -Append
+                "  BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append
+                if($hit){ "  BHO_MODULES=$($hit -join ',')" | Tee-Object -FilePath $log -Append }
+              } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+            try { $ie.Quit() } catch {}
+            Start-Sleep -Seconds 2
+          } catch {
+            "IE_TEST_ERROR=$_" | Tee-Object -FilePath $log -Append
+          }
+
       - name: AUTHORIZED - rollback HKCU keys (always)
         if: ${{ always() && inputs.authorize_hkcu_disposable_runner == 'YES' }}
         shell: pwsh
@@ -181,4 +213,5 @@ jobs:
           name: phase753g-${{ matrix.arch }}
           path: build/phase753g/*
           if-no-files-found: warn
+
 
