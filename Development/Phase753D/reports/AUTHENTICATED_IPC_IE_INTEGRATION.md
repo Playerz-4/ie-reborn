@@ -9,7 +9,7 @@
 
 ## Software integration added
 - Phase75C host publishes per-user DPAPI bootstrap (`%LOCALAPPDATA%\IE-Reborn\ipc_bootstrap_v1.bin`) containing pipe name + protected key; deleted on shutdown. No registry writes.
-- RebornBHO auto-connects best-effort from bootstrap on SetSite (creates default router if needed; starts BhoIpcBridge).
+- RebornBHO has bootstrap-based `EnsureIpcBridgeLocked()` helper (creates default router if needed; starts BhoIpcBridge) but automatic SetSite invocation is not enabled in this pass; host publishes bootstrap.
 
 ## Runtime evidence
 - Controlled local client -> real Phase75C host authenticated IPC smoke: **PASS** on CI (Phase 7.5.3C run 51588587693, x86+x64).
@@ -17,3 +17,4 @@
 
 ## Honest status
 - Genuine IE -> authenticated IPC -> CEF host chain: **PARTIAL (software wired) / NOT TESTED (genuine IE origin)**.
+

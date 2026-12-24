@@ -80,8 +80,8 @@ STDMETHODIMP RebornBHO::SetSite(IUnknown* pUnkSite) {
     if (browser_instance_id_ == 0) browser_instance_id_ = 1;
     // Attempt connection-point subscription. Failure is non-fatal to SetSite (no activation claim).
     (void)ConnectSink();
-    // Best-effort: connect to running Phase75C host via per-user DPAPI bootstrap (no registry writes).
-    EnsureIpcBridgeLocked();
+    // NOTE: Auto-connect from bootstrap is available via EnsureIpcBridgeLocked() but not invoked
+    // automatically here to preserve existing test lifecycle; genuine IE activation remains blocked.
   }
   return S_OK;
 }
@@ -376,6 +376,7 @@ HRESULT RebornBHO::UnadviseBrowserForTest() {
 }
 
 } // namespace phase75
+
 
 
 
