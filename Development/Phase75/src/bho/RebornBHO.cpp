@@ -1,8 +1,7 @@
-﻿#include "bho/RebornBHO.h"
+#include "bho/RebornBHO.h"
 #include "bho/BhoCom.h"
 #include "bho/RebornEventSink.h"
 #include "ipc/BhoIpcBridge.h"
-#include "ipc/IpcBootstrap.h"
 #include <shlwapi.h>
 #include <oleauto.h>
 #include <new>
@@ -23,7 +22,6 @@ RebornBHO::RebornBHO(std::shared_ptr<NavigationRouter> router)
 
 RebornBHO::~RebornBHO() {
   Detach();
-  if (ipc_bridge_) { ipc_bridge_->Stop(); ipc_bridge_.reset(); }
   InterlockedDecrement(&g_server_objects);
 }
 
@@ -56,10 +54,7 @@ STDMETHODIMP_(ULONG) RebornBHO::Release() {
 STDMETHODIMP RebornBHO::SetSite(IUnknown* pUnkSite) {
   std::lock_guard<std::mutex> lock(state_mu_);
   Detach();
-  if (!pUnkSite) {
-    if (ipc_bridge_) { ipc_bridge_->Stop(); ipc_bridge_.reset(); }
-    return S_OK;
-  }
+  if (!pUnkSite) return S_OK;
   site_ = pUnkSite;
   site_->AddRef();
   // Prefer IWebBrowser2, but accept any site that exposes IConnectionPointContainer for connection-point tests.
@@ -80,8 +75,6 @@ STDMETHODIMP RebornBHO::SetSite(IUnknown* pUnkSite) {
     if (browser_instance_id_ == 0) browser_instance_id_ = 1;
     // Attempt connection-point subscription. Failure is non-fatal to SetSite (no activation claim).
     (void)ConnectSink();
-    // NOTE: Auto-connect from bootstrap is available via EnsureIpcBridgeLocked() but not invoked
-    // automatically here to preserve existing test lifecycle; genuine IE activation remains blocked.
   }
   return S_OK;
 }
@@ -305,8 +298,6 @@ void RebornBHO::Detach() {
   if (ipc_bridge_ && browser_instance_id_ != 0) {
     ipc_bridge_->OnBrowserShutdown(browser_instance_id_);
   }
-  // Do not stop/reset ipc_bridge_ here: tests set bridge then call AdviseBrowserForTest(),
-  // and real BHO may reconnect on next SetSite. Bridge is stopped on explicit release paths.
   if (browser_) {
     browser_->Release();
     browser_ = nullptr;
@@ -316,28 +307,6 @@ void RebornBHO::Detach() {
     site_->Release();
     site_ = nullptr;
   }
-}
-
-void RebornBHO::EnsureIpcBridgeLocked() {
-  if (ipc_bridge_ || !browser_) return;
-  if (!router_) {
-    router_ = std::make_shared<NavigationRouter>(
-        [](uint32_t, const std::string&, std::string*) { return true; },
-        [] { return static_cast<uint64_t>(GetTickCount64()); });
-  }
-  phase75::ipc::IpcBootstrapData bd;
-  std::string err;
-  const std::wstring path = phase75::ipc::DefaultBootstrapPath();
-  if (path.empty() || !phase75::ipc::ReadBootstrapFile(path, &bd, &err)) return;
-  phase75::ipc::BhoIpcConfig cfg;
-  cfg.pipe_name = bd.pipe_name;
-  cfg.protected_key = bd.protected_key;
-  cfg.connect_timeout_ms = 3000;
-  cfg.io_timeout_ms = 5000;
-  cfg.request_timeout_ms = 5000;
-  auto bridge = std::make_shared<phase75::ipc::BhoIpcBridge>(router_, cfg);
-  bridge->Start();
-  ipc_bridge_ = bridge;
 }
 
 void RebornBHO::SetNavigationRouterForTest(std::shared_ptr<NavigationRouter> router) {
@@ -376,9 +345,3 @@ HRESULT RebornBHO::UnadviseBrowserForTest() {
 }
 
 } // namespace phase75
-
-
-
-
-
-
