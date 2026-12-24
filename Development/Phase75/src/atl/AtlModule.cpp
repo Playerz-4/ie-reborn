@@ -18,8 +18,10 @@ static RebornAtlModule g_atlModule;
 // The previous BEGIN_OBJECT_MAP/OBJECT_ENTRY named map was never wired into
 // CAtlDllModuleT, leaving the object map empty and causing DllGetClassObject to
 // return CLASS_E_CLASSNOTAVAILABLE (0x80040111) for valid CLSIDs.
-OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornBhoAtl, phase75::atl::RebornAtlBho)
-OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornDocObject, phase75::atl::RebornDocObject)
+using phase75::atl::RebornAtlBho;
+using phase75::atl::RebornDocObject;
+OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornBhoAtl, RebornAtlBho)
+OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornDocObject, RebornDocObject)
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID lpReserved) {
   return g_atlModule.DllMain(dwReason, lpReserved);
