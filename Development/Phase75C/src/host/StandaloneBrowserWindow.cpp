@@ -40,7 +40,7 @@ bool StandaloneBrowserWindow::Create(HINSTANCE instance, int /*nCmdShow*/, const
 
   auto mkBtn = [&](const wchar_t* text, int id) {
     return CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-                           0,0,0,0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
+                           0,0,0,0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(static_cast<int>(id))), instance_, nullptr);
   };
   btn_back_ = mkBtn(L"Back", kIdBack);
   btn_forward_ = mkBtn(L"Forward", kIdForward);
@@ -54,12 +54,12 @@ bool StandaloneBrowserWindow::Create(HINSTANCE instance, int /*nCmdShow*/, const
                                    0,0,0,0, hwnd_, nullptr, instance_, nullptr);
   address_edit_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"about:blank",
                                   WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-                                  0,0,0,0, hwnd_, reinterpret_cast<HMENU>(kIdAddress), instance_, nullptr);
+                                  0,0,0,0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdAddress)), instance_, nullptr);
   search_label_ = CreateWindowExW(0, L"STATIC", L"Search:", WS_CHILD | WS_VISIBLE,
                                   0,0,0,0, hwnd_, nullptr, instance_, nullptr);
   search_edit_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
                                  WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-                                 0,0,0,0, hwnd_, reinterpret_cast<HMENU>(kIdSearch), instance_, nullptr);
+                                 0,0,0,0, hwnd_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdSearch)), instance_, nullptr);
   tab_strip_ = CreateWindowExW(0, WC_TABCONTROLW, L"",
                                WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
                                0,0,0,0, hwnd_, nullptr, instance_, nullptr);
@@ -213,3 +213,4 @@ LRESULT StandaloneBrowserWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 } // namespace phase75c
+

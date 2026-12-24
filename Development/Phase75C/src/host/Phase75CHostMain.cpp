@@ -3,6 +3,7 @@
 #include <iostream>
 #include <string>
 #include "include/cef_sandbox_win.h"
+#include "include/cef_app.h"
 #include "cef/CefRuntime.h"
 #include "runtime/RebornCefHostRuntime.h"
 #include "ipc/IpcIdentity.h"
@@ -101,4 +102,5 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   if (argv) LocalFree(argv);
   return 0;
 }
+
 
