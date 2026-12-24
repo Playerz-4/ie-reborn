@@ -50,8 +50,7 @@ jobs:
           $peoff=[BitConverter]::ToInt32($bytes,0x3C); $machine=[BitConverter]::ToUInt16($bytes,$peoff+4)
           $sha=(Get-FileHash $dll -Algorithm SHA256).Hash
           "DLL=$dll"; "SHA256=$sha"; "MACHINE=0x{0:X4}" -f $machine
-          $dump = & "$env:VSINSTALLDIR" 2>$null
-          # dumpbin may not be on PATH; use link /dump if available
+          # dumpbin may not be on PATH; locate via vswhere if needed
           $dumpbin = (Get-Command dumpbin.exe -ErrorAction SilentlyContinue).Source
           if (-not $dumpbin) {
             $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -78,3 +77,4 @@ jobs:
             build/phase753i-${{ matrix.arch }}/Release/*.exe
             build/phase753i-${{ matrix.arch }}/exports.txt
           if-no-files-found: warn
+
