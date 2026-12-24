@@ -557,3 +557,16 @@ Reports (phase75-ie-integration): `Development/Phase75/reports/{IPC_ARCHITECTURE
 Reports (phase75-ie-integration): `Development/Phase75/reports/{ADMIN_FREE_IE_ACTIVATION_RESEARCH,REGISTRATION_FREE_COM_TEST_REPORT,HKCU_COM_FEASIBILITY_REPORT,BHO_ACTIVATION_FEASIBILITY,DOCOBJECT_ACTIVATION_FEASIBILITY,GENUINE_IE_RUNTIME_TEST_REPORT,CEF_HOST_INTEGRATION_REPORT,PHASE_7_5_3B_FINAL_REPORT}.md`
 
 Closest viable path (requires explicit authorization): HKCU per-user COM+BHO registration (matching bitness) with admin/user-approved ASR/policy handling and rollback; then reuse existing BHO -> NavigationRouter -> authenticated IPC -> out-of-process CEF 156 host (sandbox enabled).
+
+## 40. Phase 7.5.3C - Standalone CEF Host Runtime Integration (2026-12-24)
+
+**Status: PARTIAL** (standalone CEF host/runtime + authenticated IPC smoke verified on CI x86/x64; genuine IE integration remains blocked)
+
+- Baseline preserved: Phase 7.5.3A `7b69282` and Phase 7.5.3B `d79521c` on `phase75-ie-integration`. Phase 7.5.3C commits: `587143c`, `b9bddc0`, `e440480`, `26e5db1`, `8c9d13c`, `836df3c` (green CI code), `8ee2c5a` (reports/evidence).
+- CI: https://github.com/Playerz-4/ie-reborn/actions/runs/51588587693 **SUCCESS** (x86+x64, commit `836df3c`). Passed: configure, build, `Phase75CNavigationBridgeTests`, `Phase75CIpcHostSmokeTests --ipc-host-smoke` (sandbox ON). Prior failures fixed: RouterDecision/RouterResult mismatch, missing CefDoMessageLoopWork include/x64 HMENU cast warning, wrong EXE-vs-bootstrap-DLL target type.
+- Implemented (`Development/Phase75C/`, isolated): `RebornCefHostRuntime` (real CEF init/create/shutdown via existing Phase73E lifecycle/manager), `RebornNavigationBridge` (authoritative Phase75 router/tickets -> Phase73E BrowserNavigationController/CEF; no second router), `Phase75CHost` Win32 foundation (separate address/search boxes, Back/Forward/Refresh/Stop/Home/Favorites, tab strip + `+` placeholder, content host), real authenticated named-pipe IPC server handling navigation requests.
+- Runtime smoke evidence (controlled local IPC test client, **NOT genuine IE**): CEF runtime initialized, real browser instance created (hidden host window), authenticated IPC connect + navigation request accepted by real host, clean shutdown. Sandbox/bootstrap model preserved (`CEF_USE_BOOTSTRAP`, `USE_SANDBOX ON`, no `--no-sandbox`).
+- Not verified / incomplete: visual webpage screenshot/render proof; full multi-tab/profile wiring; back/forward/reload/stop UI runtime evidence; renderer-termination handling evidence; standard-user `%LOCALAPPDATA%` desktop startup; genuine IE-originated BHO->IPC->CEF traffic.
+- Genuine IE BHO/DocObject activation remains **BLOCKED** (Phase 7.5.3B): no supported admin-free registry-free discovery; no registry/manifest/injection/ASR/UAC/policy bypass attempted.
+
+Reports (phase75-ie-integration): `Development/Phase75C/reports/{CEF_HOST_RUNTIME_IMPLEMENTATION,REBORN_ENGINE_RUNTIME_INTEGRATION,REBORN_NAVIGATION_RUNTIME_INTEGRATION,IPC_CEF_HOST_INTEGRATION,STANDALONE_BROWSER_INTERFACE_REPORT,PER_USER_DEPLOYMENT_REPORT,PROFILE_RUNTIME_INTEGRATION,RUNTIME_TEST_REPORT,PHASE_7_5_3C_FINAL_REPORT}.md`
