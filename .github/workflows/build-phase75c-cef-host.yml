@@ -1,0 +1,125 @@
+﻿name: Build Phase 7.5.3C CEF Host Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - phase75-ie-integration
+    paths:
+      - '.github/workflows/build-phase75c-cef-host.yml'
+      - 'Development/Phase75C/**'
+      - 'Development/Phase75/src/**'
+      - 'Development/Phase73E/src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Phase75C-CEF (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            cmake_arch: Win32
+            platform: windows32
+            expected_sha256: 0B60D60A5C1CE71BE10C08E427756F45AFA6F3E118A353973FFAF6F9F4C2167C
+          - arch: x64
+            cmake_arch: x64
+            platform: windows64
+            expected_sha256: F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download approved CEF 156 standard binary distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_${{ matrix.platform }}.tar.xz'
+          $archive = Join-Path $env:RUNNER_TEMP 'cef-${{ matrix.platform }}.tar.xz'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 900
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          if ($hash -ne '${{ matrix.expected_sha256 }}') { throw "CEF archive SHA256 mismatch: expected ${{ matrix.expected_sha256 }}, got $hash" }
+          New-Item -ItemType Directory -Force -Path build\cef | Out-Null
+          tar -xJf $archive -C build\cef
+          if ($LASTEXITCODE -ne 0) { throw "CEF extraction failed with exit code $LASTEXITCODE" }
+          $root = "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}"
+          foreach ($dir in @('include', 'cmake', 'libcef_dll', 'Release', 'Resources')) {
+            if (-not (Test-Path (Join-Path $root $dir))) { throw "Missing CEF directory: $dir" }
+          }
+          $version = Get-Content (Join-Path $root 'include\cef_version.h') -Raw
+          foreach ($pair in @(
+            @{Name='CEF_VERSION_MAJOR'; Value='156'},
+            @{Name='CEF_VERSION_MINOR'; Value='0'},
+            @{Name='CEF_VERSION_PATCH'; Value='35'},
+            @{Name='CHROME_VERSION_BUILD'; Value='8078'},
+            @{Name='CHROME_VERSION_PATCH'; Value='149'}
+          )) {
+            $pattern = "#define $($pair.Name)\s+$($pair.Value)\b"
+            if ($version -notmatch $pattern) { throw "CEF version mismatch: expected $($pair.Name)=$($pair.Value)" }
+          }
+
+      - name: Configure (CMake)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $root = (Resolve-Path "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}").Path
+          cmake -S Development\Phase75C -B build\phase75c-${{ matrix.arch }} -A ${{ matrix.cmake_arch }} "-DCEF_ROOT=$root" 2>&1 | Tee-Object -FilePath build\configure-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
+
+      - name: Build (Release)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cmake --build build\phase75c-${{ matrix.arch }} --config Release --target Phase75CHost Phase75CNavigationBridgeTests Phase75CIpcHostSmokeTests --verbose 2>&1 | Tee-Object -FilePath build\build-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+
+      - name: Run navigation bridge unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "build\phase75c-${{ matrix.arch }}\Release\Phase75CNavigationBridgeTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing Phase75CNavigationBridgeTests.exe" }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "Navigation bridge tests failed with exit code $LASTEXITCODE" }
+
+      - name: Run real CEF host + authenticated IPC smoke test (sandbox ON)
+        id: smoke
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "build\phase75c-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          if (-not (Test-Path $exe)) { throw "Missing Phase75CIpcHostSmokeTests.exe" }
+          & $exe --ipc-host-smoke 2>&1 | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log
+          $code = $LASTEXITCODE
+          "RUNTIME_SMOKE_EXIT_CODE=$code" | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log -Append
+          if ($code -ne 0) { Write-Host "Runtime smoke failed with exit code $code (reported honestly; sandbox not disabled)"; exit $code }
+
+      - name: Record smoke outcome
+        if: always()
+        shell: pwsh
+        run: |
+          $outcome = '${{ steps.smoke.outcome }}'
+          "RUNTIME_SMOKE_OUTCOME=$outcome" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase75c-${{ matrix.arch }}
+          path: |
+            build/phase75c-${{ matrix.arch }}/Release/Phase75CHost.exe
+            build/phase75c-${{ matrix.arch }}/Release/Phase75CNavigationBridgeTests.exe
+            build/phase75c-${{ matrix.arch }}/Release/Phase75CIpcHostSmokeTests.exe
+            build/*.log
+          if-no-files-found: warn

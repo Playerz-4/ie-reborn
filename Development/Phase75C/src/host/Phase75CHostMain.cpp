@@ -1,0 +1,104 @@
+﻿#include <windows.h>
+#include <shellapi.h>
+#include <iostream>
+#include <string>
+#include "include/cef_sandbox_win.h"
+#include "cef/CefRuntime.h"
+#include "runtime/RebornCefHostRuntime.h"
+#include "ipc/IpcIdentity.h"
+#include "ipc/IpcCrypto.h"
+#include "host/StandaloneBrowserWindow.h"
+
+namespace {
+std::wstring ModuleDir() {
+  wchar_t buf[MAX_PATH] = {};
+  DWORD len = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) return L".";
+  std::wstring p(buf, buf + len);
+  size_t pos = p.find_last_of(L"\\/");
+  return (pos == std::wstring::npos) ? L"." : p.substr(0, pos);
+}
+bool HasArg(int argc, wchar_t** argv, const wchar_t* name) {
+  for (int i = 1; i < argc; ++i) if (argv[i] && std::wcscmp(argv[i], name) == 0) return true;
+  return false;
+}
+}
+
+extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
+                                               LPTSTR /*lpCmdLine*/,
+                                               int nCmdShow,
+                                               void* sandbox_info,
+                                               cef_version_info_t* /*version_info*/) {
+  int argc = 0;
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  if (!sandbox_info) {
+    std::cerr << "ERROR: sandbox_info is null (sandbox required)\n";
+    if (argv) LocalFree(argv);
+    return 2;
+  }
+
+  phase75c::RebornCefHostRuntime runtime;
+  phase75c::RuntimeConfig cfg;
+  cfg.exe_dir = ModuleDir();
+  cfg.enable_ipc = true;
+  (void)phase75::ipc::MakePipeName(&cfg.pipe_name);
+  cfg.session_key = phase75::ipc::GenerateRandomString(phase75::ipc::kSessionKeySize);
+  cfg.create_initial_browser = true;
+  cfg.initial_url = "about:blank";
+
+  auto configured = runtime.Configure(cfg);
+  if (!configured.ok) { std::cerr << "CONFIG_FAIL: " << configured.message << "\n"; if (argv) LocalFree(argv); return 3; }
+
+  // CEF subprocess entry (required for sandbox/bootstrap model).
+  phase73e::CefRuntime subprocess_runtime;
+  auto lc = phase73e::MakeDefaultLifecycleConfig(cfg.exe_dir);
+  std::string err;
+  (void)subprocess_runtime.Configure(lc, &err);
+  phase73e::LifecycleResult sub = subprocess_runtime.ExecuteSubprocessIfNeeded(sandbox_info);
+  if (!sub.ok) { std::cerr << "SUBPROCESS_FAIL: " << sub.message << "\n"; if (argv) LocalFree(argv); return 4; }
+  if (sub.cef_exit_code >= 0) { if (argv) LocalFree(argv); return sub.cef_exit_code; }
+
+  if (HasArg(argc, argv, L"--print-config")) {
+    std::cout << "pipe=" << cfg.pipe_name << "\n";
+    std::cout << "sandbox=1\n";
+    if (argv) LocalFree(argv);
+    return 0;
+  }
+
+  auto init = runtime.Initialize(sandbox_info);
+  if (!init.ok) { std::cerr << "INIT_FAIL: " << init.message << "\n"; if (argv) LocalFree(argv); return 10; }
+  auto ipc = runtime.StartIpc();
+  if (!ipc.ok) { std::cerr << "IPC_FAIL: " << ipc.message << "\n"; runtime.Shutdown(); if (argv) LocalFree(argv); return 11; }
+
+  phase75c::StandaloneBrowserWindow window;
+  if (!window.Create(hInstance, nCmdShow, L"IE Reborn (Phase 7.5.3C)")) {
+    runtime.Shutdown();
+    if (argv) LocalFree(argv);
+    return 12;
+  }
+
+  RECT rc = window.ContentRect();
+  auto browser = runtime.CreateInitialBrowser(window.Hwnd(), rc);
+  if (!browser.ok) { std::cerr << "BROWSER_FAIL: " << browser.message << "\n"; window.Destroy(); runtime.Shutdown(); if (argv) LocalFree(argv); return 13; }
+
+  window.SetBrowserManager(&runtime.Manager(), runtime.InitialBrowserId());
+  window.Show(nCmdShow);
+
+  // Message loop: pump CEF work + Win32 messages.
+  MSG msg;
+  while (window.IsOpen()) {
+    CefDoMessageLoopWork();
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) { window.RequestClose(); break; }
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+    }
+    Sleep(10);
+  }
+
+  window.Destroy();
+  runtime.Shutdown();
+  if (argv) LocalFree(argv);
+  return 0;
+}
+
