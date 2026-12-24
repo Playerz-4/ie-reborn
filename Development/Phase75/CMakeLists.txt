@@ -13,6 +13,7 @@ add_compile_options(/W4 /WX /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEA
 
 add_library(Phase75BhoSkeleton SHARED
   src/bho/RebornBHO.cpp
+  src/bho/RebornEventSink.cpp
   src/bho/ClassFactory.cpp
   src/bho/BhoExports.cpp
   src/bho/Phase75BhoSkeleton.def
@@ -24,6 +25,7 @@ target_link_libraries(Phase75BhoSkeleton PRIVATE ole32 oleaut32 shlwapi uuid)
 add_executable(Phase75BhoTests
   tests/bho_skeleton_tests.cpp
   src/bho/RebornBHO.cpp
+  src/bho/RebornEventSink.cpp
   src/bho/ClassFactory.cpp
   src/router/NavigationRouter.cpp
 )
@@ -39,6 +41,7 @@ target_include_directories(Phase75NavigationRouterTests PRIVATE ${CMAKE_CURRENT_
 add_executable(Phase75BhoEventSinkTests
   tests/bho_event_sink_tests.cpp
   src/bho/RebornBHO.cpp
+  src/bho/RebornEventSink.cpp
   src/bho/ClassFactory.cpp
   src/router/NavigationRouter.cpp
 )

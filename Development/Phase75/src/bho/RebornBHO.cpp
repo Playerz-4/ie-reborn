@@ -1,5 +1,5 @@
 #include "bho/RebornBHO.h"
-#include "bho/BhoCom.h"
+#include "bho/BhoCom.h"`n#include "bho/RebornEventSink.h"
 #include <shlwapi.h>
 #include <oleauto.h>
 #include <new>
@@ -7,13 +7,13 @@
 namespace phase75 {
 
 RebornBHO::RebornBHO()
-    : ref_count_(1), site_(nullptr), browser_(nullptr), connection_point_(nullptr),
+    : ref_count_(1), site_(nullptr), browser_(nullptr), connection_point_(nullptr), sink_(nullptr),
       advise_cookie_(0), advised_(false), browser_instance_id_(0) {
   InterlockedIncrement(&g_server_objects);
 }
 
 RebornBHO::RebornBHO(std::shared_ptr<NavigationRouter> router)
-    : ref_count_(1), site_(nullptr), browser_(nullptr), connection_point_(nullptr),
+    : ref_count_(1), site_(nullptr), browser_(nullptr), connection_point_(nullptr), sink_(nullptr),
       advise_cookie_(0), advised_(false), browser_instance_id_(0), router_(std::move(router)) {
   InterlockedIncrement(&g_server_objects);
 }
@@ -244,29 +244,37 @@ HRESULT RebornBHO::ConnectSink() {
   cpc->Release();
   cpc = nullptr;
   if (FAILED(hr) || !cp) return FAILED(hr) ? hr : E_NOINTERFACE;
+  auto* sink = new (std::nothrow) RebornEventSink(this);
+  if (!sink) {
+    cp->Release();
+    return E_OUTOFMEMORY;
+  }
   DWORD cookie = 0;
-  hr = cp->Advise(static_cast<IDispatch*>(this), &cookie);
+  hr = cp->Advise(static_cast<IDispatch*>(sink), &cookie);
   if (FAILED(hr)) {
+    sink->DetachOwner();
+    sink->Release();
     cp->Release();
     return hr;
   }
   connection_point_ = cp; // keep ref
+  sink_ = sink;           // BHO owns one ref; CP holds its own ref; sink holds raw owner
   advise_cookie_ = cookie;
   advised_ = true;
   return S_OK;
 }
 
 HRESULT RebornBHO::DisconnectSink() {
-  if (!advised_) {
-    if (connection_point_) { connection_point_->Release(); connection_point_ = nullptr; }
-    advise_cookie_ = 0;
-    return S_OK;
-  }
   HRESULT hr = S_OK;
   if (connection_point_) {
-    hr = connection_point_->Unadvise(advise_cookie_);
+    if (advised_) hr = connection_point_->Unadvise(advise_cookie_);
     connection_point_->Release();
     connection_point_ = nullptr;
+  }
+  if (sink_) {
+    sink_->DetachOwner(); // prevent late-notify callbacks into a destroyed BHO
+    sink_->Release();
+    sink_ = nullptr;
   }
   advise_cookie_ = 0;
   advised_ = false;

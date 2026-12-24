@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "bho/RebornBHO.h"
+#include "bho/RebornEventSink.h"
 #include "bho/BhoCom.h"
 #include "router/NavigationRouter.h"
 
@@ -434,6 +435,28 @@ void TestBrowserShutdownDuringNavigationCleanup() {
   bho->Release(); browser->Release();
 }
 
+void TestDedicatedEventSinkInterface() {
+  auto* bho = new phase75::RebornBHO();
+  phase75::RebornEventSink sink(bho);
+  EXPECT_TRUE(sink.RefCountForTest() == 1);
+  IDispatch* disp = nullptr;
+  EXPECT_HR(sink.QueryInterface(IID_IDispatch, (void**)&disp), S_OK);
+  EXPECT_TRUE(disp != nullptr && sink.RefCountForTest() == 2);
+  EXPECT_HR(sink.AddRef(), 3);
+  EXPECT_HR(sink.Release(), 2);
+  IDispatch* disp2 = nullptr;
+  EXPECT_HR(sink.QueryInterface(DIID_DWebBrowserEvents2, (void**)&disp2), S_OK);
+  EXPECT_TRUE(disp2 != nullptr && sink.RefCountForTest() == 3);
+  // detach owner: Invoke becomes a no-op, no crash
+  sink.DetachOwner();
+  DISPPARAMS p{};
+  EXPECT_HR(disp->Invoke(phase75::kDispIdBeforeNavigate2, IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_METHOD, &p, nullptr, nullptr, nullptr), S_OK);
+  if (disp) disp->Release();
+  if (disp2) disp2->Release();
+  EXPECT_TRUE(sink.RefCountForTest() == 1);
+  bho->Release();
+}
+
 void TestReferenceReleaseOnDestroy() {
   MockBrowser* browser = new MockBrowser();
   ULONG before = browser->RefCount();
@@ -466,12 +489,13 @@ int main() {
   TestMultipleBrowserInstances();
   TestRedirectDifferentUrlSameBrowser();
   TestBrowserShutdownDuringNavigationCleanup();
+  TestDedicatedEventSinkInterface();
   TestReferenceReleaseOnDestroy();
 
   if (g_failures != 0) {
     std::cerr << "bho_event_sink_tests: " << g_failures << " failure(s)\n";
     return 1;
   }
-  std::cout << "bho_event_sink_tests: PASS (" << 15 << " tests)\n";
+  std::cout << "bho_event_sink_tests: PASS (" << 16 << " tests)\n";
   return 0;
 }

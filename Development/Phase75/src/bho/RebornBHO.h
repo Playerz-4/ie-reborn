@@ -12,6 +12,8 @@
 
 namespace phase75 {
 
+class RebornEventSink;
+
 // Minimal BHO skeleton (NOT REGISTERED / NOT ACTIVATED).
 // Compile/test target only. No registry writes.
 // Implements DWebBrowserEvents2 sink (IDispatch) and connection-point subscription.
@@ -69,7 +71,7 @@ class RebornBHO : public IObjectWithSite, public IOleCommandTarget, public IDisp
   mutable LONG ref_count_;
   IUnknown* site_;
   IUnknown* browser_; // IWebBrowser2 when available; kept as IUnknown for connection-point/lifecycle
-  IConnectionPoint* connection_point_;
+  IConnectionPoint* connection_point_;\n  RebornEventSink* sink_; // dedicated non-cyclic event sink
   DWORD advise_cookie_;
   bool advised_;
   uint32_t browser_instance_id_;
