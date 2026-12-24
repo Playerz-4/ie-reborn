@@ -25,3 +25,4 @@
 - No registry writes.
 - No HKCU/HKLM changes.
 - No admin/UAC/ASR/policy bypass.
+

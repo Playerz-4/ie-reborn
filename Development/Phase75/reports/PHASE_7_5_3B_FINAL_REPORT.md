@@ -11,6 +11,7 @@
 - Admin-free activation research documented (HKCU, reg-free COM, BHO, DocObject).
 - Added `Phase75RegFreeComTests` (activation-context/CoCreateInstance/QI, no registry writes) + CI step.
 - Preserved all existing BHO/router/IPC/CEF-bridge code and 7.5.3A tests.
+- CI: https://github.com/Playerz-4/ie-reborn/actions/runs/51575384102 SUCCESS (x86+x64), including reg-free COM feasibility step.
 
 ## What was not done (by constraint)
 - No HKCU/HKLM registry writes.
