@@ -87,6 +87,7 @@ jobs:
           $exe = "build/phase75-${{ matrix.arch }}/Release/Phase75IpcNamedPipeTests.exe"
           if (-not (Test-Path $exe)) { throw "Missing $exe" }
           & $exe
+          Write-Host "Named-pipe test exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) { throw "Named-pipe tests failed" }
 
       - name: Run IPC client authentication tests

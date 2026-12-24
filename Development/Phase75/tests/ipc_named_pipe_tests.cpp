@@ -216,12 +216,13 @@ void TestBootstrapFile() {
 }
 
 int main() {
-  TestSuccessfulConnectionAndMultipleMessages();
-  TestRestrictiveAclRejectsUnauthorizedConnection();
-  TestConnectTimeoutAndDuplicateConnection();
-  TestReadTimeoutAndUnexpectedDisconnect();
-  TestOversizedFrameAndShutdown();
-  TestBootstrapFile();
+#define RUN_TEST(fn) do { std::cout << "[test] " #fn << std::endl; fn(); } while (0)
+  RUN_TEST(TestSuccessfulConnectionAndMultipleMessages);
+  RUN_TEST(TestRestrictiveAclRejectsUnauthorizedConnection);
+  RUN_TEST(TestConnectTimeoutAndDuplicateConnection);
+  RUN_TEST(TestReadTimeoutAndUnexpectedDisconnect);
+  RUN_TEST(TestOversizedFrameAndShutdown);
+  RUN_TEST(TestBootstrapFile);
   std::cout << "ipc_named_pipe_tests: " << (g_failures == 0 ? "PASS" : "FAIL")
             << " (" << g_checks << " checks, " << g_failures << " failures)\n";
   return g_failures == 0 ? 0 : 1;
