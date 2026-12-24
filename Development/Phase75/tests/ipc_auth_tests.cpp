@@ -133,7 +133,13 @@ void TestValidClientAndAuthentication() {
   IpcMessage req = MakeReq(client.SessionId());
   EXPECT(client.SendAsync(req));
   IpcMessage resp;
-  EXPECT(client.WaitForResponse(req.message_id, &resp, 3000));
+  const bool got_resp = client.WaitForResponse(req.message_id, &resp, 3000);
+  std::cout << "[diag] got_resp=" << got_resp << " connected=" << client.IsConnected()
+            << " handler=" << f.handler.Count()
+            << " nav=" << f.server.Counters().navigation_messages
+            << " proto=" << f.server.Counters().protocol_rejections
+            << " server=" << f.server.LastErrorForTest() << std::endl;
+  EXPECT(got_resp);
   EXPECT(resp.type == MessageType::kNavigationAccepted && resp.ticket_id == req.ticket_id);
   EXPECT(f.handler.Count() == 1);
   client.Disconnect();

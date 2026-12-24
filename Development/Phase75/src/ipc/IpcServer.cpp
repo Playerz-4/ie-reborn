@@ -287,10 +287,16 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
     if (now >= session_deadline) { BumpExpired(); break; }
     IpcMessage msg;
     reason.clear();
-    if (!ReceiveFrame(pipe, policy_.idle_timeout_ms, &msg, &reason)) break;
+    if (!ReceiveFrame(pipe, policy_.idle_timeout_ms, &msg, &reason)) {
+      { std::lock_guard<std::mutex> l(mu_); last_error_ = "loop recv failed: " + reason; }
+      break;
+    }
     if (msg.session_id != session_id || !IsClientToServerType(msg.type) ||
         !MarkMessageSeen(session_id, msg.message_id) ||
         replay_.IsSessionExpired(session_id, NowMs())) {
+      { std::lock_guard<std::mutex> l(mu_); last_error_ = "loop reject type=" +
+          std::to_string(static_cast<int>(msg.type)) + " sid=" + std::to_string(msg.session_id) +
+          " expected=" + std::to_string(session_id); }
       BumpProtocol();
       break;
     }
@@ -303,6 +309,8 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
         response->message_id = msg.message_id;
         if (!IsServerToClientType(response->type) ||
             response->session_id != session_id || !SendFrame(pipe, *response)) {
+          { std::lock_guard<std::mutex> l(mu_); last_error_ = "loop send response failed gle=" +
+              std::to_string(GetLastError()); }
           BumpProtocol();
           break;
         }
