@@ -1,7 +1,5 @@
 #include <windows.h>
-#include <dbghelp.h>
 #include <chrono>
-#pragma comment(lib, "dbghelp.lib")
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -115,18 +113,37 @@ static IpcMessage MakeReq(uint64_t session_id, uint64_t ticket = 77, uint32_t br
   return m;
 }
 
+// Unvalidated frame encoder for negative tests: deliberately allows malformed
+// messages onto the wire so server-side validation is exercised.
+static std::string BuildRawFrame(const IpcMessage& m) {
+  std::string out;
+  auto u16 = [&](uint16_t v) {
+    out.push_back(static_cast<char>(v & 0xff));
+    out.push_back(static_cast<char>((v >> 8) & 0xff));
+  };
+  auto u32 = [&](uint32_t v) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>((v >> (8 * i)) & 0xff));
+  };
+  auto u64 = [&](uint64_t v) {
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<char>((v >> (8 * i)) & 0xff));
+  };
+  u32(kMagic);
+  u16(m.version);
+  u16(static_cast<uint16_t>(m.type));
+  u64(m.message_id);
+  u64(m.session_id);
+  u64(m.ticket_id);
+  u32(m.browser_instance_id);
+  u32(static_cast<uint32_t>(m.payload.size()));
+  out.append(m.payload);
+  return out;
+}
+
 void TestValidClientAndAuthentication() {
   Fixture f;
   EXPECT(f.Start());
   IpcClient client(f.pipe);
   const bool connected = client.Connect(f.server.ProtectedKeyForTest());
-  std::cout << "[diag] connect=" << connected << " error=" << client.LastConnectErrorForTest()
-            << " counters auth=" << f.server.Counters().authenticated_sessions
-            << " unauth=" << f.server.Counters().unauthorized_connections
-            << " handshake=" << f.server.Counters().failed_handshakes
-            << " proto=" << f.server.Counters().protocol_rejections
-            << " accept=" << f.server.LastAcceptErrorForTest()
-            << " server=" << f.server.LastErrorForTest() << std::endl;
   EXPECT(connected);
   EXPECT(client.IsConnected() && client.SessionId() != 0);
   EXPECT(f.server.Counters().authenticated_sessions == 1);
@@ -136,11 +153,6 @@ void TestValidClientAndAuthentication() {
   EXPECT(client.SendAsync(req));
   IpcMessage resp;
   const bool got_resp = client.WaitForResponse(req.message_id, &resp, 3000);
-  std::cout << "[diag] got_resp=" << got_resp << " connected=" << client.IsConnected()
-            << " handler=" << f.handler.Count()
-            << " nav=" << f.server.Counters().navigation_messages
-            << " proto=" << f.server.Counters().protocol_rejections
-            << " server=" << f.server.LastErrorForTest() << std::endl;
   EXPECT(got_resp);
   EXPECT(resp.type == MessageType::kNavigationAccepted && resp.ticket_id == req.ticket_id);
   EXPECT(f.handler.Count() == 1);
@@ -294,29 +306,20 @@ void TestDuplicateConnectionAndDisconnect() {
   Fixture f;
   EXPECT(f.Start());
   IpcClient c1(f.pipe);
-  std::cout << "[step] dup c1 connect" << std::endl;
   EXPECT(c1.Connect(f.server.ProtectedKeyForTest()));
   EXPECT(f.server.ActiveSessionsForTest() == 1);
   IpcClient c2(f.pipe);
-  std::cout << "[step] dup c2 connect" << std::endl;
-  const bool c2_connected = c2.Connect(f.server.ProtectedKeyForTest());
-  std::cout << "[step] dup c2 connect returned " << c2_connected
-            << " err=" << c2.LastConnectErrorForTest() << std::endl;
-  EXPECT(!c2_connected);
+  EXPECT(!c2.Connect(f.server.ProtectedKeyForTest()));
   EXPECT(f.server.Counters().duplicate_connections >= 1);
   EXPECT(f.server.Counters().authenticated_sessions == 1);
-  std::cout << "[step] dup c1 disconnect" << std::endl;
   c1.Disconnect();
   SleepMs(100);
   EXPECT(f.server.ActiveSessionsForTest() == 0);
   IpcClient c3(f.pipe);
-  std::cout << "[step] dup c3 connect" << std::endl;
   EXPECT(c3.Connect(f.server.ProtectedKeyForTest()));
   EXPECT(f.server.Counters().authenticated_sessions == 2);
   c3.Disconnect();
-  std::cout << "[step] dup server stop" << std::endl;
   f.server.Stop();
-  std::cout << "[step] dup fixture destroy" << std::endl;
 }
 
 void TestUnauthorizedMessagesNeverReachNavigation() {
@@ -334,30 +337,58 @@ void TestUnauthorizedMessagesNeverReachNavigation() {
   EXPECT(f.server.Counters().authenticated_sessions == 0);
   EXPECT(f.server.Counters().protocol_rejections >= 1);
 
-  // Authenticated client sending semantically invalid messages.
-  for (int scenario = 0; scenario < 6; ++scenario) {
+  // Client-side defense: SendAsync refuses malformed messages before enqueuing.
+  {
     IpcClient client(f.pipe);
     EXPECT(client.Connect(f.server.ProtectedKeyForTest()));
     const uint64_t sid = client.SessionId();
     const size_t before = f.handler.Count();
     IpcMessage bad = MakeReq(sid);
-    switch (scenario) {
-      case 0: bad.session_id = sid + 1; EXPECT(client.SendAsync(bad)); break;
-      case 1: bad.type = static_cast<MessageType>(77); EXPECT(client.SendAsync(bad)); break;
-      case 2: bad.payload = "javascript:alert(1)"; EXPECT(client.SendAsync(bad)); break;
-      case 3: bad.ticket_id = 0; EXPECT(client.SendAsync(bad)); break;
-      case 4: bad.payload = std::string("\xff\xfe", 2); EXPECT(client.SendAsync(bad)); break;
-      case 5: bad.message_id = 12345; EXPECT(client.SendAsync(bad));
-              EXPECT(client.SendAsync(bad)); break; // duplicate message ID
-      default: break;
-    }
-    SleepMs(180);
+    bad.session_id = sid + 1; EXPECT(!client.SendAsync(bad));
+    bad = MakeReq(sid); bad.type = static_cast<MessageType>(77); EXPECT(!client.SendAsync(bad));
+    bad = MakeReq(sid); bad.payload = "javascript:alert(1)"; EXPECT(!client.SendAsync(bad));
+    bad = MakeReq(sid); bad.ticket_id = 0; EXPECT(!client.SendAsync(bad));
+    bad = MakeReq(sid); bad.payload = std::string("\xff\xfe", 2); EXPECT(!client.SendAsync(bad));
+    SleepMs(120);
     EXPECT(f.handler.Count() == before);
     client.Disconnect();
   }
 
+  // Authenticated raw peers sending semantically invalid frames: server must
+  // validate session, type, URL, ticket, UTF-8 and duplicate message IDs.
+  for (int scenario = 0; scenario < 6; ++scenario) {
+    RawPeer peer;
+    peer.pipe_name_ = f.pipe;
+    EXPECT(peer.Open(f.pipe));
+    IpcMessage init;
+    EXPECT(peer.Read(&init));
+    EXPECT(peer.Send(peer.BuildAuth(init, f.key)));
+    IpcMessage ready;
+    EXPECT(peer.Read(&ready) && ready.type == MessageType::kSessionReady);
+    const size_t before = f.handler.Count();
+    IpcMessage bad = MakeReq(ready.session_id);
+    switch (scenario) {
+      case 0: bad.session_id = ready.session_id + 1; break;
+      case 1: bad.type = static_cast<MessageType>(77); break;
+      case 2: bad.payload = "javascript:alert(1)"; break;
+      case 3: bad.ticket_id = 0; break;
+      case 4: bad.payload = std::string("\xff\xfe", 2); break;
+      case 5:
+        bad.message_id = 12345;
+        EXPECT(peer.SendRaw(BuildRawFrame(bad)));
+        EXPECT(peer.SendRaw(BuildRawFrame(bad))); // duplicate message ID
+        SleepMs(120);
+        EXPECT(f.handler.Count() == before + 1); // only the first valid message
+        continue;
+      default: break;
+    }
+    EXPECT(peer.SendRaw(BuildRawFrame(bad)));
+    SleepMs(120);
+    EXPECT(f.handler.Count() == before);
+  }
+
   // Authenticated raw peer sending frame-level corruption: bad version,
-  // truncated frame, unknown type, oversized payload.
+  // truncated frame, unknown type, oversized payload length.
   for (int scenario = 0; scenario < 4; ++scenario) {
     RawPeer peer;
     peer.pipe_name_ = f.pipe;
@@ -374,7 +405,7 @@ void TestUnauthorizedMessagesNeverReachNavigation() {
       case 0: frame[4] = 0x63; EXPECT(peer.SendRaw(frame)); break; // version 99
       case 1: EXPECT(peer.SendRaw(frame.substr(0, kHeaderSize - 3))); break; // truncated
       case 2: frame[6] = 0x55; EXPECT(peer.SendRaw(frame)); break; // unknown type
-      case 3: frame[35] = 0x7f; EXPECT(peer.SendRaw(frame)); break; // huge payload length
+      case 3: frame[39] = 0x7f; EXPECT(peer.SendRaw(frame)); break; // huge payload length
       default: break;
     }
     SleepMs(120);
@@ -383,40 +414,12 @@ void TestUnauthorizedMessagesNeverReachNavigation() {
   f.server.Stop();
 }
 
-static LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
-  if (!info || !info->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
-  std::cerr << "[crash] code=0x" << std::hex << info->ExceptionRecord->ExceptionCode
-            << " addr=" << info->ExceptionRecord->ExceptionAddress << std::dec << std::endl;
-  HANDLE proc = GetCurrentProcess();
-  SymInitialize(proc, nullptr, TRUE);
-  void* frames[32] = {};
-  USHORT count = CaptureStackBackTrace(0, 32, frames, nullptr);
-  for (USHORT i = 0; i < count; ++i) {
-    char buf[sizeof(SYMBOL_INFO) + 256] = {};
-    auto* sym = reinterpret_cast<SYMBOL_INFO*>(buf);
-    sym->SizeOfStruct = sizeof(SYMBOL_INFO);
-    sym->MaxNameLen = 255;
-    DWORD64 disp = 0;
-    const char* name = SymFromAddr(proc, reinterpret_cast<DWORD64>(frames[i]), &disp, sym)
-                           ? sym->Name : "?";
-    std::cerr << "[frame] " << i << " " << name << "+" << disp << " @" << frames[i] << std::endl;
-  }
-  return EXCEPTION_EXECUTE_HANDLER;
-}
-
 int main() {
-  SetUnhandledExceptionFilter(CrashFilter);
-  std::cout << "[test] TestValidClientAndAuthentication" << std::endl;
   TestValidClientAndAuthentication();
-  std::cout << "[test] TestIdentityVerificationWrongSidAndPid" << std::endl;
   TestIdentityVerificationWrongSidAndPid();
-  std::cout << "[test] TestInvalidSessionAndNonceResponse" << std::endl;
   TestInvalidSessionAndNonceResponse();
-  std::cout << "[test] TestExpiredNonceAndReplay" << std::endl;
   TestExpiredNonceAndReplay();
-  std::cout << "[test] TestDuplicateConnectionAndDisconnect" << std::endl;
   TestDuplicateConnectionAndDisconnect();
-  std::cout << "[test] TestUnauthorizedMessagesNeverReachNavigation" << std::endl;
   TestUnauthorizedMessagesNeverReachNavigation();
   std::cout << "ipc_auth_tests: " << (g_failures == 0 ? "PASS" : "FAIL")
             << " (" << g_checks << " checks, " << g_failures << " failures)\n";

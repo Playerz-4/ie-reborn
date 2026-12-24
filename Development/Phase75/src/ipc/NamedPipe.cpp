@@ -6,7 +6,6 @@
 #include <cstring>
 #include <limits>
 #include <thread>
-#include <iostream>
 
 namespace phase75::ipc {
 namespace {
@@ -37,7 +36,6 @@ bool WaitOverlapped(HANDLE pipe, OVERLAPPED* ov, DWORD op_result, uint32_t timeo
   }
   if (op_result != ERROR_IO_PENDING) return false;
   const DWORD wait = WaitForSingleObject(ov->hEvent, timeout_ms);
-  std::cerr << "[ov] wait=" << wait << " err=" << GetLastError() << std::endl;
   if (wait == WAIT_TIMEOUT) {
     if (timed_out) *timed_out = true;
     CancelAndDrain(pipe, ov);
@@ -47,9 +45,7 @@ bool WaitOverlapped(HANDLE pipe, OVERLAPPED* ov, DWORD op_result, uint32_t timeo
     CancelAndDrain(pipe, ov);
     return false;
   }
-  const BOOL gor = GetOverlappedResult(pipe, ov, bytes, FALSE);
-  std::cerr << "[ov] gor=" << gor << " gle=" << GetLastError() << " bytes=" << *bytes << std::endl;
-  return gor == TRUE;
+  return GetOverlappedResult(pipe, ov, bytes, FALSE) == TRUE;
 }
 
 } // namespace
@@ -163,7 +159,6 @@ bool PipeTransport::ReadFrame(HANDLE pipe, std::string* out, uint32_t timeout_ms
   DWORD sync_bytes = 0;
   BOOL ok = ReadFile(pipe, buf.data(), static_cast<DWORD>(buf.size()), &sync_bytes, &ov);
   DWORD err = ok ? ERROR_SUCCESS : GetLastError();
-  std::cerr << "[read] ok=" << ok << " err=" << err << " timeout=" << timeout_ms << std::endl;
   bool read = false;
   DWORD bytes = 0;
   if (ok) {

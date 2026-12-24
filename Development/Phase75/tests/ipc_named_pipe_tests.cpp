@@ -189,7 +189,6 @@ void TestOversizedFrameAndShutdown() {
   });
   // Write a raw oversized frame larger than the server's receive buffer.
   std::string huge(PipeTransport::kFrameBufferSize + 64, 'A');
-  std::cout << "[step] oversized write" << std::endl;
   EXPECT(WriteRawFrame(client, huge));
   server_thread.join();
   PipeTransport::ClosePipe(&client);
@@ -201,29 +200,25 @@ void TestBootstrapFile() {
   DWORD n = GetTempPathW(MAX_PATH, tmp);
   EXPECT(n > 0 && n < MAX_PATH);
   const std::wstring path = std::wstring(tmp) + L"phase75-ipc-bootstrap-test.dat";
-  std::cout << "[step] bootstrap delete" << std::endl;
   DeleteFileW(path.c_str());
   BootstrapData in;
   in.pipe_name = UniquePipe();
   in.protected_key = GenerateRandomString(64);
   in.epoch = 123456789;
-  std::cout << "[step] bootstrap write" << std::endl;
   EXPECT(WriteBootstrapFile(path, in));
   BootstrapData out;
-  std::cout << "[step] bootstrap read" << std::endl;
   EXPECT(ReadBootstrapFile(path, &out));
   EXPECT(out.pipe_name == in.pipe_name && out.protected_key == in.protected_key);
   EXPECT(out.epoch == in.epoch);
   DeleteFileW(path.c_str());
   EXPECT(!ReadBootstrapFile(path, &out));
-  std::cout << "[step] bootstrap default path" << std::endl;
   std::wstring def;
   EXPECT(DefaultBootstrapPath(&def));
   EXPECT(def.find(L"\\IE-Reborn\\ipc\\session.dat") != std::wstring::npos);
 }
 
 int main() {
-#define RUN_TEST(fn) do { std::cout << "[test] " #fn << std::endl; fn(); } while (0)
+#define RUN_TEST(fn) do { fn(); } while (0)
   RUN_TEST(TestSuccessfulConnectionAndMultipleMessages);
   RUN_TEST(TestRestrictiveAclRejectsUnauthorizedConnection);
   RUN_TEST(TestConnectTimeoutAndDuplicateConnection);
