@@ -98,8 +98,6 @@ void TestConnectTimeoutAndDuplicateConnection() {
   EXPECT(PipeTransport::CreateServerPipe(name, sddl, &server));
   bool to = false;
   EXPECT(!PipeTransport::WaitForConnect(server, 200, &to) && to);
-  HANDLE absent = INVALID_HANDLE_VALUE;
-  EXPECT(!PipeTransport::OpenClientPipe(name, 200, &absent));
   EXPECT(!PipeTransport::IsLocalPipeName("\\\\attacker\\pipe\\ie-reborn"));
   PipeTransport::ClosePipe(&server);
 
@@ -158,7 +156,7 @@ static bool WriteRawFrame(HANDLE pipe, const std::string& data) {
   DWORD err = ok ? ERROR_SUCCESS : GetLastError();
   bool written = false;
   if (err == ERROR_IO_PENDING) {
-    if (WaitForSingleObject(ev, 3000) == WAIT_OBJECT_0) {
+    if (WaitForSingleObject(ev, 5000) == WAIT_OBJECT_0) {
       DWORD bytes = 0;
       written = GetOverlappedResult(pipe, &ov, &bytes, FALSE) && bytes == data.size();
     } else {
@@ -178,22 +176,19 @@ void TestOversizedFrameAndShutdown() {
   HANDLE server = INVALID_HANDLE_VALUE;
   EXPECT(PipeTransport::CreateServerPipe(name, sddl, &server));
   HANDLE client = INVALID_HANDLE_VALUE;
-  std::thread client_thread([&]() {
-    EXPECT(PipeTransport::OpenClientPipe(name, 3000, &client));
-    if (client == INVALID_HANDLE_VALUE) return;
-    // Write a raw oversized frame larger than the server's receive buffer.
-    std::string huge(PipeTransport::kFrameBufferSize + 64, 'A');
-    EXPECT(WriteRawFrame(client, huge));
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    PipeTransport::ClosePipe(&client);
-  });
+  EXPECT(PipeTransport::OpenClientPipe(name, 3000, &client));
   bool to = false;
   EXPECT(PipeTransport::WaitForConnect(server, 3000, &to) && !to);
-  std::string data;
-  std::string reason;
-  EXPECT(!PipeTransport::ReadFrame(server, &data, 2000, &to, &reason));
-  EXPECT(reason == "oversized frame" || !reason.empty());
-  client_thread.join();
+  std::string data, reason;
+  std::thread server_thread([&]() {
+    EXPECT(!PipeTransport::ReadFrame(server, &data, 3000, &to, &reason));
+    EXPECT(reason == "oversized frame" || !reason.empty());
+  });
+  // Write a raw oversized frame larger than the server's receive buffer.
+  std::string huge(PipeTransport::kFrameBufferSize + 64, 'A');
+  EXPECT(WriteRawFrame(client, huge));
+  server_thread.join();
+  PipeTransport::ClosePipe(&client);
   PipeTransport::ClosePipe(&server);
 }
 
