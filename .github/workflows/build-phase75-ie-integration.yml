@@ -97,6 +97,7 @@ jobs:
           $exe = "build/phase75-${{ matrix.arch }}/Release/Phase75IpcAuthTests.exe"
           if (-not (Test-Path $exe)) { throw "Missing $exe" }
           & $exe
+          Write-Host "Auth test exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) { throw "IPC authentication tests failed" }
 
       - name: Run IPC navigation integration and stress tests

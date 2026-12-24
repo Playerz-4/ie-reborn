@@ -1,6 +1,7 @@
 #include "ipc/IpcClient.h"
 #include <algorithm>
 #include <chrono>
+#include <iostream>
 
 namespace phase75::ipc {
 
@@ -63,11 +64,13 @@ bool IpcClient::Connect(const std::string& protected_key,
   on_disconnect_ = std::move(on_disconnect);
   session_id_ = 0;
 
+  std::cerr << "[client] open " << pipe_name_ << std::endl;
   if (!PipeTransport::OpenClientPipe(pipe_name_, connect_timeout_ms_, &pipe_)) {
     last_connect_error_ = "open pipe failed, gle=" + std::to_string(GetLastError());
     ClosePipeOnly();
     return false;
   }
+  std::cerr << "[client] opened handle=" << reinterpret_cast<void*>(pipe_) << std::endl;
 
   // 1. Receive server challenge (SessionInit).
   IpcMessage init;
@@ -75,6 +78,7 @@ bool IpcClient::Connect(const std::string& protected_key,
   if (!ReceiveMessage(std::max<uint32_t>(io_timeout_ms_, 5000), &init, &reason) ||
       init.type != MessageType::kSessionInit || !IsServerToClientType(init.type) ||
       init.session_id == 0 || init.ticket_id != 0 || init.browser_instance_id != 0) {
+    std::cerr << "[client] init failed: " << reason << std::endl;
     last_connect_error_ = "session init failed: " + reason;
     ClosePipeOnly();
     return false;
