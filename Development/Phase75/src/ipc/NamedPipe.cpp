@@ -133,8 +133,13 @@ bool PipeTransport::WriteFrame(HANDLE pipe, const std::string& data, uint32_t ti
   if (!ev) return false;
   OVERLAPPED ov{};
   ov.hEvent = ev;
-  BOOL ok = WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), nullptr, &ov);
+  DWORD sync_bytes = 0;
+  BOOL ok = WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), &sync_bytes, &ov);
   DWORD err = ok ? ERROR_SUCCESS : GetLastError();
+  if (ok) {
+    CloseHandle(ev);
+    return sync_bytes == data.size();
+  }
   DWORD bytes = 0;
   const bool written = WaitOverlapped(pipe, &ov, err, timeout_ms, &bytes, nullptr);
   CloseHandle(ev);
@@ -151,10 +156,17 @@ bool PipeTransport::ReadFrame(HANDLE pipe, std::string* out, uint32_t timeout_ms
   std::string buf(kFrameBufferSize, '\0');
   OVERLAPPED ov{};
   ov.hEvent = ev;
-  BOOL ok = ReadFile(pipe, buf.data(), static_cast<DWORD>(buf.size()), nullptr, &ov);
+  DWORD sync_bytes = 0;
+  BOOL ok = ReadFile(pipe, buf.data(), static_cast<DWORD>(buf.size()), &sync_bytes, &ov);
   DWORD err = ok ? ERROR_SUCCESS : GetLastError();
+  bool read = false;
   DWORD bytes = 0;
-  const bool read = WaitOverlapped(pipe, &ov, err, timeout_ms, &bytes, timed_out);
+  if (ok) {
+    bytes = sync_bytes;
+    read = true;
+  } else {
+    read = WaitOverlapped(pipe, &ov, err, timeout_ms, &bytes, timed_out);
+  }
   const DWORD gle = GetLastError();
   CloseHandle(ev);
   if (!read) {

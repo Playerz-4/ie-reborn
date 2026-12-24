@@ -152,10 +152,13 @@ static bool WriteRawFrame(HANDLE pipe, const std::string& data) {
   if (!ev) return false;
   OVERLAPPED ov{};
   ov.hEvent = ev;
-  BOOL ok = WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), nullptr, &ov);
+  DWORD sync_bytes = 0;
+  BOOL ok = WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), &sync_bytes, &ov);
   DWORD err = ok ? ERROR_SUCCESS : GetLastError();
   bool written = false;
-  if (err == ERROR_IO_PENDING) {
+  if (ok) {
+    written = sync_bytes == data.size();
+  } else if (err == ERROR_IO_PENDING) {
     if (WaitForSingleObject(ev, 5000) == WAIT_OBJECT_0) {
       DWORD bytes = 0;
       written = GetOverlappedResult(pipe, &ov, &bytes, FALSE) && bytes == data.size();
