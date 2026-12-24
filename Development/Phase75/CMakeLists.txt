@@ -81,8 +81,9 @@ target_link_libraries(Phase75IpcNavigationTests PRIVATE Phase75IpcCore)
 # Proves the DLL can be activated via activation-context manifest in a client
 # process; does NOT prove IE/BHO host discovery without registration.
 add_executable(Phase75RegFreeComTests tests/regfree_com_tests.cpp)
-target_include_directories(Phase75RegFreeComTests PRIVATE /src)
+target_include_directories(Phase75RegFreeComTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(Phase75RegFreeComTests PRIVATE ole32 oleaut32 uuid)
 
 message(STATUS "Phase75 targets: Phase75BhoSkeleton, Phase75BhoTests, Phase75NavigationRouterTests, Phase75BhoEventSinkTests, Phase75IpcProtocolTests, Phase75IpcNamedPipeTests, Phase75IpcAuthTests, Phase75IpcNavigationTests, Phase75RegFreeComTests")
+
 
