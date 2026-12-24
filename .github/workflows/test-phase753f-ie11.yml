@@ -1,0 +1,163 @@
+﻿name: Phase 7.5.3F IE11 Environment Audit (read-only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - phase75-ie-integration
+    paths:
+      - '.github/workflows/test-phase753f-ie11.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: IE11 audit (${{ matrix.arch }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            ie_path: 'C:\Program Files\Internet Explorer\iexplore.exe'
+            ieframe: 'C:\Windows\System32\ieframe.dll'
+            reg_view: '64'
+          - arch: x86
+            ie_path: 'C:\Program Files (x86)\Internet Explorer\iexplore.exe'
+            ieframe: 'C:\Windows\SysWOW64\ieframe.dll'
+            reg_view: '32'
+
+    steps:
+      - name: Checkout (for report scripts context only)
+        uses: actions/checkout@v4
+
+      - name: Windows environment (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force -Path build\phase753f | Out-Null
+          $log = 'build\phase753f\env-${{ matrix.arch }}.txt'
+          "===OS===" | Tee-Object -FilePath $log
+          Get-CimInstance Win32_OperatingSystem | Select Caption,Version,BuildNumber,OSArchitecture | Format-List | Tee-Object -FilePath $log -Append
+          "===RUNNER===" | Tee-Object -FilePath $log -Append
+          "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE" | Tee-Object -FilePath $log -Append
+          "ImageOS=$env:ImageOS" | Tee-Object -FilePath $log -Append
+          "ImageVersion=$env:ImageVersion" | Tee-Object -FilePath $log -Append
+          "===IE PATHS===" | Tee-Object -FilePath $log -Append
+          foreach($p in @('C:\Program Files\Internet Explorer\iexplore.exe','C:\Program Files (x86)\Internet Explorer\iexplore.exe')){
+            "PATH=$p EXISTS=$(Test-Path $p)" | Tee-Object -FilePath $log -Append
+            if(Test-Path $p){ $v=(Get-Item $p).VersionInfo; "  FileVersion=$($v.FileVersion) ProductVersion=$($v.ProductVersion)" | Tee-Object -FilePath $log -Append }
+          }
+          "===IEFRAME===" | Tee-Object -FilePath $log -Append
+          foreach($p in @('C:\Windows\System32\ieframe.dll','C:\Windows\SysWOW64\ieframe.dll')){
+            "PATH=$p EXISTS=$(Test-Path $p)" | Tee-Object -FilePath $log -Append
+            if(Test-Path $p){ $v=(Get-Item $p).VersionInfo; "  FileVersion=$($v.FileVersion)" | Tee-Object -FilePath $log -Append }
+          }
+
+      - name: IE feature / policy / registration inventory (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $log = 'build\phase753f\registry-${{ matrix.arch }}.txt'
+          "===OPTIONAL FEATURES (IE/Internet) ===" | Tee-Object -FilePath $log
+          try { Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -match 'Internet|IE|Browser' } | Select FeatureName,State | Format-Table -AutoSize | Out-String -Width 400 | Tee-Object -FilePath $log -Append } catch { "Get-WindowsOptionalFeature failed: $_" | Tee-Object -FilePath $log -Append }
+          "===DISM IE FEATURES===" | Tee-Object -FilePath $log -Append
+          try { & dism /online /Get-Features /Format:Table 2>&1 | Select-String -Pattern 'Internet|IE' | ForEach-Object { $_.Line } | Tee-Object -FilePath $log -Append } catch { "dism failed: $_" | Tee-Object -FilePath $log -Append }
+          "===BHO KEYS===" | Tee-Object -FilePath $log -Append
+          $keys=@(
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects',
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects'
+          )
+          foreach($k in $keys){ "KEY=$k EXISTS=$(Test-Path $k)" | Tee-Object -FilePath $log -Append; if(Test-Path $k){ Get-ChildItem $k -ErrorAction SilentlyContinue | Select-Object -ExpandProperty PSChildName | ForEach-Object { "  CLSID=$_ " | Tee-Object -FilePath $log -Append } } }
+          "===IE POLICIES===" | Tee-Object -FilePath $log -Append
+          foreach($k in @('HKLM:\SOFTWARE\Policies\Microsoft\Internet Explorer','HKCU:\SOFTWARE\Policies\Microsoft\Internet Explorer','HKLM:\SOFTWARE\Microsoft\Internet Explorer\Main','HKCU:\SOFTWARE\Microsoft\Internet Explorer\Main')){
+            "KEY=$k EXISTS=$(Test-Path $k)" | Tee-Object -FilePath $log -Append
+            if(Test-Path $k){ Get-ItemProperty $k -ErrorAction SilentlyContinue | Out-String -Width 400 | Tee-Object -FilePath $log -Append }
+          }
+          "===IE COM CLSIDS (read-only) ===" | Tee-Object -FilePath $log -Append
+          foreach($name in @('InternetExplorer.Application','Shell.Explorer','htmlfile')){
+            try { $t=[type]::GetTypeFromProgID($name); if($t){ "PROGID=$name CLSID=$($t.GUID)"; } else { "PROGID=$name CLSID=<null>" } } catch { "PROGID=$name ERROR=$_" }
+          } | Tee-Object -FilePath $log -Append
+          "===EDGE IE MODE / BHO RELATED===" | Tee-Object -FilePath $log -Append
+          foreach($k in @('HKLM:\SOFTWARE\Policies\Microsoft\Edge','HKLM:\SOFTWARE\Microsoft\Edge')){
+            "KEY=$k EXISTS=$(Test-Path $k)" | Tee-Object -FilePath $log -Append
+          }
+
+      - name: Attempt genuine IE process launch (read-only, no registry writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $log = 'build\phase753f\launch-${{ matrix.arch }}.txt'
+          $ie = '${{ matrix.ie_path }}'
+          "IE=$ie EXISTS=$(Test-Path $ie)" | Tee-Object -FilePath $log
+          if(-not (Test-Path $ie)){ "SKIP=no iexplore.exe" | Tee-Object -FilePath $log -Append; exit 0 }
+          foreach($mode in @('normal','embedding')){
+            $args = if($mode -eq 'embedding'){ '-Embedding' } else { 'about:blank' }
+            "===MODE=$mode ARGS=$args===" | Tee-Object -FilePath $log -Append
+            try {
+              $p = Start-Process -FilePath $ie -ArgumentList $args -PassThru -ErrorAction Stop
+              Start-Sleep -Seconds 3
+              $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+              if($proc){
+                "RUNNING pid=$($proc.Id) name=$($proc.ProcessName) path=$($proc.Path) start=$($proc.StartTime)" | Tee-Object -FilePath $log -Append
+                try { $proc.Refresh(); "MODULES=" + (($proc.Modules | Select-Object -First 15 -ExpandProperty ModuleName) -join ',') | Tee-Object -FilePath $log -Append } catch { "MODULES_ERROR=$_" | Tee-Object -FilePath $log -Append }
+                try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+                Start-Sleep -Seconds 1
+              } else {
+                "NOT_RUNNING_AFTER_3S pid=$($p.Id) exit=$($p.ExitCode)" | Tee-Object -FilePath $log -Append
+              }
+            } catch {
+              "LAUNCH_ERROR=$_" | Tee-Object -FilePath $log -Append
+            }
+          }
+          "===EDGE PROCESSES===" | Tee-Object -FilePath $log -Append
+          Get-Process msedge -ErrorAction SilentlyContinue | Select-Object -First 5 Id,Path | Format-Table -AutoSize | Out-String -Width 300 | Tee-Object -FilePath $log -Append
+
+      - name: Attempt COM activation probes (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $log = 'build\phase753f\com-${{ matrix.arch }}.txt'
+          $code = @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class C {
+            [DllImport("ole32.dll")] public static extern int CoInitializeEx(IntPtr pv, int coinit);
+            [DllImport("ole32.dll")] public static extern void CoUninitialize();
+            [DllImport("ole32.dll")] public static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, int dwClsContext, ref Guid riid, out IntPtr ppv);
+          }
+          "@
+          Add-Type -TypeDefinition $code -Language CSharp -ErrorAction SilentlyContinue
+          [C]::CoInitializeEx([IntPtr]::Zero,2) | Out-Null
+          $iunk=[Guid]'00000000-0000-0000-C000-000000000046'
+          # Current ReB0rn CLSID (expected REGDB_E_CLASSNOTREG)
+          $clsid=[Guid]'D7A4B8C1-6D31-4F2A-9E55-100000000001'
+          $ppv=[IntPtr]::Zero; $hr=[C]::CoCreateInstance([ref]$clsid,[IntPtr]::Zero,1,[ref]$iunk,[ref]$ppv)
+          "REBORN_CLSID_HRESULT=0x{0:X8}" -f $hr | Tee-Object -FilePath $log
+          if($ppv -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::Release($ppv) | Out-Null }
+          # InternetExplorer.Application
+          try {
+            $t=[type]::GetTypeFromProgID('InternetExplorer.Application')
+            if($null -eq $t){ "IE_APP_PROGID=null" | Tee-Object -FilePath $log -Append }
+            else {
+              "IE_APP_PROGID_CLSID=$($t.GUID)" | Tee-Object -FilePath $log -Append
+              try {
+                $obj = [Activator]::CreateInstance($t)
+                "IE_APP_CREATEINSTANCE=OK type=$($obj.GetType().FullName)" | Tee-Object -FilePath $log -Append
+                try { $obj.Visible = $false } catch {}
+                try { $obj.Quit() } catch {}
+                try { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($obj) | Out-Null } catch {}
+              } catch { "IE_APP_CREATEINSTANCE_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+          } catch { "IE_APP_ERROR=$_" | Tee-Object -FilePath $log -Append }
+          [C]::CoUninitialize()
+
+      - name: Upload audit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753f-audit-${{ matrix.arch }}
+          path: build/phase753f/*
+          if-no-files-found: warn
