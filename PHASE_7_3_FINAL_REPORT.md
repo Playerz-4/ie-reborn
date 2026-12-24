@@ -607,3 +607,16 @@ Reports (phase75-ie-integration): `Development/Phase753E/reports/{BHO_REGISTRATI
 - Next gate (explicit authorization required): temporary HKCU-only registration experiment on disposable windows-2022 runner only (CLSID+InprocServer32 Apartment+BHO key for matching x64 DLL, rollback, stop on ASR/Defender block). No local school machine changes. No HKLM.
 
 Reports: `Development/Phase753F/reports/*` (phase75-ie-integration).
+
+## 44. Phase 7.5.3G - BHO Registration & Genuine IE Discovery Experiment (2026-12-24)
+
+**Status: PARTIAL — HKCU COM activation PASS; genuine IE BHO loading NOT observed (Outcome B)**
+
+- Preserved: baselines through Section 43 `3e7ca9a`. Phase 7.5.3G commits: `e89222f`, `269f404`, `eb2b377`, `626d763`, `e4bdf52`.
+- Authorization: user explicitly authorized temporary HKCU-only registration on disposable GitHub-hosted windows-2022 runner only. No school-laptop changes. No HKLM. Rollback verified.
+- Dry-run (no writes): https://github.com/Playerz-4/ie-reborn/actions/runs/51619821921 SUCCESS — x64 `Phase75BhoSkeleton.dll` (SHA256 `E7280D52...CD5B`) verified; pre-reg CoCreateInstance = `0x80040154`.
+- Authorized COM test: https://github.com/Playerz-4/ie-reborn/actions/runs/51620813607 SUCCESS — HKCU CLSID+InprocServer32(Apartment)+BHO key written (temporary), `CoCreateInstance`=S_OK, `IObjectWithSite` QI=S_OK, rollback confirmed.
+- Authorized IE module-load test: https://github.com/Playerz-4/ie-reborn/actions/runs/51621688697 SUCCESS — InternetExplorer.Application navigated about:blank; x64 iexplore.exe (PID 3256) and x86 iexplore.exe (PID 6568) both showed `Phase75BhoSkeleton.dll` NOT loaded; rollback confirmed.
+- Conclusion: per-user HKCU COM registration/activation works for the current BHO DLL on windows-2022, but genuine IE did not load the BHO under tested x64-native HKCU registration. SetSite/BeforeNavigate2/IE-originated IPC/visible rendering remain NOT TESTED.
+
+Reports: `Development/Phase753G/reports/*` (phase75-ie-integration).
