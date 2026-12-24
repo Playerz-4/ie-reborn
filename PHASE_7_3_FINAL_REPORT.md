@@ -594,3 +594,16 @@ Reports (phase75-ie-integration): `Development/Phase753D/reports/{CURRENT_BHO_AU
 - Required next action (explicit authorization): HKCU-only per-user CLSID+InprocServer32(ThreadingModel=Apartment)+BHO key for named matching-bitness DLL path, with rollback and stop-on-ASR rule; no HKLM, no bypass.
 
 Reports (phase75-ie-integration): `Development/Phase753E/reports/{BHO_REGISTRATION_ANALYSIS,REGISTRATION_AUTHORIZATION_REPORT,BHO_DLL_ARTIFACT_VERIFICATION,GENUINE_IE_PROCESS_VERIFICATION,BHO_COM_ACTIVATION_REPORT,BHO_MODULE_LOADING_REPORT,GENUINE_IE_NAVIGATION_EVENTS,IE_TO_CEF_IPC_INTEGRATION,VISIBLE_RENDERING_VERIFICATION,PHASE_7_5_3E_FINAL_REPORT}.md`; ledger preserved at `Development/Phase753D/reports/EXECUTION_FIRST_TEST_LEDGER.md`.
+
+## 43. Phase 7.5.3F - GitHub-Hosted Genuine IE11 Runtime Testing (2026-12-24)
+
+**Status: PARTIAL (environment audit PASS; registration-gated tests not authorized)**
+
+- Preserved: 7.5.3A `7b69282`, 7.5.3B `d79521c`, 7.5.3C `836df3c`, 7.5.3D ledger `9ccfb3c`, 7.5.3E `e49f2c6`, Section 42 `fb5e3fd`. Phase 7.5.3F commits: `9ed1abf`, `4d174b8`, `6c0a235`.
+- Actual read-only audit: https://github.com/Playerz-4/ie-reborn/actions/runs/51612429241 (windows-2022, SUCCESS). Windows Server 2022 Datacenter 10.0.20348 x64; `Internet-Explorer-Optional-amd64` Enabled; IE x64/x86 binaries present (11.00.20348.1).
+- Genuine IE11 x64: normal and `-Embedding` launches produced running `iexplore.exe` processes (PIDs 6880/6512) with real path, no Edge handoff observed. x86 launch exited code 1 (inconclusive; needs dedicated 32-bit investigation).
+- COM: `InternetExplorer.Application` CreateInstance succeeded (`System.__ComObject`). ReB0rn CLSID `CoCreateInstance` -> `0x80040154 REGDB_E_CLASSNOTREG` (expected unregistered).
+- No registry writes performed. Genuine BHO load/SetSite/BeforeNavigate2/IE-originated IPC/visible rendering NOT TESTED.
+- Next gate (explicit authorization required): temporary HKCU-only registration experiment on disposable windows-2022 runner only (CLSID+InprocServer32 Apartment+BHO key for matching x64 DLL, rollback, stop on ASR/Defender block). No local school machine changes. No HKLM.
+
+Reports: `Development/Phase753F/reports/*` (phase75-ie-integration).
