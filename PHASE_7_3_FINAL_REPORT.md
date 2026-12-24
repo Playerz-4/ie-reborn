@@ -540,3 +540,20 @@ Reports: `Development/Phase75/reports/{BHO_EVENT_SINK_IMPLEMENTATION,DWEBBROWSER
 - Limitations/not claimed: no genuine IE BHO registration/activation/load, no live IE navigation interception, no CEF rendering proof, no `--no-sandbox`/sandbox disable/ASR bypass/registry writes. PID reuse TOCTOU remains a theoretical window mitigated by same-user DACL+SID/session/image checks. CEF/Chromium codec/Widevine/third-party legal review remains unresolved.
 
 Reports (phase75-ie-integration): `Development/Phase75/reports/{IPC_ARCHITECTURE_IMPLEMENTATION,NAMED_PIPE_TRANSPORT_IMPLEMENTATION,IPC_CLIENT_AUTHENTICATION_REPORT,IPC_NONCE_HANDSHAKE_REPORT,IPC_MESSAGE_PROTOCOL_REPORT,BHO_IPC_INTEGRATION_REPORT,CEF_HOST_IPC_INTEGRATION,IPC_SECURITY_TEST_REPORT,IPC_STRESS_TEST_REPORT,PHASE_7_5_3A_FINAL_REPORT}.md`
+
+## 39. Phase 7.5.3B - Admin-Free Genuine IE Integration Feasibility (2026-12-24)
+
+**Status: BLOCKED** (genuine IE activation/rendering not achieved; no supported admin-free no-registry-write IE BHO/DocObject discovery method identified)
+
+- Baseline: Phase 7.5.3A `7b69282` on `phase75-ie-integration` (authenticated IPC CI-complete). Phase 7.5.3B commits on `phase75-ie-integration`: `f1aac0e`, `9ac8c9e`, `097a9ab`, `e3839c6`, `8c979c1`, `8403fca`, `d79521c`.
+- CI: https://github.com/Playerz-4/ie-reborn/actions/runs/51575384102 **SUCCESS** (x86 + x64). Preserved Phase 7.5.1/7.5.2/7.5.3A tests pass; new registration-free COM feasibility step passes.
+- Read-only environment (no registry writes): `iexplore.exe`/`ieframe.dll` present (x86+x64); HKCU/HKLM/ WOW6432Node BHO keys exist; ReB0rn CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` not registered.
+- Reg-free COM: **PASS (isolated harness only)**. `Phase75RegFreeComTests` proves activation-context manifest can `CoCreateInstance` the ReB0rn BHO and QI `IObjectWithSite`/`IOleCommandTarget` with no HKCR registration. **Not viable for genuine IE BHO/DocObject discovery** because IE enumerates BHOs/DocObjects via registry; iexplore.exe manifest/activation context cannot be modified.
+- HKCU per-user COM/BHO registration: **admin-free in principle but registry-writing**; NOT attempted (phase constraint: no HKCU/HKLM writes, no registration without explicit authorization). Defender ASR Event 1121 rule `01443614-CD74-433A-B99E-2ECDC07BFC25` previously blocked related workflow (Phase 7.5.1 evidence).
+- DocObject activation: no supported admin-free no-registry-write method identified; no DocObject server implemented/tested.
+- Genuine IE BHO load / DWebBrowserEvents2 / real BeforeNavigate2 / real CEF host navigation / webpage rendering inside IE: **NOT TESTED/BLOCKED**.
+- No HKCU/HKLM writes, no admin/UAC/ASR/policy bypass, no `--no-sandbox`, no sandbox disable, no Original/C2/C3 changes.
+
+Reports (phase75-ie-integration): `Development/Phase75/reports/{ADMIN_FREE_IE_ACTIVATION_RESEARCH,REGISTRATION_FREE_COM_TEST_REPORT,HKCU_COM_FEASIBILITY_REPORT,BHO_ACTIVATION_FEASIBILITY,DOCOBJECT_ACTIVATION_FEASIBILITY,GENUINE_IE_RUNTIME_TEST_REPORT,CEF_HOST_INTEGRATION_REPORT,PHASE_7_5_3B_FINAL_REPORT}.md`
+
+Closest viable path (requires explicit authorization): HKCU per-user COM+BHO registration (matching bitness) with admin/user-approved ASR/policy handling and rollback; then reuse existing BHO -> NavigationRouter -> authenticated IPC -> out-of-process CEF 156 host (sandbox enabled).
