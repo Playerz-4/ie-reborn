@@ -69,6 +69,12 @@ jobs:
           foreach($p in $paths){ $e[$p] = [ordered]@{ Exists=(Test-Path $p); Version=$(if(Test-Path $p){ (Get-Item $p).VersionInfo.ProductVersion } else { $null }) } }
           $e | ConvertTo-Json -Depth 6 | Tee-Object -FilePath build/phase753i1-evidence/ie_presence.json
 
+      - name: Run rollback/snapshot unit tests (no registry writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File Development/Phase753I1/scripts/HkcuBhoExperiment.Tests.ps1
+
       - name: Inspect relevant HKCU state (read-only)
         shell: pwsh
         run: |
@@ -85,9 +91,7 @@ jobs:
           foreach($p in $paths){
             $o=[ordered]@{Path=$p; Exists=(Test-Path $p)}
             if(Test-Path $p){
-              $props = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue
-              $o.Values = $props
-              # capture Flags type/data if present
+              $o.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue
               try { $flags = (Get-Item -Path $p).GetValue('Flags',$null,'DoNotExpandEnvironmentNames'); if($null -ne $flags){ $o.FlagsValue=$flags; $o.FlagsKind=(Get-Item -Path $p).GetValueKind('Flags').ToString() } } catch {}
             }
             $r += [pscustomobject]$o
@@ -97,44 +101,28 @@ jobs:
       - name: Print exact planned HKCU values (no writes)
         shell: pwsh
         run: |
-          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $ErrorActionPreference='Stop'
+          . Development/Phase753I1/scripts/HkcuBhoExperiment.ps1
           $dll=(Resolve-Path 'build/phase753i1-x64/Release/Phase75AtlIeIntegration.dll').Path
-          $plan = @(
-            @{Path="HKCU:\Software\Classes\CLSID\$clsid"; Name='(Default)'; Type='String'; Value='IE Reborn BHO (Phase 7.5 ATL)'},
-            @{Path="HKCU:\Software\Classes\CLSID\$clsid\InprocServer32"; Name='(Default)'; Type='String'; Value=$dll},
-            @{Path="HKCU:\Software\Classes\CLSID\$clsid\InprocServer32"; Name='ThreadingModel'; Type='String'; Value='Apartment'},
-            @{Path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid"; Name='NoExplorer'; Type='DWord'; Value=1; Note='Jade-parity marker; runtime effect to be evidenced'},
-            @{Path="HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid"; Name='(Default)'; Type='KeyOnly'; Value=''; Note='PreApproved effect not assumed; deprecated as unattended setting per MS docs'}
-          )
-          $plan | ConvertTo-Json -Depth 5 | Tee-Object -FilePath build/phase753i1-evidence/planned_hkcu_values.json
+          $plan = Get-Phase753I1Plan -DllPath $dll
+          $plan | ConvertTo-Json -Depth 8 | Tee-Object -FilePath build/phase753i1-evidence/planned_hkcu_values.json
           Write-Host "NO WRITES PERFORMED. Explicit authorization input YES_AUTHORIZE_PHASE753I1_HKCU_X64 required for registration stage."
 
-      - name: AUTHORIZED - apply temporary HKCU registration
+      - name: AUTHORIZED - snapshot + apply temporary HKCU registration
         if: steps.gate.outputs.AUTHORIZED == 'YES'
+        id: apply
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          . Development/Phase753I1/scripts/HkcuBhoExperiment.ps1
           $dll=(Resolve-Path 'build/phase753i1-x64/Release/Phase75AtlIeIntegration.dll').Path
-          # record existence for rollback
-          $state = [ordered]@{}
-          foreach($p in @(
-            "HKCU:\Software\Classes\CLSID\$clsid",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid"
-          )) { $state[$p] = (Test-Path $p) }
-          $state | ConvertTo-Json | Set-Content build/phase753i1-evidence/preexist.json -Encoding UTF8
-          # COM registration (HKCU)
-          New-Item -Path "HKCU:\Software\Classes\CLSID\$clsid" -Force | Out-Null
-          Set-Item -Path "HKCU:\Software\Classes\CLSID\$clsid" -Value 'IE Reborn BHO (Phase 7.5 ATL)'
-          New-Item -Path "HKCU:\Software\Classes\CLSID\$clsid\InprocServer32" -Force | Out-Null
-          Set-Item -Path "HKCU:\Software\Classes\CLSID\$clsid\InprocServer32" -Value $dll
-          New-ItemProperty -Path "HKCU:\Software\Classes\CLSID\$clsid\InprocServer32" -Name ThreadingModel -Value 'Apartment' -PropertyType String -Force | Out-Null
-          # BHO discovery (HKCU) - per experiment scope
-          New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid" -Force | Out-Null
-          New-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid" -Name NoExplorer -Value 1 -PropertyType DWord -Force | Out-Null
-          # PreApproved (HKCU path used for per-user experiment; effect not assumed)
-          New-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid" -Force | Out-Null
+          $plan = Get-Phase753I1Plan -DllPath $dll
+          $provider = New-RealRegistryProvider
+          $snapshot = New-Phase753I1Snapshot -Provider $provider -Plan $plan
+          Save-Phase753I1Snapshot -Snapshot $snapshot -Path 'build/phase753i1-evidence/registry_snapshot_before.json'
+          "SNAPSHOT_CAPTURED=YES"
+          $apply = Invoke-Phase753I1Apply -Provider $provider -Plan $plan
+          $apply | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i1-evidence/registry_apply.json' -Encoding UTF8
           "REGISTRATION_APPLIED=HKCU_TEMP_X64"
 
       - name: AUTHORIZED - verify written HKCU values
@@ -234,29 +222,28 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Continue'
-          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
-          $preexist = @{}
-          if(Test-Path build/phase753i1-evidence/preexist.json){ $preexist = Get-Content build/phase753i1-evidence/preexist.json -Raw | ConvertFrom-Json }
-          # Remove only keys created by this experiment (they did not pre-exist per preexist record)
-          $targets = @(
-            "HKCU:\Software\Classes\CLSID\$clsid",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid",
-            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid"
-          )
-          foreach($p in $targets){
-            $existed = $false
-            try { $existed = [bool]$preexist.$p } catch {}
-            if(-not $existed -and (Test-Path $p)){
-              Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
-              "REMOVED=$p"
-            } else {
-              "SKIPPED_PREEXISTING_OR_MISSING=$p"
-            }
+          . Development/Phase753I1/scripts/HkcuBhoExperiment.ps1
+          $snapshotPath = 'build/phase753i1-evidence/registry_snapshot_before.json'
+          if (-not (Test-Path -LiteralPath $snapshotPath)) {
+            "ROLLBACK_ERROR=SNAPSHOT_MISSING"
+            "ROLLBACK_FAILED=1"
+            exit 1
           }
-          "ROLLBACK_DONE=1"
-          "CLSID_EXISTS=$(Test-Path "HKCU:\Software\Classes\CLSID\$clsid")"
-          "BHO_EXISTS=$(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid")"
-          "PREAPPROVED_EXISTS=$(Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid")"
+          $dll=(Resolve-Path 'build/phase753i1-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $plan = Get-Phase753I1Plan -DllPath $dll
+          $provider = New-RealRegistryProvider
+          $snapshot = Read-Phase753I1Snapshot -Path $snapshotPath
+          $rb = Invoke-Phase753I1Rollback -Provider $provider -Plan $plan -Snapshot $snapshot
+          $rb | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i1-evidence/registry_rollback.json' -Encoding UTF8
+          $mismatches = @(Assert-Phase753I1StateMatchesSnapshot -Provider $provider -Snapshot $snapshot)
+          $mismatches | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i1-evidence/registry_post_rollback_mismatches.json' -Encoding UTF8
+          if (-not $rb.Ok -or $mismatches.Count -gt 0) {
+            "ROLLBACK_FAILED=1"
+            if (-not $rb.Ok) { $rb.Errors | ForEach-Object { "ROLLBACK_ERROR=$_" } }
+            if ($mismatches.Count -gt 0) { $mismatches | ForEach-Object { "ROLLBACK_MISMATCH=$_" } }
+            exit 1
+          }
+          "ROLLBACK_OK=1"
 
       - name: Upload evidence
         if: always()
