@@ -32,8 +32,6 @@ class RebornEventSink : public IDispatch {
   ULONG RefCountForTest() const { return static_cast<ULONG>(ref_count_); }
 
  private:
-  ~RebornEventSink();
-
   volatile LONG ref_count_;
   RebornBHO* owner_;
 };
