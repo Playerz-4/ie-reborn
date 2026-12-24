@@ -373,11 +373,17 @@ void TestUnauthorizedMessagesNeverReachNavigation() {
 }
 
 int main() {
+  std::cout << "[test] TestValidClientAndAuthentication" << std::endl;
   TestValidClientAndAuthentication();
+  std::cout << "[test] TestIdentityVerificationWrongSidAndPid" << std::endl;
   TestIdentityVerificationWrongSidAndPid();
+  std::cout << "[test] TestInvalidSessionAndNonceResponse" << std::endl;
   TestInvalidSessionAndNonceResponse();
+  std::cout << "[test] TestExpiredNonceAndReplay" << std::endl;
   TestExpiredNonceAndReplay();
+  std::cout << "[test] TestDuplicateConnectionAndDisconnect" << std::endl;
   TestDuplicateConnectionAndDisconnect();
+  std::cout << "[test] TestUnauthorizedMessagesNeverReachNavigation" << std::endl;
   TestUnauthorizedMessagesNeverReachNavigation();
   std::cout << "ipc_auth_tests: " << (g_failures == 0 ? "PASS" : "FAIL")
             << " (" << g_checks << " checks, " << g_failures << " failures)\n";
