@@ -620,3 +620,19 @@ Reports: `Development/Phase753F/reports/*` (phase75-ie-integration).
 - Conclusion: per-user HKCU COM registration/activation works for the current BHO DLL on windows-2022, but genuine IE did not load the BHO under tested x64-native HKCU registration. SetSite/BeforeNavigate2/IE-originated IPC/visible rendering remain NOT TESTED.
 
 Reports: `Development/Phase753G/reports/*` (phase75-ie-integration).
+
+## 45. Phase 7.5.3G - HKLM BHO Registration Experiment (authorized disposable runner, 2026-12-24)
+
+**Status: NEGATIVE for genuine IE load (Outcome B confirmed under HKLM) — COM activation PASS**
+
+- Authorization (explicit): temporary HKLM registration experiment on disposable GitHub-hosted `windows-2022` runner only; no school-laptop modification; verify correct/complete x64 ReB0rn BHO DLL before registration; register only requested HKLM CLSID/InprocServer32 + BHO key; capture actual evidence; rollback+verify removal; no policy/Defender/ASR/UAC/sandbox bypass; no unrelated registry keys. All followed.
+- Code/workflow commits (phase75-ie-integration): `8985e98` (BHO runtime log instrumentation + HKLM workflow), `1ac5dc0` (reports). Workflow dispatch copy on `main`: `487d2fa` (dispatch discovery only).
+- Run (authorized): https://github.com/Playerz-4/ie-reborn/actions/runs/51633005165 (SUCCESS, windows-2022).
+- Pre-registration DLL verification (PASS): `Phase75BhoSkeleton.dll` built from current source, SHA256 `FFAC6122F8297F36EFA97C0EF575DCDE29BFEE6C77631B247D4A88E9D85FC64C`, MACHINE `0x8664` (x64), exports `DllGetClassObject/DllCanUnloadNow/DllMain` present.
+- Temporary HKLM registration (only requested keys): `HKLM\SOFTWARE\Classes\CLSID\{D7A4B8C1-6D31-4F2A-9E55-100000000001}` (`InprocServer32` = verified DLL path, `ThreadingModel=Apartment`) + `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\{D7A4B8C1-6D31-4F2A-9E55-100000000001}`.
+- COM activation after registration: `CoCreateInstance` = `0x00000000` (S_OK), `IObjectWithSite` QI = `0x00000000` (S_OK).
+- Genuine IE11 test: `InternetExplorer.Application` COM object OK; navigated `about:blank` then `http://example.com`. x64 iexplore.exe PID 856 (modules 86->106) and x86 IEXPLORE.EXE PID 3740 (modules 78->101) both showed `Phase75BhoSkeleton.dll` **NOT loaded** before/after navigation. BHO instrumentation log `%TEMP%\ie_reborn_bho.log` missing (no SetSite/ConnectSink/BeforeNavigate2).
+- Rollback verified: `ROLLBACK_DONE=1`, `CLSID_EXISTS=False`, `BHO_EXISTS=False`.
+- Conclusion: COM activation works under HKLM for the verified x64 ReB0rn BHO DLL, but genuine IE11 did not load the BHO on windows-2022 under tested HKLM registration. Genuine IE BHO load/SetSite/DWebBrowserEvents2/BeforeNavigate2/IE-originated authenticated IPC/visible rendering remain NOT PROVEN. Per instruction, IPC-to-CEF-156 testing was not continued because genuine IE activation did not succeed.
+
+Reports: `Development/Phase753G/reports/*` (phase75-ie-integration).
