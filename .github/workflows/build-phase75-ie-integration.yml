@@ -107,6 +107,7 @@ jobs:
           $exe = "build/phase75-${{ matrix.arch }}/Release/Phase75IpcNavigationTests.exe"
           if (-not (Test-Path $exe)) { throw "Missing $exe" }
           & $exe
+          Write-Host "Navigation test exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) { throw "IPC navigation tests failed" }
 
       - name: Static analysis (advisory, where available)

@@ -471,14 +471,15 @@ void TestStressSequentialConcurrentAndRestarts() {
 }
 
 int main() {
-  TestValidNavigationAndAcceptedTicket();
-  TestRouterRejectionAndTicketLookup();
-  TestAcceptedFailedAndDuplicateRequests();
-  TestHostFailureUpdatesTicket();
-  TestMultipleBrowserInstances();
-  TestBrowserShutdownDuringNavigation();
-  TestServerShutdownDisconnectAndTimeout();
-  TestStressSequentialConcurrentAndRestarts();
+#define RUN_TEST(fn) do { std::cout << "[test] " #fn << std::endl; fn(); } while (0)
+  RUN_TEST(TestValidNavigationAndAcceptedTicket);
+  RUN_TEST(TestRouterRejectionAndTicketLookup);
+  RUN_TEST(TestAcceptedFailedAndDuplicateRequests);
+  RUN_TEST(TestHostFailureUpdatesTicket);
+  RUN_TEST(TestMultipleBrowserInstances);
+  RUN_TEST(TestBrowserShutdownDuringNavigation);
+  RUN_TEST(TestServerShutdownDisconnectAndTimeout);
+  RUN_TEST(TestStressSequentialConcurrentAndRestarts);
   std::cout << "ipc_navigation_tests: " << (g_failures == 0 ? "PASS" : "FAIL")
             << " (" << g_checks << " checks, " << g_failures << " failures)\n";
   return g_failures == 0 ? 0 : 1;
