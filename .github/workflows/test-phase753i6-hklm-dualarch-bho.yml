@@ -125,6 +125,85 @@ jobs:
           $apply | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i6-evidence/registry_apply.json' -Encoding UTF8
           "REGISTRATION_APPLIED=HKLM_DUAL_ARCH_TEMP"
 
+      - name: AUTHORIZED - verify written HKLM values (both views)
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $paths = @(
+            "HKLM:\Software\Classes\CLSID\$clsid",
+            "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid",
+            "HKLM:\Software\WOW6432Node\Classes\CLSID\$clsid",
+            "HKLM:\Software\WOW6432Node\Classes\CLSID\$clsid\InprocServer32",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid"
+          )
+          $r=@(); foreach($p in $paths){ $o=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ $o.Values=Get-ItemProperty -Path $p -ErrorAction SilentlyContinue }; $r+=[pscustomobject]$o }
+          $r | ConvertTo-Json -Depth 10 | Set-Content build/phase753i6-evidence/hklm_after_write.json -Encoding UTF8
+
+      - name: AUTHORIZED - COM activation checks (x64)
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $code = @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class C {
+            [DllImport("ole32.dll")] public static extern int CoInitializeEx(IntPtr pv, int coinit);
+            [DllImport("ole32.dll")] public static extern void CoUninitialize();
+            [DllImport("ole32.dll")] public static extern int CoCreateInstance(ref Guid rclsid, IntPtr pUnkOuter, int dwClsContext, ref Guid riid, out IntPtr ppv);
+          }
+          "@
+          Add-Type -TypeDefinition $code -Language CSharp
+          [C]::CoInitializeEx([IntPtr]::Zero,2) | Out-Null
+          $clsid=[Guid]'D7A4B8C1-6D31-4F2A-9E55-100000000001'
+          $iunk=[Guid]'00000000-0000-0000-C000-000000000046'
+          $iows=[Guid]'FC4801A3-2BA9-11CF-A229-00AA003D7352'
+          $ppv=[IntPtr]::Zero
+          $hr=[C]::CoCreateInstance([ref]$clsid,[IntPtr]::Zero,1,[ref]$iunk,[ref]$ppv)
+          "X64_COCREATE_HRESULT=0x{0:X8}" -f $hr | Tee-Object -FilePath build/phase753i6-evidence/com_activation.txt
+          if($ppv -ne [IntPtr]::Zero){
+            $ppv2=[IntPtr]::Zero
+            $hr2=[System.Runtime.InteropServices.Marshal]::QueryInterface($ppv,[ref]$iows,[ref]$ppv2)
+            "X64_QI_IObjectWithSite_HRESULT=0x{0:X8}" -f $hr2 | Tee-Object -FilePath build/phase753i6-evidence/com_activation.txt -Append
+            if($ppv2 -ne [IntPtr]::Zero){ [System.Runtime.InteropServices.Marshal]::Release($ppv2) | Out-Null }
+            [System.Runtime.InteropServices.Marshal]::Release($ppv) | Out-Null
+          }
+          [C]::CoUninitialize()
+
+      - name: AUTHORIZED - genuine IE activation test (observe x64/x86 processes)
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $log = 'build/phase753i6-evidence/ie_test.txt'
+          $bhoLog = Join-Path $env:TEMP 'ie_reborn_bho_atl.log'
+          Remove-Item $bhoLog -Force -ErrorAction SilentlyContinue
+          "===PHASE 7.5.3I.6 GENUINE IE HKLM DUAL-ARCH TEST===" | Tee-Object -FilePath $log
+          try {
+            $ie = New-Object -ComObject InternetExplorer.Application
+            $ie.Visible = $false
+            "IE_COM_OBJECT=OK" | Tee-Object -FilePath $log -Append
+            Start-Sleep -Seconds 4
+            $procs = Get-Process iexplore -ErrorAction SilentlyContinue
+            foreach($p in $procs){
+              "PROC pid=$($p.Id) path=$($p.Path)" | Tee-Object -FilePath $log -Append
+              try { $mods = $p.Modules | Select-Object -ExpandProperty ModuleName; $hit = $mods | Where-Object { $_ -match 'Phase75AtlIeIntegration' }; "  MODULE_COUNT=$($mods.Count)" | Tee-Object -FilePath $log -Append; "  BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append; if($hit){ "  BHO_MODULES=$($hit -join ',')" | Tee-Object -FilePath $log -Append } } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+            $ie.Navigate('about:blank'); Start-Sleep -Seconds 3; "NAVIGATED=about:blank" | Tee-Object -FilePath $log -Append
+            try { $ie.Navigate('https://example.com'); Start-Sleep -Seconds 6; "NAVIGATED=https://example.com" | Tee-Object -FilePath $log -Append } catch { "NAV2_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            $procs = Get-Process iexplore -ErrorAction SilentlyContinue
+            foreach($p in $procs){
+              "POST_PROC pid=$($p.Id) path=$($p.Path)" | Tee-Object -FilePath $log -Append
+              try { $mods = $p.Modules | Select-Object -ExpandProperty ModuleName; $hit = $mods | Where-Object { $_ -match 'Phase75AtlIeIntegration' }; "  MODULE_COUNT=$($mods.Count)" | Tee-Object -FilePath $log -Append; "  BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append; if($hit){ "  BHO_MODULES=$($hit -join ',')" | Tee-Object -FilePath $log -Append } } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+            try { $ie.Quit() } catch {}
+            Start-Sleep -Seconds 2
+          } catch { "IE_TEST_ERROR=$_" | Tee-Object -FilePath $log -Append }
+          "===BHO ATL LOG===" | Tee-Object -FilePath $log -Append
+          if(Test-Path $bhoLog){ Get-Content $bhoLog | Tee-Object -FilePath $log -Append; Copy-Item $bhoLog build/phase753i6-evidence/ie_reborn_bho_atl.log -Force } else { "BHO_ATL_LOG_MISSING" | Tee-Object -FilePath $log -Append }
       - name: AUTHORIZED - rollback HKLM keys (always)
         if: always() && steps.gate.outputs.AUTHORIZED == 'YES'
         shell: pwsh
@@ -157,3 +236,4 @@ jobs:
           name: phase753i6-hklm-dualarch-evidence
           path: build/phase753i6-evidence/*
           if-no-files-found: warn
+
