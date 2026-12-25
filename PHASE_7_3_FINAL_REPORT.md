@@ -680,3 +680,17 @@ Report: `Development/Phase753I2/reports/ATL_CLASS_FACTORY_DIAGNOSTIC_REPORT.md` 
 - Conclusion: genuine IE11 did not load the corrected BHO despite S_OK COM activation; IE->ReB0rn interception/IPC/CEF rendering remains NOT PROVEN. Further diagnosis needed (policy/add-on state/IE process model) without security bypass.
 
 Report: `Development/Phase753I3/reports/GENUINE_IE_BHO_ACTIVATION_REPORT.md` (phase75-ie-integration).
+
+## 49. Phase 7.5.3I.4 - Read-only IE BHO discovery diagnostic (2026-12-25)
+
+**Status: READ-ONLY DIAGNOSTIC COMPLETE (no new activation; cause still not definitive)**
+
+- Preserved: Sections 1-48.
+- Read-only runs on disposable windows-2022 (no registry writes/registration/activation/policy changes): 51795950631 (baseline), 51796492118 (deep policy read).
+- Evidence: IE11 x64+x86 present (11.00.20348.1). Runner baseline has no HKCU Browser Helper Objects key; HKLM BHO keys (64-bit + WOW6432Node) contain only 2 preinstalled Microsoft CLSIDs (`{1FD49718-1D00-4B19-AF5F-070AF6D5D54C}`, `{3a32fd34-86aa-4d17-9d15-ee069d53f9dc}`).
+- Policy: `Enable Browser Extensions`=yes (HKCU); no NoExtensions/Restrictions keys seen. `HKLM\...\Policies\Ext\CLSID` lists only `{1FD49718-1D00-4B19-AF5F-070AF6D5D54C}=1`; `Policies\Ext` values empty (RestrictToList not present/captured). Ext\Settings keys absent.
+- Correlation with 7.5.3I.3 (51668100443): corrected DLL COM activation/IObjectWithSite S_OK, but genuine IE (x64 PID 4500 / x86 PID 4572) showed BHO_MODULE_LOADED=False and no ATL log/SetSite/Advise/BeforeNavigate2.
+- Assessment (not definitive): most consistent with IE never discovering/accepting the HKCU-registered test BHO in this runner environment (discovery/policy/environment), not COM class-factory registration failure. Not proven: HKCU BHO impossible, policy-allowlist enforcement as sole blocker, or DLL-load attempt failure.
+- Recommended next read-only step: capture Policies\Ext RestrictToList/ListBox_Support_CLSID and compare preinstalled HKLM BHO CLSID/InprocServer32/category registrations. Any HKLM registration/activation experiment would require separate explicit authorization.
+
+Report: `Development/Phase753I4/reports/IE_BHO_DISCOVERY_DIAGNOSTIC_REPORT.md` (phase75-ie-integration).
