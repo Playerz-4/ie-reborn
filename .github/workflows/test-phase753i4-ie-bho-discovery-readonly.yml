@@ -33,6 +33,20 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Continue'
+          function Get-RegInfo([string]$p){
+            $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}
+            if(Test-Path $p){
+              try {
+                $item = Get-Item -LiteralPath $p -ErrorAction Stop
+                $names = @($item.GetValueNames())
+                $vals = [ordered]@{}
+                foreach($n in $names){ $nn = if($n -eq ''){'(Default)'}else{$n}; try { $vals[$nn] = @{ Kind=$item.GetValueKind($n).ToString(); Data=$item.GetValue($n,$null,'DoNotExpandEnvironmentNames') } } catch { $vals[$nn] = @{ Error="$_" } } }
+                $e.Values=$vals
+                $e.Children=@(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue | Select-Object -First 50 -ExpandProperty PSChildName)
+              } catch { $e.Error="$_" }
+            }
+            return [pscustomobject]$e
+          }
           $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
           $queries = @(
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects",
@@ -47,19 +61,31 @@ jobs:
             "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid",
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings\$clsid"
           )
-          $r=@(); foreach($p in $queries){ $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ try { $e.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue; $e.Children = @(Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Select-Object -ExpandProperty PSChildName) } catch { $e.Error="$_" } } $r += [pscustomobject]$e }
-          $r | ConvertTo-Json -Depth 8 | Tee-Object -FilePath build/phase753i4-evidence/bho_registry_views.json
+          $r=@(); foreach($p in $queries){ $r += (Get-RegInfo $p) }
+          $r | ConvertTo-Json -Depth 8 | Set-Content -Path build/phase753i4-evidence/bho_registry_views.json -Encoding UTF8
+          "OK"
 
       - name: Read IE addon/policy/feature controls (read-only)
         shell: pwsh
         run: |
           $ErrorActionPreference='Continue'
+          function Get-RegInfo([string]$p){
+            $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}
+            if(Test-Path $p){
+              try {
+                $item = Get-Item -LiteralPath $p -ErrorAction Stop
+                $names = @($item.GetValueNames())
+                $vals = [ordered]@{}
+                foreach($n in $names){ $nn = if($n -eq ''){'(Default)'}else{$n}; try { $vals[$nn] = @{ Kind=$item.GetValueKind($n).ToString(); Data=$item.GetValue($n,$null,'DoNotExpandEnvironmentNames') } } catch { $vals[$nn] = @{ Error="$_" } } }
+                $e.Values=$vals
+                $e.Children=@(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue | Select-Object -First 80 -ExpandProperty PSChildName)
+              } catch { $e.Error="$_" }
+            }
+            return [pscustomobject]$e
+          }
           $paths = @(
             'HKCU:\Software\Microsoft\Internet Explorer\Main',
             'HKLM:\Software\Microsoft\Internet Explorer\Main',
-            'HKLM:\Software\WOW6432Node\Microsoft\Internet Explorer\Main',
-            'HKCU:\Software\Microsoft\Internet Explorer\Extensions',
-            'HKLM:\Software\Microsoft\Internet Explorer\Extensions',
             'HKCU:\Software\Policies\Microsoft\Internet Explorer',
             'HKLM:\Software\Policies\Microsoft\Internet Explorer',
             'HKCU:\Software\Policies\Microsoft\Internet Explorer\Main',
@@ -67,31 +93,45 @@ jobs:
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
             'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
             'HKCU:\Software\Microsoft\Internet Explorer\NoAddOns',
-            'HKLM:\Software\Microsoft\Internet Explorer\Low Rights\ElevationPolicy',
-            'HKCU:\Software\Microsoft\Internet Explorer\Low Rights\ElevationPolicy',
-            'HKLM:\Software\Microsoft\Internet Explorer\ProtocolExecute',
-            'HKCU:\Software\Microsoft\Internet Explorer\ProtocolExecute'
+            'HKLM:\Software\Microsoft\Internet Explorer\Main\FeatureControl',
+            'HKCU:\Software\Microsoft\Internet Explorer\Main\FeatureControl'
           )
-          $r=@(); foreach($p in $paths){ $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ try { $e.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue; $e.Children = @(Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Select-Object -ExpandProperty PSChildName) } catch { $e.Error="$_" } } $r += [pscustomobject]$e }
-          $r | ConvertTo-Json -Depth 10 | Tee-Object -FilePath build/phase753i4-evidence/ie_policy_state.json
+          $r=@(); foreach($p in $paths){ $r += (Get-RegInfo $p) }
+          $r | ConvertTo-Json -Depth 8 | Set-Content -Path build/phase753i4-evidence/ie_policy_state.json -Encoding UTF8
+          "OK"
 
-      - name: Read Protected Mode / EPM / isolation settings (read-only)
+      - name: Read Protected Mode / EPM / zone settings (read-only)
         shell: pwsh
         run: |
           $ErrorActionPreference='Continue'
+          function Get-RegInfo([string]$p){
+            $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}
+            if(Test-Path $p){
+              try {
+                $item = Get-Item -LiteralPath $p -ErrorAction Stop
+                $names = @($item.GetValueNames())
+                $vals = [ordered]@{}
+                foreach($n in $names){ $nn = if($n -eq ''){'(Default)'}else{$n}; try { $vals[$nn] = @{ Kind=$item.GetValueKind($n).ToString(); Data=$item.GetValue($n,$null,'DoNotExpandEnvironmentNames') } } catch { $vals[$nn] = @{ Error="$_" } } }
+                $e.Values=$vals
+              } catch { $e.Error="$_" }
+            }
+            return [pscustomobject]$e
+          }
           $paths = @(
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\0',
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\1',
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\2',
             'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\3',
-            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\4',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Lockdown_Zones\0',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Lockdown_Zones\1',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Lockdown_Zones\2',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Lockdown_Zones\3',
             'HKCU:\Software\Microsoft\Internet Explorer\Main',
-            'HKCU:\Software\Microsoft\Internet Explorer\BrowserEmulation',
-            'HKLM:\Software\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_EPM_MODE',
-            'HKLM:\Software\Policies\Microsoft\Internet Explorer\Main'
+            'HKLM:\Software\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_ENABLE_BHO'
           )
-          $r=@(); foreach($p in $paths){ $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ try { $e.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue } catch { $e.Error="$_" } } $r += [pscustomobject]$e }
-          $r | ConvertTo-Json -Depth 10 | Tee-Object -FilePath build/phase753i4-evidence/pm_epm_state.json
+          $r=@(); foreach($p in $paths){ $r += (Get-RegInfo $p) }
+          $r | ConvertTo-Json -Depth 8 | Set-Content -Path build/phase753i4-evidence/pm_epm_state.json -Encoding UTF8
+          "OK"
 
       - name: Read process/identity context (read-only)
         shell: pwsh
@@ -108,11 +148,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Continue'
-          $logs = @('Application','System','Microsoft-Windows-IE-SmartScreen/Diagnostic','Microsoft-Windows-AppLocker/EXE and DLL')
+          $logs = @('Application','System')
           foreach($l in $logs){
             try {
-              $ev = Get-WinEvent -LogName $l -MaxEvents 50 -ErrorAction Stop | Where-Object { $_.Message -match 'BHO|Browser Helper|iexplore|Phase75|Reborn|Class not registered|{D7A4B8C1' } | Select-Object -First 20 TimeCreated,Id,ProviderName,LevelDisplayName,Message
-              $ev | ConvertTo-Json -Depth 6 | Set-Content -Path "build/phase753i4-evidence/event_$($l.Replace('/','_').Replace(' ','_')).json" -Encoding UTF8
+              $ev = Get-WinEvent -LogName $l -MaxEvents 30 -ErrorAction Stop | Select-Object -First 10 TimeCreated,Id,ProviderName,LevelDisplayName,Message
+              $ev | ConvertTo-Json -Depth 4 | Set-Content -Path "build/phase753i4-evidence/event_$($l.Replace('/','_').Replace(' ','_')).json" -Encoding UTF8
             } catch { "NO_LOG:$l $_" | Set-Content -Path "build/phase753i4-evidence/event_$($l.Replace('/','_').Replace(' ','_')).txt" -Encoding UTF8 }
           }
 
