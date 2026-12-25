@@ -2,6 +2,8 @@
 #include <windows.h>
 #include <atlbase.h>
 #include <atlcom.h>
+#include <fstream>
+#include <string>
 #include "atl/AtlBho.h"
 #include "atl/AtlDocObject.h"
 
@@ -12,6 +14,18 @@ class RebornAtlModule : public ATL::CAtlDllModuleT<RebornAtlModule> {
 };
 
 static RebornAtlModule g_atlModule;
+
+static void AtlDiagLog(const char* event, const char* detail) {
+  try {
+    char tmp[MAX_PATH] = {};
+    DWORD n = GetTempPathA(MAX_PATH, tmp);
+    std::string path = (n > 0 && n < MAX_PATH) ? (std::string(tmp) + "ie_reborn_bho_atl.log") : std::string("ie_reborn_bho_atl.log");
+    std::ofstream f(path, std::ios::app);
+    if (!f) return;
+    f << "event=" << (event ? event : "") << " detail=" << (detail ? detail : "")
+      << " pid=" << GetCurrentProcessId() << " tid=" << GetCurrentThreadId() << "\r\n";
+  } catch (...) {}
+}
 
 // Phase 7.5.3I.2 root-cause fix:
 // Use OBJECT_ENTRY_AUTO so CAtlDllModuleT's ATL7+ auto object map is populated.
@@ -24,6 +38,8 @@ OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornBhoAtl, RebornAtlBho)
 OBJECT_ENTRY_AUTO(phase75::atl::CLSID_RebornDocObject, RebornDocObject)
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD dwReason, LPVOID lpReserved) {
+  if (dwReason == DLL_PROCESS_ATTACH) AtlDiagLog("DllMain", "PROCESS_ATTACH");
+  else if (dwReason == DLL_PROCESS_DETACH) AtlDiagLog("DllMain", "PROCESS_DETACH");
   return g_atlModule.DllMain(dwReason, lpReserved);
 }
 
@@ -32,6 +48,7 @@ STDAPI DllCanUnloadNow(void) {
 }
 
 STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID* ppv) {
+  AtlDiagLog("DllGetClassObject", "called");
   return g_atlModule.DllGetClassObject(rclsid, riid, ppv);
 }
 
