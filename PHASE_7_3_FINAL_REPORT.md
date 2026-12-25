@@ -709,3 +709,16 @@ Report: `Development/Phase753I4/reports/IE_BHO_DISCOVERY_DIAGNOSTIC_REPORT.md` (
 - Most likely explanation (medium confidence): HKCU-only/x64-only registration mismatched runner/docs baseline (HKLM + dual-arch BHO discovery). Not definitive; policy/EPM/bitness not ruled out. Corrected ATL DLL + HKLM dual-arch registration remains untested and would require separate explicit authorization.
 
 Report: `Development/Phase753I5/reports/KNOWN_GOOD_BHO_REGISTRATION_COMPARISON.md` (phase75-ie-integration).
+
+## 51. Phase 7.5.3I.6 - HKLM dual-arch BHO activation experiment preparation (2026-12-25)
+
+**Status: PREPARATION COMPLETE (NOT EXECUTED; no registry writes)**
+
+- Preserved: Sections 1-50.
+- Corrected ATL source verified (OBJECT_ENTRY_AUTO, BHO CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}`, DocObject out of scope). Read-only CI build 51814779273 (SUCCESS, phase75-ie-integration): x64 SHA256 `8B2A75F0DE4F3228EB2246DEC0833DDEFE23BCA29415D1C2B87C23DBEF78B727` (0x8664), x86 SHA256 `AE23685816B9CA6B3EC9FDE52BC010317CADC65F96AE9AB9250076F9357A8E1A` (0x014C).
+- Proposed temp HKLM dual-arch plan (target CLSID only): HKLM 64-bit + WOW6432Node CLSID\InprocServer32(default+ThreadingModel=Apartment) + Browser Helper Objects\{CLSID}\NoExplorer=1; no PreApproved/Flags/policies/Ext/PM-EPM/HKCU; preserve existing MS BHOs.
+- Safety infra: `Development/Phase753I6/scripts/HklmBhoExperiment.ps1` (scope guard, snapshot, apply, rollback, post-rollback compare) + in-memory tests 8/8 PASS.
+- Workflow prepared (read-only default, exact auth `YES_AUTHORIZE_PHASE753I6_HKLM_DUAL_ARCH`, not dispatched): `.github/workflows/test-phase753i6-hklm-dualarch-bho.yml`.
+- Remaining risks: HKCU/allow-list/EPM/bitness ambiguity; HKLM corrected-DLL path untested. Any HKLM registration/activation requires separate explicit authorization.
+
+Report: `Development/Phase753I6/reports/HKLM_DUAL_ARCH_EXPERIMENT_PREPARATION.md` (phase75-ie-integration).
