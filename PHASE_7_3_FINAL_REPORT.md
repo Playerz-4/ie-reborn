@@ -694,3 +694,18 @@ Report: `Development/Phase753I3/reports/GENUINE_IE_BHO_ACTIVATION_REPORT.md` (ph
 - Recommended next read-only step: capture Policies\Ext RestrictToList/ListBox_Support_CLSID and compare preinstalled HKLM BHO CLSID/InprocServer32/category registrations. Any HKLM registration/activation experiment would require separate explicit authorization.
 
 Report: `Development/Phase753I4/reports/IE_BHO_DISCOVERY_DIAGNOSTIC_REPORT.md` (phase75-ie-integration).
+
+## 50. Phase 7.5.3I.5 - Known-good BHO registration comparison (2026-12-25)
+
+**Status: READ-ONLY COMPARISON COMPLETE (no new activation)**
+
+- Preserved: Sections 1-49.
+- Read-only run 51803170256 (disposable windows-2022) compared two preinstalled HKLM BHOs with ReB0rn's 7.5.3I.3 HKCU registration.
+- Known-good BHOs (both HKLM 64-bit + WOW6432Node, both have InprocServer32+ThreadingModel=Apartment):
+  - `{1FD49718-1D00-4B19-AF5F-070AF6D5D54C}` IEToEdge BHO: ProgID/TypeLib/Programmable/VersionIndependentProgID; Implemented Category `{59FB2056-D625-48D0-A944-1A85B5AB2640}` present; BHO discovery NoExplorer="1" (String); HKLM PreApproved present.
+  - `{3a32fd34-86aa-4d17-9d15-ee069d53f9dc}` Web Test Recorder 17.0: ProgID/TypeLib/Version/VersionIndependentProgID; no Implemented Categories; no PreApproved; BHO discovery NoExplorer=1 (DWORD).
+- Policy: `Policies\Ext\CLSID` lists only `{1FD49718...}=1` (64-bit + WOW6432Node); `RestrictToList`/`ListBox_Support_CLSID`/`IgnoreFrameApprovalCheck` absent. Web Test Recorder is registered as BHO but not listed in Ext\CLSID policy.
+- ReB0rn 7.5.3I.3 delta: HKCU-only (no HKCU BHO container existed on runner), x64-only, no ProgID/TypeLib/categories; COM activation/IObjectWithSite S_OK but IE never loaded DLL.
+- Most likely explanation (medium confidence): HKCU-only/x64-only registration mismatched runner/docs baseline (HKLM + dual-arch BHO discovery). Not definitive; policy/EPM/bitness not ruled out. Corrected ATL DLL + HKLM dual-arch registration remains untested and would require separate explicit authorization.
+
+Report: `Development/Phase753I5/reports/KNOWN_GOOD_BHO_REGISTRATION_COMPARISON.md` (phase75-ie-integration).
