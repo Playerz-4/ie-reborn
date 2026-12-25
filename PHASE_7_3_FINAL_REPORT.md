@@ -760,3 +760,17 @@ Report: `Development/Phase753I6/reports/HKLM_DUAL_ARCH_ACTIVATION_REPORT.md` (ph
 - Added DllMain(PROCESS_ATTACH/DETACH) + DllGetClassObject logging to `Development/Phase75/src/atl/AtlModule.cpp` (no registry/policy behavior change).
 
 Reports: `Development/Phase753I7/reports/BHO_DISCOVERY_ROOT_CAUSE_REPORT.md`, `Development/Phase753I7/reports/ADMIN_FREE_INTEGRATION_ARCHITECTURE.md` (phase75-ie-integration).
+
+## 54. Phase 7.5.3I.8 - Instrumented BHO loading investigation (preparation, 2026-12-26)
+
+**Status: PREPARATION COMPLETE (no registry writes / no activation experiment executed)**
+
+- Preserved: Sections 1-53.
+- Audited I.7 instrumentation; hardened `Development/Phase75/src/atl/AtlModule.cpp` diagnostics to Win32 fixed-buffer logging (loader-lock safer than prior iostream). DllMain logs PROCESS_ATTACH/DETACH; DllGetClassObject logs CLSID/IID/HRESULT/timestamp/pid/tid/arch. No activation/registry/policy behavior change.
+- Rollback/helper in-memory tests (HklmBhoExperiment): 8/8 PASS.
+- Prepared workflow `.github/workflows/test-phase753i8-bho-loader-diagnostics.yml` (read-only default; exact auth `YES_AUTHORIZE_PHASE753I8_DISPOSABLE_BHO_DIAGNOSTICS`; not dispatched). Authorized path (only if separately authorized): I.6-scope HKLM dual-arch temp registration for target CLSID only, process inventory (pid/ppid/cmdline/session/modules), best-effort ETW kernel image-load trace, controlled navigation, BHO log capture, always-rollback + post-rollback snapshot verification.
+- CI build (instrumented, no registry writes): https://github.com/Playerz-4/ie-reborn/actions/runs/51853645199 (SUCCESS).
+- Architecture decision unchanged from I.7: no supported admin-free genuine-IE BHO discovery path evidenced; standalone per-user host remains realistic if admin-free mandatory.
+- Actual investigation remains BLOCKED pending separate explicit authorization for the disposable-runner experiment.
+
+Reports: `Development/Phase753I8/reports/INSTRUMENTED_BHO_LOADING_REPORT.md`, `Development/Phase753I8/reports/IE_INTEGRATION_ARCHITECTURE_UPDATE.md` (phase75-ie-integration).
