@@ -722,3 +722,18 @@ Report: `Development/Phase753I5/reports/KNOWN_GOOD_BHO_REGISTRATION_COMPARISON.m
 - Remaining risks: HKCU/allow-list/EPM/bitness ambiguity; HKLM corrected-DLL path untested. Any HKLM registration/activation requires separate explicit authorization.
 
 Report: `Development/Phase753I6/reports/HKLM_DUAL_ARCH_EXPERIMENT_PREPARATION.md` (phase75-ie-integration).
+
+## 52. Phase 7.5.3I.6 - HKLM dual-arch BHO activation experiment (authorized, 2026-12-26)
+
+**Status: BLOCKED (HKLM dual-arch + COM activation succeeded; genuine IE BHO not loaded)**
+
+- Preserved: Sections 1-51.
+- Authorized scope executed (disposable windows-2022 only; HKLM 64-bit + WOW6432Node BHO CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` only; no HKCU/DocObject/PreApproved/Flags/policy/PM-EPM/Defender/ASR/UAC/local-laptop changes): run https://github.com/Playerz-4/ie-reborn/actions/runs/51833274738 (SUCCESS), ref `phase75-ie-integration` @ `20490cb`.
+- DLLs (built/verified): x64 SHA256 `1F3CFB4A443A85B1D15EEC6C29C7C2A8F77F6B07D7D8D35243F3537E287C38F8` (0x8664), x86 SHA256 `F7BAC45721945BFB11E117FAF27E979E7073660CE31754014D17D51DFB1E9810` (0x014C), exports OK.
+- Registration: pre-write snapshot captured; HKLM 64-bit + WOW6432Node CLSID/InprocServer32/ThreadingModel + BHO discovery/NoExplorer=1 applied (6 keys/8 values created, 0 pre-existing changed). No PreApproved/Flags/policies.
+- COM activation: x64 `CoCreateInstance=0x00000000`, `QI(IObjectWithSite)=0x00000000`.
+- Genuine IE11: `InternetExplorer.Application` navigated about:blank + https://example.com. x64 iexplore.exe PID 832 and x86 IEXPLORE.EXE PID 5288 both `BHO_MODULE_LOADED=False` before/after; BHO ATL log missing. No SetSite/Advise/BeforeNavigate2.
+- Rollback: Ok=true, removed 8 values/6 keys, 0 errors; post-rollback snapshot verification passed.
+- Conclusion: HKLM+dual-arch registration was not sufficient. IE->ReB0rn interception/IPC/CEF rendering remains NOT PROVEN. Likely remaining causes are runner/IE add-on policy or process-model restrictions (unproven), not class-factory/COM registration.
+
+Report: `Development/Phase753I6/reports/HKLM_DUAL_ARCH_ACTIVATION_REPORT.md` (phase75-ie-integration).
