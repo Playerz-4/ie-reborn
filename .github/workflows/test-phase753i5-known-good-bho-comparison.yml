@@ -1,0 +1,98 @@
+﻿name: Phase 7.5.3I.5 Known-good BHO registration comparison (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-2022
+    steps:
+      - name: Safety banner
+        shell: pwsh
+        run: |
+          "READ_ONLY=YES - no registry writes, no registration, no activation"
+
+      - name: Dump known-good BHO registrations (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          New-Item -ItemType Directory -Force -Path build/phase753i5 | Out-Null
+          function Get-RegInfo([string]$p){
+            $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}
+            if(Test-Path $p){
+              try {
+                $item = Get-Item -LiteralPath $p -ErrorAction Stop
+                $names = @($item.GetValueNames())
+                $vals = [ordered]@{}
+                foreach($n in $names){ $nn = if($n -eq ''){'(Default)'}else{$n}; try { $vals[$nn] = @{ Kind=$item.GetValueKind($n).ToString(); Data=$item.GetValue($n,$null,'DoNotExpandEnvironmentNames') } } catch { $vals[$nn] = @{ Error="$_" } } }
+                $e.Values=$vals
+                $e.Children=@(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue | Select-Object -First 120 -ExpandProperty PSChildName)
+              } catch { $e.Error="$_" }
+            }
+            return [pscustomobject]$e
+          }
+          $clsids = @('{1FD49718-1D00-4B19-AF5F-070AF6D5D54C}','{3a32fd34-86aa-4d17-9d15-ee069d53f9dc}')
+          $r=@()
+          foreach($c in $clsids){
+            $paths = @(
+              "HKLM:\Software\Classes\CLSID\$c",
+              "HKLM:\Software\Classes\CLSID\$c\InprocServer32",
+              "HKLM:\Software\Classes\CLSID\$c\Implemented Categories",
+              "HKLM:\Software\Classes\CLSID\$c\Implemented Categories\{59fb2056-d625-48d0-a944-1a85b5ab2640}",
+              "HKLM:\Software\WOW6432Node\Classes\CLSID\$c",
+              "HKLM:\Software\WOW6432Node\Classes\CLSID\$c\InprocServer32",
+              "HKLM:\Software\WOW6432Node\Classes\CLSID\$c\Implemented Categories",
+              "HKLM:\Software\WOW6432Node\Classes\CLSID\$c\Implemented Categories\{59fb2056-d625-48d0-a944-1a85b5ab2640}",
+              "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$c",
+              "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$c",
+              "HKLM:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$c",
+              "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$c",
+              "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings\$c",
+              "HKLM:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings\$c"
+            )
+            foreach($p in $paths){ $r += (Get-RegInfo $p) }
+          }
+          $r | ConvertTo-Json -Depth 10 | Set-Content build/phase753i5/known_good_bho.json -Encoding UTF8
+          "OK"
+
+      - name: Dump Ext policies (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          function Get-RegInfo([string]$p){
+            $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}
+            if(Test-Path $p){
+              try {
+                $item = Get-Item -LiteralPath $p -ErrorAction Stop
+                $names = @($item.GetValueNames())
+                $vals = [ordered]@{}
+                foreach($n in $names){ $nn = if($n -eq ''){'(Default)'}else{$n}; try { $vals[$nn] = @{ Kind=$item.GetValueKind($n).ToString(); Data=$item.GetValue($n,$null,'DoNotExpandEnvironmentNames') } } catch { $vals[$nn] = @{ Error="$_" } } }
+                $e.Values=$vals
+                $e.Children=@(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue | Select-Object -First 120 -ExpandProperty PSChildName)
+              } catch { $e.Error="$_" }
+            }
+            return [pscustomobject]$e
+          }
+          $paths = @(
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext\CLSID',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext\CLSID',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Policies\Ext',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Policies\Ext\CLSID',
+            'HKLM:\Software\Policies\Microsoft\Internet Explorer\Main',
+            'HKCU:\Software\Policies\Microsoft\Internet Explorer\Main'
+          )
+          $r=@(); foreach($p in $paths){ $r += (Get-RegInfo $p) }
+          $r | ConvertTo-Json -Depth 10 | Set-Content build/phase753i5/ext_policies.json -Encoding UTF8
+          "OK"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i5-readonly
+          path: build/phase753i5/*
