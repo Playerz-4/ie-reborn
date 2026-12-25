@@ -1,0 +1,125 @@
+﻿name: Phase 7.5.3I.4 IE BHO discovery diagnostic (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: IE BHO discovery read-only
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Safety banner
+        shell: pwsh
+        run: |
+          "READ_ONLY=YES"
+          "No registry writes. No registration. No BHO activation. No policy changes."
+
+      - name: IE presence and architecture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          New-Item -ItemType Directory -Force -Path build/phase753i4-evidence | Out-Null
+          $paths = @("$env:ProgramFiles\Internet Explorer\iexplore.exe","${env:ProgramFiles(x86)}\Internet Explorer\iexplore.exe")
+          $o=@(); foreach($p in $paths){ $o += [ordered]@{ Path=$p; Exists=(Test-Path $p); Version=$(if(Test-Path $p){ (Get-Item $p).VersionInfo.ProductVersion } else { $null }); Arch=$(if($p -match 'x86'){ 'x86' } else { 'x64' }) } }
+          $o | ConvertTo-Json -Depth 5 | Tee-Object -FilePath build/phase753i4-evidence/ie_presence.json
+
+      - name: Read BHO registration locations (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $queries = @(
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects",
+            "HKCU:\Software\Classes\CLSID\$clsid",
+            "HKCU:\Software\Classes\CLSID\$clsid\InprocServer32",
+            "HKLM:\Software\Classes\CLSID\$clsid",
+            "HKLM:\Software\WOW6432Node\Classes\CLSID\$clsid",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Ext\PreApproved\$clsid",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings\$clsid"
+          )
+          $r=@(); foreach($p in $queries){ $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ try { $e.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue; $e.Children = @(Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Select-Object -ExpandProperty PSChildName) } catch { $e.Error="$_" } } $r += [pscustomobject]$e }
+          $r | ConvertTo-Json -Depth 8 | Tee-Object -FilePath build/phase753i4-evidence/bho_registry_views.json
+
+      - name: Read IE addon/policy/feature controls (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $paths = @(
+            'HKCU:\Software\Microsoft\Internet Explorer\Main',
+            'HKLM:\Software\Microsoft\Internet Explorer\Main',
+            'HKLM:\Software\WOW6432Node\Microsoft\Internet Explorer\Main',
+            'HKCU:\Software\Microsoft\Internet Explorer\Extensions',
+            'HKLM:\Software\Microsoft\Internet Explorer\Extensions',
+            'HKCU:\Software\Policies\Microsoft\Internet Explorer',
+            'HKLM:\Software\Policies\Microsoft\Internet Explorer',
+            'HKCU:\Software\Policies\Microsoft\Internet Explorer\Main',
+            'HKLM:\Software\Policies\Microsoft\Internet Explorer\Main',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
+            'HKCU:\Software\Microsoft\Internet Explorer\NoAddOns',
+            'HKLM:\Software\Microsoft\Internet Explorer\Low Rights\ElevationPolicy',
+            'HKCU:\Software\Microsoft\Internet Explorer\Low Rights\ElevationPolicy',
+            'HKLM:\Software\Microsoft\Internet Explorer\ProtocolExecute',
+            'HKCU:\Software\Microsoft\Internet Explorer\ProtocolExecute'
+          )
+          $r=@(); foreach($p in $paths){ $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ try { $e.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue; $e.Children = @(Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Select-Object -ExpandProperty PSChildName) } catch { $e.Error="$_" } } $r += [pscustomobject]$e }
+          $r | ConvertTo-Json -Depth 10 | Tee-Object -FilePath build/phase753i4-evidence/ie_policy_state.json
+
+      - name: Read Protected Mode / EPM / isolation settings (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $paths = @(
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\0',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\1',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\2',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\3',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\4',
+            'HKCU:\Software\Microsoft\Internet Explorer\Main',
+            'HKCU:\Software\Microsoft\Internet Explorer\BrowserEmulation',
+            'HKLM:\Software\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_EPM_MODE',
+            'HKLM:\Software\Policies\Microsoft\Internet Explorer\Main'
+          )
+          $r=@(); foreach($p in $paths){ $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}; if(Test-Path $p){ try { $e.Values = Get-ItemProperty -Path $p -ErrorAction SilentlyContinue } catch { $e.Error="$_" } } $r += [pscustomobject]$e }
+          $r | ConvertTo-Json -Depth 10 | Tee-Object -FilePath build/phase753i4-evidence/pm_epm_state.json
+
+      - name: Read process/identity context (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $who = whoami /all 2>&1 | Out-String
+          $who | Set-Content -Path build/phase753i4-evidence/whoami.txt -Encoding UTF8
+          "User=$env:USERNAME" | Tee-Object -FilePath build/phase753i4-evidence/identity.txt
+          "Computer=$env:COMPUTERNAME" | Tee-Object -FilePath build/phase753i4-evidence/identity.txt -Append
+          "Is64BitProcess=$([Environment]::Is64BitProcess)" | Tee-Object -FilePath build/phase753i4-evidence/identity.txt -Append
+          "Is64BitOS=$([Environment]::Is64BitOperatingSystem)" | Tee-Object -FilePath build/phase753i4-evidence/identity.txt -Append
+
+      - name: Read relevant event logs (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $logs = @('Application','System','Microsoft-Windows-IE-SmartScreen/Diagnostic','Microsoft-Windows-AppLocker/EXE and DLL')
+          foreach($l in $logs){
+            try {
+              $ev = Get-WinEvent -LogName $l -MaxEvents 50 -ErrorAction Stop | Where-Object { $_.Message -match 'BHO|Browser Helper|iexplore|Phase75|Reborn|Class not registered|{D7A4B8C1' } | Select-Object -First 20 TimeCreated,Id,ProviderName,LevelDisplayName,Message
+              $ev | ConvertTo-Json -Depth 6 | Set-Content -Path "build/phase753i4-evidence/event_$($l.Replace('/','_').Replace(' ','_')).json" -Encoding UTF8
+            } catch { "NO_LOG:$l $_" | Set-Content -Path "build/phase753i4-evidence/event_$($l.Replace('/','_').Replace(' ','_')).txt" -Encoding UTF8 }
+          }
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i4-readonly-evidence
+          path: build/phase753i4-evidence/*
+          if-no-files-found: warn
