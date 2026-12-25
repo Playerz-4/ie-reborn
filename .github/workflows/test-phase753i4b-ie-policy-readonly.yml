@@ -1,0 +1,60 @@
+﻿name: Phase 7.5.3I.4b IE BHO policy deep read (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: windows-2022
+    steps:
+      - name: Read Ext/CLSID policies and addon management (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          New-Item -ItemType Directory -Force -Path build/phase753i4b | Out-Null
+          function Get-RegInfo([string]$p){
+            $e=[ordered]@{Path=$p; Exists=(Test-Path $p)}
+            if(Test-Path $p){
+              try {
+                $item = Get-Item -LiteralPath $p -ErrorAction Stop
+                $names = @($item.GetValueNames())
+                $vals = [ordered]@{}
+                foreach($n in $names){ $nn = if($n -eq ''){'(Default)'}else{$n}; try { $vals[$nn] = @{ Kind=$item.GetValueKind($n).ToString(); Data=$item.GetValue($n,$null,'DoNotExpandEnvironmentNames') } } catch { $vals[$nn] = @{ Error="$_" } } }
+                $e.Values=$vals
+                $e.Children=@(Get-ChildItem -LiteralPath $p -ErrorAction SilentlyContinue | Select-Object -First 100 -ExpandProperty PSChildName)
+              } catch { $e.Error="$_" }
+            }
+            return [pscustomobject]$e
+          }
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $paths = @(
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext\CLSID',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Ext\CLSID',
+            'HKLM:\Software\Policies\Microsoft\Internet Explorer\Restrictions',
+            'HKCU:\Software\Policies\Microsoft\Internet Explorer\Restrictions',
+            'HKLM:\Software\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_ADDON_MANAGEMENT',
+            'HKLM:\Software\Microsoft\Internet Explorer\Main',
+            'HKCU:\Software\Microsoft\Internet Explorer\Main',
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings\$clsid",
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings\$clsid",
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Ext\Settings'
+          )
+          $r=@(); foreach($p in $paths){ $r += (Get-RegInfo $p) }
+          $r | ConvertTo-Json -Depth 10 | Set-Content build/phase753i4b/policy_deep.json -Encoding UTF8
+          # Also check if IE is in no-addons mode by default? and extension manager flags
+          $r2 = [ordered]@{}
+          $r2['NoExtensionsValue_HKCU'] = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Internet Explorer\Main' -Name 'NoExtensions' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty NoExtensions -ErrorAction SilentlyContinue)
+          $r2['Enable Browser Extensions_HKCU'] = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Internet Explorer\Main' -Name 'Enable Browser Extensions' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty 'Enable Browser Extensions' -ErrorAction SilentlyContinue)
+          $r2 | ConvertTo-Json | Set-Content build/phase753i4b/quick.json -Encoding UTF8
+          Get-Content build/phase753i4b/quick.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase753i4b-readonly
+          path: build/phase753i4b/*
