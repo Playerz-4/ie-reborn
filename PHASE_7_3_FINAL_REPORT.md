@@ -737,3 +737,26 @@ Report: `Development/Phase753I6/reports/HKLM_DUAL_ARCH_EXPERIMENT_PREPARATION.md
 - Conclusion: HKLM+dual-arch registration was not sufficient. IE->ReB0rn interception/IPC/CEF rendering remains NOT PROVEN. Likely remaining causes are runner/IE add-on policy or process-model restrictions (unproven), not class-factory/COM registration.
 
 Report: `Development/Phase753I6/reports/HKLM_DUAL_ARCH_ACTIVATION_REPORT.md` (phase75-ie-integration).
+
+## 53. Phase 7.5.3I.7 - BHO discovery root-cause investigation (2026-12-26)
+
+**Status: PARTIAL / BLOCKED (evidence-based diagnosis; no definitive single root cause)**
+
+- Preserved: Sections 1-52.
+- Scope (read-only): audited I.3 (51668100443) / I.6 (51833274738) evidence, process-model instrumentation, BHO implementation, known-good I.5 comparison, and MS docs. No registry writes, no registration/activation experiments, no policy/security changes.
+
+### Findings
+- **Ruled out as sole cause:** ATL object-map/class-factory defect (fixed 7.5.3I.2; CoCreateInstance+QI IObjectWithSite S_OK), HKCU-only registration (I.3), x64-only registration (I.6 used HKLM 64-bit + WOW6432Node, both DLLs).
+- **Process-model audit:** I.6 enumerated all iexplore processes pre/post navigation (x64+WOW64 seen) and checked module names; no module-enum errors reported. Gaps: no parent/command-line/integrity/EPM context, no DllMain/GetClassObject logging, no loader/ETW trace, automation launch context. Module snapshots showed DLL absent but cannot distinguish "never discovered" vs "rejected before load" vs "load/init failure before log".
+- **BHO audit:** COM map/IObjectWithSite/SetSite/sink logic reasonable; no DllMain/GetClassObject diagnostics existed (added in this phase). No ProgID/TypeLib/category/PreApproved, but known-good Web Test Recorder also lacked categories/PreApproved.
+- **Discovery/policy:** MS docs specify HKLM BHO discovery + in-proc COM + IObjectWithSite. Runner has only HKLM MS BHOs (dual-arch). Policies\Ext\CLSID allow-lists only IEToEdge BHO; RestrictToList/ListBox_Support_CLSID absent (ambiguous). Web Test Recorder registered but not in Ext\CLSID list.
+- **Most plausible (unproven):** WS2022/IE11 environment policy or loading restriction prevents third-party BHO load despite correct HKLM dual-arch registration; alternatively load attempt fails before observable trace.
+
+### Admin-free architecture decision
+- No supported/admin-free genuine-IE BHO discovery path evidenced (HKLM is documented; HKCU not proven). Reg-free COM unproven for BHO discovery enumeration.
+- If admin-free is mandatory, prefer per-user standalone IE Reborn host architecture (not genuine IE frame); do not claim IE BHO/CEF-inside-IE integration.
+
+### Code/diagnostics (non-invasive)
+- Added DllMain(PROCESS_ATTACH/DETACH) + DllGetClassObject logging to `Development/Phase75/src/atl/AtlModule.cpp` (no registry/policy behavior change).
+
+Reports: `Development/Phase753I7/reports/BHO_DISCOVERY_ROOT_CAUSE_REPORT.md`, `Development/Phase753I7/reports/ADMIN_FREE_INTEGRATION_ARCHITECTURE.md` (phase75-ie-integration).
