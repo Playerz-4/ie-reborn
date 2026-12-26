@@ -807,3 +807,35 @@ Reports/artifacts: `Development/Phase753I8/reports/INSTRUMENTED_BHO_LOADING_REPO
 - Separately authorized disposable-runner rerun with fixed ETW (`Kernel-Process` image-load) + same I.6-scope HKLM temp registration/rollback to obtain loader-level evidence.
 
 Reports: `Development/Phase753I9/reports/BHO_ROOT_CAUSE_INVESTIGATION.md`, `Development/Phase753I9/reports/I9_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
+
+## 56. Phase 7.5.3I.9 Diagnostic Rerun - Corrected ETW image-load evidence (authorized disposable run, 2026-12-26)
+
+**Status: Outcome E (no ReB0rn DLL image-load event observed). BHO not fixed.**
+
+- Preserved: Sections 1-55 unchanged.
+- Authorization (exact): `YES_AUTHORIZE_PHASE753I9_ETW_DIAGNOSTIC_RERUN_DISPOSABLE_HKLM_DUAL_ARCH`. Scope respected: disposable `windows-2022` only; HKLM 64+WOW6432 temp registration for target CLSID `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` only (I.6 scope); no HKCU/DocObject/PreApproved/Flags/policies/PM-EPM/Defender/ASR/UAC/security changes.
+
+### Run / builds
+- Run: https://github.com/Playerz-4/ie-reborn/actions/runs/51923834046 (SUCCESS; rollback/upload succeeded). Workflow `test-phase753i9-etw-bho-loader-diagnostics.yml` (`phase75-ie-integration` `0e5f0e7`, main copy `61da427`).
+- Instrumented DLLs (built from source): x64 SHA256 `E5FB0092611832266C8EF3DBDC667253BF7D8BDE2E77A46B4A97774BBA9D04FC` (0x8664), x86 `24022D91D998620423A1E3067A7F206BB604F270655D3C4BA053C918693F71D2` (0x014C), exports OK.
+
+### ETW
+- Provider: `Microsoft-Windows-Kernel-Process` (`{22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716}`), keyword `0x40` (WINEVENT_KEYWORD_IMAGE), level `0x4`. Start RC=0, stop RC=0.
+- ETL: 131072 bytes, decoded by tracerpt. Summary: 382 ImageLoad + 73 ImageUnload, 0 lost.
+
+### Genuine IE / navigation
+- x64 frame PID 3716 (`iexplore.exe -Embedding`, ppid 992) + x86 tab PID 5668 (`IEXPLORE.EXE` SCODEF:3716 CREDAT, ppid 3716).
+- Navigated `about:blank`, local loopback `http://127.0.0.1:54972/` (served YES), `https://example.com`.
+
+### Result (Outcome E)
+- Image-load events for IE PIDs: 3716=142, 5668=163 (normal modules visible incl. iexplore.exe/ntdll.dll/ExplorerFrame.dll). **`Phase75AtlIeIntegration` / `ie_reborn` matches in trace: 0.**
+- Module snapshots: BHO not loaded in either process at any snapshot. ATL log missing (no DllMain/GetClassObject/SetSite/Advise/BeforeNavigate2).
+- Proves: DLL not loaded in observed IE processes during traced window. Does not prove why (discovery/gating vs other pre-load rejection).
+
+### Rollback
+- Snapshot before apply; 6 keys/8 values created, 0 pre-existing changed. Rollback Ok=true, removed 8 values/6 keys, 0 errors; post-rollback comparison passed. Registry restored.
+
+### Next
+- Root cause still unresolved (loader-level non-load now evidenced). I.10 not started. No security/policy/sandbox weakening.
+
+Reports/evidence: `Development/Phase753I9/reports/ETW_DIAGNOSTIC_RERUN_REPORT.md`, `Development/Phase753I9/reports/ETW_EVIDENCE_INDEX.md`, `Development/Phase753I9/Rerun/*` (`phase75-ie-integration`).
