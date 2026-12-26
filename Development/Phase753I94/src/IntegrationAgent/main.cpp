@@ -18,6 +18,7 @@
 #include <sstream>
 #include <iomanip>
 #include <chrono>
+#include <atomic>
 #include "BrowserEventSink.h"
 #include "../Common/NavigationEvent.h"
 
@@ -31,7 +32,11 @@ namespace {
 
 std::mutex g_logMu;
 std::wofstream g_log;
-unsigned long long g_seq = 0;
+std::atomic<unsigned long long> g_seq{0};
+std::atomic<unsigned long long> g_scanCount{0};
+std::atomic<unsigned long long> g_attachCount{0};
+std::atomic<unsigned long long> g_eventCount{0};
+DWORD g_pid = 0;
 
 std::wstring NowUtc() {
   using namespace std::chrono;
@@ -42,14 +47,29 @@ std::wstring NowUtc() {
   gmtime_s(&tm, &t);
   wchar_t buf[64];
   wcsftime(buf, 64, L"%Y-%m-%dT%H:%M:%S", &tm);
-  wchar_t out[80];
+  wchar_t out[96];
   swprintf_s(out, L"%s.%03lldZ", buf, static_cast<long long>(ms.count()));
   return out;
 }
 
-void LogLine(const std::wstring& line) {
+std::wstring ArchOfSelf() {
+#if defined(_M_X64)
+  return L"x64";
+#elif defined(_M_IX86)
+  return L"x86";
+#elif defined(_M_ARM64)
+  return L"arm64";
+#else
+  return L"unknown";
+#endif
+}
+
+void LogLine(const std::wstring& component, const std::wstring& op, const std::wstring& msg) {
   std::lock_guard<std::mutex> lock(g_logMu);
-  std::wstring full = NowUtc() + L" " + line;
+  std::wstringstream ss;
+  ss << NowUtc() << L" pid=" << g_pid << L" tid=" << GetCurrentThreadId()
+     << L" arch=" << ArchOfSelf() << L" [" << component << L"] " << op << L" " << msg;
+  std::wstring full = ss.str();
   fwprintf(stdout, L"%ls\n", full.c_str());
   fflush(stdout);
   if (g_log.is_open()) { g_log << full << L"\n"; g_log.flush(); }
@@ -84,20 +104,7 @@ std::wstring GetExePathByPid(DWORD pid) {
   return path;
 }
 
-std::wstring ArchOfSelf() {
-#if defined(_M_X64)
-  return L"x64";
-#elif defined(_M_IX86)
-  return L"x86";
-#elif defined(_M_ARM64)
-  return L"arm64";
-#else
-  return L"unknown";
-#endif
-}
-
 std::wstring ArchOfPid(DWORD pid) {
-  // Best-effort: check WOW64 on target process.
   BOOL wow64 = FALSE;
   HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
   if (!h) return L"unknown";
@@ -130,19 +137,23 @@ struct Attachment {
 
 std::map<std::wstring, Attachment> g_attachments; // key = object_key
 std::mutex g_mu;
+std::atomic<bool> g_shutdown{false};
 
 std::wstring MakeObjectKey(IWebBrowser2* browser, HWND hwnd, DWORD pid) {
-  // Use IUnknown identity when possible.
   IUnknown* punk = nullptr;
   std::wstring key;
   if (SUCCEEDED(browser->QueryInterface(IID_IUnknown, (void**)&punk)) && punk) {
-    wchar_t buf[64];
-    swprintf_s(buf, L"punk=%p;hwnd=%lu;pid=%lu", punk, static_cast<unsigned long>(reinterpret_cast<uintptr_t>(hwnd)), static_cast<unsigned long>(pid));
+    wchar_t buf[128];
+    swprintf_s(buf, L"punk=%p;hwnd=%llu;pid=%lu", punk,
+               static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(hwnd)),
+               static_cast<unsigned long>(pid));
     key = buf;
     punk->Release();
   } else {
-    wchar_t buf[64];
-    swprintf_s(buf, L"browser=%p;hwnd=%lu;pid=%lu", browser, static_cast<unsigned long>(reinterpret_cast<uintptr_t>(hwnd)), static_cast<unsigned long>(pid));
+    wchar_t buf[128];
+    swprintf_s(buf, L"browser=%p;hwnd=%llu;pid=%lu", static_cast<void*>(browser),
+               static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(hwnd)),
+               static_cast<unsigned long>(pid));
     key = buf;
   }
   return key;
@@ -150,14 +161,14 @@ std::wstring MakeObjectKey(IWebBrowser2* browser, HWND hwnd, DWORD pid) {
 
 void LogEvent(const BrowserIdentity& id, const std::wstring& name, const std::wstring& url,
               const std::wstring& frame = L"", long flags = 0) {
-  unsigned long long seq;
-  { std::lock_guard<std::mutex> lock(g_mu); seq = ++g_seq; }
+  unsigned long long seq = ++g_seq;
+  ++g_eventCount;
   std::wstringstream ss;
-  ss << L"EVENT seq=" << seq << L" type=" << name
+  ss << L"seq=" << seq << L" type=" << name
      << L" url=\"" << url << L"\" frame=\"" << frame << L"\" flags=" << flags
      << L" hwnd=" << id.hwnd << L" pid=" << id.pid << L" arch=" << id.arch
      << L" exe=\"" << id.exe_path << L"\" key=\"" << id.object_key << L"\"";
-  LogLine(ss.str());
+  LogLine(L"event", L"EVENT_RECEIVED", ss.str());
 }
 
 void Detach(const std::wstring& key, const wchar_t* reason) {
@@ -171,17 +182,21 @@ void Detach(const std::wstring& key, const wchar_t* reason) {
   }
   if (a.advised && a.cp) {
     HRESULT hr = a.cp->Unadvise(a.cookie);
-    LogLine(L"UNADVISE key=\"" + a.id.object_key + L"\" hr=" + HrStr(hr) + L" reason=" + reason);
+    LogLine(L"attach", L"EVENT_UNADVISE", L"hr=" + HrStr(hr) + L" key=\"" + a.id.object_key + L"\" reason=" + reason);
   }
   if (a.cp) a.cp->Release();
   if (a.browser) a.browser->Release();
-  LogLine(L"DETACHED key=\"" + a.id.object_key + L"\" reason=" + reason);
+  LogLine(L"attach", L"BROWSER_DISCONNECTED", L"key=\"" + a.id.object_key + L"\" reason=" + reason);
 }
 
 void AttachToBrowser(IWebBrowser2* browser) {
-  if (!browser) return;
+  if (!browser || g_shutdown.load()) return;
   SHANDLE_PTR hwndPtr = 0;
-  if (FAILED(browser->get_HWND(&hwndPtr))) return;
+  HRESULT hrHwnd = browser->get_HWND(&hwndPtr);
+  if (FAILED(hrHwnd)) {
+    LogLine(L"attach", L"GET_HWND_FAILED", L"hr=" + HrStr(hrHwnd));
+    return;
+  }
   HWND hwnd = reinterpret_cast<HWND>(hwndPtr);
   DWORD pid = 0;
   GetWindowThreadProcessId(hwnd, &pid);
@@ -191,7 +206,9 @@ void AttachToBrowser(IWebBrowser2* browser) {
 
   {
     std::lock_guard<std::mutex> lock(g_mu);
-    if (g_attachments.count(key)) return; // already attached
+    if (g_attachments.count(key)) {
+      return; // already attached
+    }
   }
 
   BrowserIdentity id;
@@ -203,26 +220,29 @@ void AttachToBrowser(IWebBrowser2* browser) {
   id.object_key = key;
 
   std::wstringstream ss;
-  ss << L"DISCOVERED hwnd=" << id.hwnd << L" pid=" << id.pid << L" arch=" << id.arch
+  ss << L"hwnd=" << id.hwnd << L" pid=" << id.pid << L" arch=" << id.arch
      << L" exe=\"" << id.exe_path << L"\" isIexplore=" << (IsIexploreExe(exe) ? L"true" : L"false")
      << L" key=\"" << key << L"\"";
-  LogLine(ss.str());
+  LogLine(L"discovery", L"IE_WINDOW_CANDIDATE", ss.str());
 
-  if (!IsIexploreExe(exe)) return; // not genuine IE
+  if (!IsIexploreExe(exe)) return;
+
+  LogLine(L"attach", L"BROWSER_INTERFACE_ACQUIRED", L"key=\"" + key + L"\"");
 
   IConnectionPointContainer* cpc = nullptr;
   HRESULT hr = browser->QueryInterface(IID_IConnectionPointContainer, (void**)&cpc);
   if (FAILED(hr) || !cpc) {
-    LogLine(L"ATTACH_FAIL stage=QI_IConnectionPointContainer hr=" + HrStr(hr) + L" key=\"" + key + L"\"");
+    LogLine(L"attach", L"FIND_CONNECTION_POINT_FAILED", L"stage=QI_IConnectionPointContainer hr=" + HrStr(hr) + L" key=\"" + key + L"\"");
     return;
   }
   IConnectionPoint* cp = nullptr;
   hr = cpc->FindConnectionPoint(DIID_DWebBrowserEvents2, &cp);
   cpc->Release();
   if (FAILED(hr) || !cp) {
-    LogLine(L"ATTACH_FAIL stage=FindConnectionPoint hr=" + HrStr(hr) + L" key=\"" + key + L"\"");
+    LogLine(L"attach", L"FIND_CONNECTION_POINT_FAILED", L"stage=FindConnectionPoint hr=" + HrStr(hr) + L" key=\"" + key + L"\"");
     return;
   }
+  LogLine(L"attach", L"CONNECTION_POINT_FOUND", L"key=\"" + key + L"\"");
 
   SinkCallbacks cb;
   cb.on_event = [id, key](const std::wstring& event, IDispatch*, DISPPARAMS* params) {
@@ -232,19 +252,21 @@ void AttachToBrowser(IWebBrowser2* browser) {
     if (params) {
       // DWebBrowserEvents2 parameters are in reverse order.
       if (event == L"BeforeNavigate2" && params->cArgs >= 6) {
-        // reverse: [0]=Cancel, [1]=Headers, [2]=PostData, [3]=TargetFrameName, [4]=URL, [5]=pDisp
+        // reverse: [0]=Cancel [1]=Headers [2]=PostData [3]=TargetFrameName [4]=URL [5]=pDisp
         url = VarToString(params->rgvarg[4]);
         frame = VarToString(params->rgvarg[3]);
       } else if ((event == L"NavigateComplete2" || event == L"DocumentComplete") && params->cArgs >= 2) {
-        // reverse: [0]=URL, [1]=pDisp
+        // reverse: [0]=URL [1]=pDisp
         url = VarToString(params->rgvarg[0]);
       } else if (event == L"NewWindow3" && params->cArgs >= 5) {
-        // reverse: [0]=bstrUrlContext, [1]=bstrUrl, [2]=dwFlags, [3]=Cancel, [4]=ppDisp
+        // reverse: [0]=bstrUrlContext [1]=bstrUrl [2]=dwFlags [3]=ppDisp? [4]=Cancel? (doc varies)
+        // safer: bstrUrl is usually rgvarg[3] in reverse for NewWindow3; capture multiple
         url = VarToString(params->rgvarg[3]);
+        if (url.empty()) url = VarToString(params->rgvarg[1]);
         if (params->rgvarg[2].vt == VT_I4) flags = params->rgvarg[2].lVal;
         else if (params->rgvarg[2].vt == VT_UI4) flags = static_cast<long>(params->rgvarg[2].ulVal);
       } else if (event == L"NavigateError" && params->cArgs >= 5) {
-        // reverse: [0]=Cancel, [1]=Frame, [2]=StatusCode, [3]=URL, [4]=pDisp
+        // reverse: [0]=Cancel [1]=Frame [2]=StatusCode [3]=URL [4]=pDisp
         url = VarToString(params->rgvarg[1]);
         frame = VarToString(params->rgvarg[3]);
       } else if (event == L"OnQuit") {
@@ -253,15 +275,16 @@ void AttachToBrowser(IWebBrowser2* browser) {
     }
     LogEvent(id, event, url, frame, flags);
     if (event == L"OnQuit") {
-      LogLine(L"ONQUIT_OBSERVED key=\"" + key + L"\"");
+      LogLine(L"event", L"ONQUIT_OBSERVED", L"key=\"" + key + L"\"");
     }
   };
 
   BrowserEventSink* sink = new BrowserEventSink(std::move(cb)); // refcount 1
   DWORD cookie = 0;
+  LogLine(L"attach", L"EVENT_ADVISE_BEGIN", L"key=\"" + key + L"\"");
   hr = cp->Advise(sink, &cookie);
   if (FAILED(hr)) {
-    LogLine(L"ATTACH_FAIL stage=Advise hr=" + HrStr(hr) + L" key=\"" + key + L"\"");
+    LogLine(L"attach", L"ADVISE_FAILED", L"hr=" + HrStr(hr) + L" key=\"" + key + L"\"");
     sink->Release();
     cp->Release();
     return;
@@ -276,36 +299,63 @@ void AttachToBrowser(IWebBrowser2* browser) {
   a.advised = true;
   {
     std::lock_guard<std::mutex> lock(g_mu);
+    if (g_attachments.count(key)) {
+      // race: someone attached meanwhile
+      g_mu.unlock();
+      cp->Unadvise(cookie);
+      cp->Release();
+      browser->Release();
+      sink->Release();
+      g_mu.lock();
+      return;
+    }
     g_attachments[key] = a;
   }
-  LogLine(L"ATTACHED key=\"" + key + L"\" cookie=" + std::to_wstring(cookie) + L" hwnd=" + std::to_wstring(id.hwnd) + L" pid=" + std::to_wstring(id.pid));
+  ++g_attachCount;
+  LogLine(L"attach", L"EVENT_ADVISE_SUCCESS", L"cookie=" + std::to_wstring(cookie) + L" key=\"" + key + L"\"");
   sink->Release(); // CP holds its own ref
 }
 
 void ScanShellWindows() {
+  unsigned long long scanNo = ++g_scanCount;
+  LogLine(L"scan", L"ENUM_SCAN_BEGIN", L"scan=" + std::to_wstring(scanNo));
+
   IShellWindows* spWindows = nullptr;
   HRESULT hr = CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_IShellWindows, (void**)&spWindows);
   if (FAILED(hr) || !spWindows) {
-    LogLine(L"ENUM_FAIL stage=CoCreateInstance(CLSID_ShellWindows) hr=" + HrStr(hr));
+    LogLine(L"scan", L"SHELLWINDOWS_CREATE_FAILED", L"hr=" + HrStr(hr));
+    LogLine(L"scan", L"ENUM_SCAN_COMPLETE", L"scan=" + std::to_wstring(scanNo) + L" result=error");
     return;
   }
+  LogLine(L"scan", L"SHELLWINDOWS_CREATE_SUCCESS", L"");
+
   long count = 0;
   hr = spWindows->get_Count(&count);
   if (FAILED(hr)) {
-    LogLine(L"ENUM_FAIL stage=get_Count hr=" + HrStr(hr));
+    LogLine(L"scan", L"ENUMERATION_FAILED", L"stage=get_Count hr=" + HrStr(hr));
     spWindows->Release();
+    LogLine(L"scan", L"ENUM_SCAN_COMPLETE", L"scan=" + std::to_wstring(scanNo) + L" result=error");
     return;
   }
-  LogLine(L"ENUM_SCAN shell_window_count=" + std::to_wstring(count));
+  LogLine(L"scan", L"SHELLWINDOWS_COUNT", L"count=" + std::to_wstring(count));
+
   for (long i = 0; i < count; ++i) {
     VARIANT vi; VariantInit(&vi); vi.vt = VT_I4; vi.lVal = i;
     IDispatch* disp = nullptr;
     hr = spWindows->Item(vi, &disp);
-    if (FAILED(hr) || !disp) continue;
+    if (FAILED(hr) || !disp) {
+      LogLine(L"scan", L"ENUM_ITEM_FAILED", L"index=" + std::to_wstring(i) + L" hr=" + HrStr(hr));
+      VariantClear(&vi);
+      continue;
+    }
     IWebBrowser2* browser = nullptr;
     hr = disp->QueryInterface(IID_IWebBrowser2, (void**)&browser);
     disp->Release();
-    if (FAILED(hr) || !browser) continue;
+    VariantClear(&vi);
+    if (FAILED(hr) || !browser) {
+      LogLine(L"scan", L"QUERY_IWEBBROWSER_FAILED", L"index=" + std::to_wstring(i) + L" hr=" + HrStr(hr));
+      continue;
+    }
     AttachToBrowser(browser);
     browser->Release();
   }
@@ -321,6 +371,16 @@ void ScanShellWindows() {
     }
   }
   for (auto& k : dead) Detach(k, L"hwnd_gone");
+
+  LogLine(L"scan", L"ENUM_SCAN_COMPLETE", L"scan=" + std::to_wstring(scanNo) + L" attached=" + std::to_wstring(g_attachments.size()));
+}
+
+void LogHeartbeat() {
+  size_t attached = 0;
+  { std::lock_guard<std::mutex> lock(g_mu); attached = g_attachments.size(); }
+  LogLine(L"agent", L"HEARTBEAT", L"scans=" + std::to_wstring(g_scanCount.load()) +
+      L" attached=" + std::to_wstring(attached) +
+      L" events=" + std::to_wstring(g_eventCount.load()));
 }
 
 } // namespace
@@ -328,32 +388,56 @@ void ScanShellWindows() {
 
 int wmain(int argc, wchar_t** argv) {
   using namespace ie_reborn::i94;
+  g_pid = GetCurrentProcessId();
   std::wstring logPath = L"i94_agent.log";
+  DWORD maxMs = 0;
+  DWORD scanIntervalMs = 1000;
   for (int i = 1; i < argc; ++i) {
     if (wcscmp(argv[i], L"--log") == 0 && i + 1 < argc) { logPath = argv[++i]; }
+    else if (wcscmp(argv[i], L"--duration-ms") == 0 && i + 1 < argc) { maxMs = static_cast<DWORD>(_wtoi(argv[++i])); }
+    else if (wcscmp(argv[i], L"--scan-ms") == 0 && i + 1 < argc) { scanIntervalMs = static_cast<DWORD>(_wtoi(argv[++i])); if (scanIntervalMs < 250) scanIntervalMs = 250; }
   }
   g_log.open(logPath, std::ios::out | std::ios::app);
-  HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  LogLine(L"START agent_arch=" + ArchOfSelf() + L" CoInitializeEx=" + HrStr(hr) + L" log=\"" + logPath + L"\"");
-  if (FAILED(hr)) return 2;
+  LogLine(L"agent", L"AGENT_START", L"log=\"" + logPath + L"\" scan_ms=" + std::to_wstring(scanIntervalMs) + L" duration_ms=" + std::to_wstring(maxMs));
+  LogLine(L"agent", L"PROCESS_IDENTITY", L"exe_arch=" + ArchOfSelf());
 
-  // Initial scan + periodic scan
-  ScanShellWindows();
-  UINT_PTR timer = SetTimer(nullptr, 1, 1000, nullptr);
-  MSG msg;
-  bool running = true;
-  auto start = GetTickCount64();
-  DWORD maxMs = 0;
-  for (int i = 1; i < argc; ++i) {
-    if (wcscmp(argv[i], L"--duration-ms") == 0 && i + 1 < argc) { maxMs = static_cast<DWORD>(_wtoi(argv[++i])); }
+  LogLine(L"com", L"COM_INITIALIZE_BEGIN", L"model=STA");
+  HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (FAILED(hr)) {
+    LogLine(L"com", L"COM_INITIALIZE_FAILED", L"hr=" + HrStr(hr));
+    if (g_log.is_open()) g_log.close();
+    return 2;
   }
-  while (running && GetMessageW(&msg, nullptr, 0, 0) > 0) {
-    if (msg.message == WM_TIMER && msg.wParam == 1) {
+  LogLine(L"com", L"COM_INITIALIZE_SUCCESS", L"hr=" + HrStr(hr));
+
+  // Initial scan (zero windows is normal).
+  ScanShellWindows();
+  LogLine(L"agent", L"MESSAGE_LOOP_START", L"");
+
+  UINT_PTR timer = SetTimer(nullptr, 0, scanIntervalMs, nullptr);
+  if (timer == 0) {
+    LogLine(L"agent", L"TIMER_CREATE_FAILED", L"GetLastError=" + std::to_wstring(GetLastError()));
+  } else {
+    LogLine(L"agent", L"TIMER_CREATED", L"timer_id=" + std::to_wstring(static_cast<unsigned long long>(timer)) + L" interval_ms=" + std::to_wstring(scanIntervalMs));
+  }
+
+  MSG msg;
+  auto start = GetTickCount64();
+  ULONGLONG lastHeartbeat = start;
+  while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    if (msg.message == WM_TIMER && msg.hwnd == nullptr && msg.wParam == timer) {
       ScanShellWindows();
-      if (maxMs > 0 && (GetTickCount64() - start) >= maxMs) {
-        LogLine(L"STOP reason=duration_elapsed");
+      ULONGLONG now = GetTickCount64();
+      if (now - lastHeartbeat >= 5000) {
+        LogHeartbeat();
+        lastHeartbeat = now;
+      }
+      if (maxMs > 0 && (now - start) >= maxMs) {
+        LogLine(L"agent", L"AGENT_SHUTDOWN", L"reason=duration_elapsed");
         PostQuitMessage(0);
       }
+    } else if (msg.message == WM_QUIT) {
+      break;
     }
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
@@ -363,14 +447,10 @@ int wmain(int argc, wchar_t** argv) {
   // cleanup
   std::vector<std::wstring> keys;
   { std::lock_guard<std::mutex> lock(g_mu); for (auto& kv : g_attachments) keys.push_back(kv.first); }
+  LogLine(L"agent", L"AGENT_SHUTDOWN", L"cleanup_attachments=" + std::to_wstring(keys.size()));
   for (auto& k : keys) Detach(k, L"shutdown");
   CoUninitialize();
-  LogLine(L"EXIT");
+  LogLine(L"agent", L"AGENT_EXIT", L"scans=" + std::to_wstring(g_scanCount.load()) + L" events=" + std::to_wstring(g_eventCount.load()));
   if (g_log.is_open()) g_log.close();
   return 0;
 }
-
-
-
-
-
