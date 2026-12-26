@@ -1077,3 +1077,42 @@ Reports: `Development/Phase753I942/reports/X1_FINAL_ACCEPTANCE_REPORT.md`, `Deve
 - **Outcome B — Core COM integration proven, secondary validation incomplete.** Not Outcome A.
 
 Reports/evidence: `Development/Phase753I942/reports/X1_FINAL_ACCEPTANCE_REPORT.md`, `Development/Phase753I942/reports/I942_EVIDENCE_INDEX.md`, `Development/Phase753I942/Rerun/51952900712/*` (`phase75-ie-integration`).
+
+## 66. Phase 7.5.3I.9.5 - ReB0rn Integration Agent and Authenticated IPC Integration (Stage 1, 2026-12-26)
+
+**Status: STAGE 1 PREPARED / IMPLEMENTED. Runtime NOT executed (no separate authorization). Outcome E (prep/inconclusive runtime).**
+
+- Preserved: Sections 1-65 unchanged. No registry/security/account changes. No CEF rendering changes.
+
+### Previous evidence (X1)
+- Run 51952900712 (I.9.4.2, Outcome B): genuine IE COM integration proven (discovery, IWebBrowser2, DWebBrowserEvents2 Advise, correct BeforeNavigate2 URL, NC2/DC, multi-window, restart, x86+x64). Standard-user NOT proven (admin runner).
+
+### Existing IPC/auth reused (no new protocol)
+- Reused `Development/Phase75` IPC: `IpcServer/Client/Auth/Crypto/Identity/Protocol/Bootstrap/NamedPipe`, `CefHostIpcBridge`, `NavigationRouter`. CNG HMAC-SHA256, DPAPI bootstrap, OS identity checks, nonce/session/message validation, replay/duplicate/expiry/size/URL validation, no unauthenticated fallback.
+
+### Integration implemented (Stage 1)
+- `RebornIeIntegrationAgentI95` (`Development/Phase753I95/src/RebornIeIntegrationAgentI95.cpp`): captures genuine IE DWebBrowserEvents2, normalizes events, enqueues bounded queue (512, explicit drop log), forwards BeforeNavigate as authenticated `NavigationRequest` via existing `IpcClient`/bootstrap; COM STA not blocked by pipe I/O. Reconnect on disconnect. URL diagnostics redact query/fragment/userinfo.
+- `IpcHostSmoke` + `LoggingBridge` (`Development/Phase753I95/src/*`): existing `IpcServer` + `CefHostIpcBridge` + `NavigationRouter`; logs received/authenticated/validated/accepted.
+- Minimal explicit bridge extension: `CefHostIpcBridge` opt-in `allow_external_ticket_creation` for authenticated external-agent requests (agent has no pre-created router ticket). Default mode unchanged for existing BHO/host path.
+- New test: `Development/Phase75/tests/external_agent_ipc_tests.cpp` (external-agent-style authenticated nav -> router accepted; two browser instances).
+
+### Topology
+- Genuine IE -> ReB0rn Integration Agent (per-user) -> bounded queue -> existing authenticated named pipe -> IpcServer/bridge -> NavigationRouter. No registry, no injection, no security weakening.
+
+### Build/tests (Stage 1)
+- `Development/Phase753I95/scripts/Stage1Validation.ps1`: PASS
+- `Development/Phase753I9/scripts/I9InvariantTests.ps1`: PASS
+- `Development/Phase753I6/scripts/HklmBhoExperiment.Tests.ps1`: 8/8 PASS
+- MSVC x86/x64 builds and existing IPC auth/navigation tests: NOT run locally (no MSVC); workflow prepared to build+run.
+
+### Gated runtime workflow (NOT dispatched)
+- `Development/Phase753I95/workflows/phase753i95-authenticated-ipc-runtime.yml` (gate `YES_AUTHORIZE_PHASE753I95_AUTHENTICATED_IPC_RUNTIME_DISPOSABLE`). Build+unit tests always; runtime only on exact authorization. No registry/security/account changes.
+
+### Limits/blockers
+- Runtime not executed. Standard-user proof unavailable on admin GH Actions runner.
+- Only BeforeNavigate forwarded over current protocol; NC2/DC/OnQuit logged locally (protocol extension needed for typed forwarding).
+- Do not claim CEF rendering inside genuine IE.
+
+### Reports / commits
+- Reports: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
+- Feature commit: `phase75-ie-integration` `5ae2826`.
