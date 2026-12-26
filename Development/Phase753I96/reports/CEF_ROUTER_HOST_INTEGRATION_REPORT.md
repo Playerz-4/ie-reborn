@@ -109,3 +109,10 @@
 - x64: same failure.
 - Root cause: smoke test called `ExecuteSubprocessIfNeeded()` on a throwaway `CefRuntime` instance but called `Initialize()` on `RebornCefHostRuntime`'s internal runtime (which had not been marked subprocess-checked). Same latent pattern existed in host main.
 - Correction: added `RebornCefHostRuntime::ExecuteSubprocessIfNeeded()` delegating to internal runtime; smoke test and host main now call it on the actual runtime instance.
+
+### Rerun result (CI run 51987510911, commit ad9d327)
+- x86/x64: configure PASS, build PASS, bridge tests PASS, bootstrap exe present.
+- Runtime regression: **FAIL (exit code -1073741819 / 0xC0000005 access violation)** on both arches during CEF startup (before test output). Logs show repeated `Network service crashed or was terminated, restarting service` and GPU cache file-lock errors; no `init_ok`/test PASS lines emitted.
+- Smoke: skipped (regression step failed).
+- Artifacts uploaded (logs/outcomes/manifests present).
+- Classification impact: compile/packaging fixes verified; runtime regression/smoke not verified due CEF startup crash in CI (not a compile failure; not a proven regression of the I.9.6 routing/ownership logic).
