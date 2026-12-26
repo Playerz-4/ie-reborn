@@ -59,8 +59,8 @@ int main(){
   EXPECT(router->TicketCount() >= 2);
 
   // Test D: duplicate same session/browser/correlation ticket is rejected.
-  IpcMessage dup=navA; dup.message_id=NewMessageId(); bool gotDup=false; IpcMessage ackDup;
-  // need to listen on A again; simplest: send and check processed count doesn't grow
+  IpcMessage dup=navA; dup.message_id=NewMessageId();
+  // duplicate of same session/browser/correlation: send and ensure processed count doesn't grow
   size_t before = host.ProcessedRequestsForTest();
   EXPECT(clientA.SendAsync(dup));
   SleepMs(200);
@@ -68,7 +68,6 @@ int main(){
 
   // Test D2: different correlation id same browser is accepted (legitimate separate request).
   IpcMessage navA2=navA; navA2.message_id=NewMessageId(); navA2.ticket_id=2; navA2.payload="https://example.com/a2";
-  bool gotA2=false; IpcMessage ackA2;
   // use a fresh client to observe ack simply
   IpcClient clientA2(pipe);
   IpcMessage ackA2b; bool gotA2b=false;
@@ -98,3 +97,4 @@ int main(){
   std::cout << "external_agent_ipc_regression_tests: " << (g_failures==0?"PASS":"FAIL") << " ("<<g_checks<<" checks, "<<g_failures<<" failures)\n";
   return g_failures==0?0:1;
 }
+
