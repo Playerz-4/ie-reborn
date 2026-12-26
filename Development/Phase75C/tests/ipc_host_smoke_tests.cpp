@@ -89,6 +89,16 @@ std::string ReplyStatus(const std::optional<phase75::ipc::IpcMessage>& r) {
   return "<bad-payload>";
 }
 
+void CompleteAllRouterTickets(phase75::NavigationRouter& router) {
+  for (uint64_t id = 1; id < 200000; ++id) {
+    auto t = router.Get(id);
+    if (!t.has_value()) continue;
+    if (t->state == phase75::TicketState::kRouted || t->state == phase75::TicketState::kStarted) {
+      (void)router.Complete(id);
+    }
+  }
+}
+
 int RunRuntimeRegression(phase75c::RebornCefHostRuntime& runtime) {
   TestCtx t;
   std::cout << "RUNTIME_REGRESSION_START\n";
@@ -112,6 +122,7 @@ int RunRuntimeRegression(phase75c::RebornCefHostRuntime& runtime) {
   auto s1 = runtime.HandleNavigationRequest(MakeNavReq(browser_id, 111, "about:blank", 100), 100, &r1);
   t.Check("external first request accepted", s1.ok && IsAccepted(r1), ReplyStatus(r1));
   size_t tickets_after_first = runtime.Router().TicketCount();
+  CompleteAllRouterTickets(runtime.Router());
 
   // Pass a router-existing ticket id as client correlation id in external mode.
   // It must NOT be treated as existing internal ticket; host creates a new router ticket.
@@ -124,6 +135,7 @@ int RunRuntimeRegression(phase75c::RebornCefHostRuntime& runtime) {
   t.Check("external mode does not treat router-existing ticket as internal provenance (accepted as correlation)", s2.ok && IsAccepted(r2), ReplyStatus(r2));
   t.Check("external mode created new host router ticket", runtime.Router().TicketCount() >= tickets_after_first + 1);
   t.Check("external ack preserves client correlation ticket id", r2.has_value() && r2->ticket_id == existing_router_ticket);
+  CompleteAllRouterTickets(runtime.Router());
 
   // --- Duplicate reservation (same session/browser/client ticket) ---
   std::optional<phase75::ipc::IpcMessage> dup;
@@ -131,6 +143,7 @@ int RunRuntimeRegression(phase75c::RebornCefHostRuntime& runtime) {
   t.Check("duplicate correlation rejected", sdup.ok && IsRejected(dup), ReplyStatus(dup));
 
   // --- Concurrent duplicate reservation ---
+  CompleteAllRouterTickets(runtime.Router());
   {
     std::atomic<int> accepted_count{0};
     std::atomic<int> rejected_count{0};
@@ -149,6 +162,7 @@ int RunRuntimeRegression(phase75c::RebornCefHostRuntime& runtime) {
     t.Check("concurrent duplicate: exactly one accepted", accepted_count.load() == 1, "accepted=" + std::to_string(accepted_count.load()) + " rejected=" + std::to_string(rejected_count.load()));
     t.Check("concurrent duplicate: one rejected", rejected_count.load() == 1);
   }
+  CompleteAllRouterTickets(runtime.Router());
 
   // --- Mapping isolation / session ownership ---
   std::optional<phase75::ipc::IpcMessage> r_other;
@@ -189,6 +203,7 @@ int RunRuntimeRegression(phase75c::RebornCefHostRuntime& runtime) {
   }
 
   // --- Internal/BHO compatibility path (explicit provenance by session ownership, not router existence alone) ---
+  CompleteAllRouterTickets(runtime.Router());
   runtime.SetTicketProvenanceForTest(phase75c::TicketProvenanceMode::kInternalBho);
   // Create an internal router ticket (as BHO would) and then present it.
   phase75::NavigationEvent ev;
@@ -278,30 +293,37 @@ int RunIpcHostSmoke(phase75c::RebornCefHostRuntime& runtime) {
   std::string client_err;
   phase75::ipc::IpcClient client(runtime.PipeName(), 3000, 3000);
   if (client.Connect(runtime.Server()->ProtectedKeyForTest())) {
+    std::cout << "client_connected=1 session_id=" << client.SessionId() << "\n";
     phase75::ipc::IpcMessage reg;
     reg.type = phase75::ipc::MessageType::kBrowserInstance;
     reg.message_id = phase75::ipc::NewMessageId();
     reg.session_id = client.SessionId();
     reg.browser_instance_id = static_cast<uint32_t>(runtime.InitialBrowserId());
     reg.payload = "standalone";
-    client.SendAsync(reg);
+    const bool reg_sent = client.SendAsync(reg);
+    std::cout << "reg_sent=" << (reg_sent ? "1" : "0") << " connected=" << (client.IsConnected() ? "1" : "0") << "\n";
     phase75::ipc::IpcMessage nav;
     nav.type = phase75::ipc::MessageType::kNavigationRequest;
     nav.message_id = phase75::ipc::NewMessageId();
     nav.session_id = client.SessionId();
-    nav.ticket_id = 0;
+    nav.ticket_id = 99001; // non-zero client correlation ticket (required by protocol validation)
     nav.browser_instance_id = static_cast<uint32_t>(runtime.InitialBrowserId());
     nav.payload = "about:blank";
+    std::string nav_validate;
+    const bool nav_valid = phase75::ipc::ValidateMessage(nav, &nav_validate);
+    std::cout << "nav_valid=" << (nav_valid ? "1" : "0") << " nav_validate=" << nav_validate << "\n";
     if (client.SendAsync(nav)) {
       phase75::ipc::IpcMessage resp;
       if (client.WaitForResponse(nav.message_id, &resp, 5000)) {
         client_ok = (resp.type == phase75::ipc::MessageType::kNavigationAccepted);
-        if (!client_ok) client_err = "unexpected response type";
+        if (!client_ok) client_err = "unexpected response type=" + std::to_string(static_cast<int>(resp.type));
       } else {
-        client_err = "no response";
+        client_err = "no response (connected=" + std::string(client.IsConnected() ? "1" : "0") + ")";
       }
     } else {
-      client_err = "send failed";
+      client_err = "send failed (connected=" + std::string(client.IsConnected() ? "1" : "0") +
+                    " session=" + std::to_string(client.SessionId()) +
+                    " msg_session=" + std::to_string(nav.session_id) + ")";
     }
     client.Disconnect();
   } else {
@@ -309,6 +331,7 @@ int RunIpcHostSmoke(phase75c::RebornCefHostRuntime& runtime) {
   }
 
   std::cout << "client_ok=" << (client_ok ? "1" : "0") << " err=" << client_err << "\n";
+  std::cout << "server_last_error=" << (runtime.Server() ? runtime.Server()->LastErrorForTest() : "<no-server>") << "\n";
   std::cout << "router_tickets=" << runtime.Router().TicketCount() << "\n";
   std::cout << "initial_browser_id=" << runtime.InitialBrowserId() << "\n";
   runtime.RunMessageLoopFor(500);
