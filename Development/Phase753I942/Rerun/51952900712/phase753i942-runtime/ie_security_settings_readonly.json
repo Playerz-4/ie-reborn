@@ -1,0 +1,45 @@
+{
+  "HKCU:\\Software\\Microsoft\\Internet Explorer\\Main": {
+    "Anchor Underline": "yes",
+    "Cache_Update_Frequency": "yes",
+    "Disable Script Debugger": "yes",
+    "DisableScriptDebuggerIE": "yes",
+    "Display Inline Images": "yes",
+    "Do404Search": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "Local Page": "%11%\\blank.htm",
+    "Save_Session_History_On_Exit": "no",
+    "Search Page": "http://go.microsoft.com/fwlink/?LinkId=54896",
+    "Show_FullURL": "no",
+    "Show_StatusBar": "yes",
+    "Show_ToolBar": "yes",
+    "Show_URLinStatusBar": "yes",
+    "Show_URLToolBar": "yes",
+    "Use_DlgBox_Colors": "yes",
+    "UseClearType": "no",
+    "XMLHTTP": 1,
+    "Enable Browser Extensions": "yes",
+    "Play_Background_Sounds": "yes",
+    "Play_Animations": "yes",
+    "Start Page": "http://go.microsoft.com/fwlink/p/?LinkId=255141",
+    "ImageStoreRandomFolder": "37bcck9"
+  },
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\\Zones\\3": {
+    "2001": 0,
+    "2004": 0,
+    "(default)": "",
+    "DisplayName": "Internet",
+    "PMDisplayName": "Internet [Protected Mode]",
+    "Description": "This zone contains all Web sites you haven't placed in other zones",
+    "Icon": "inetcpl.cpl#001313",
+    "LowIcon": "inetcpl.cpl#005425",
+    "CurrentLevel": 70912,
+    "Flags": 1,
+    "1200": 0,
+    "1400": 0
+  }
+}

@@ -1,0 +1,33 @@
+start=2026-12-26T13:15:41.6416223+00:00
+x64_case_a_agent_started pid=5992
+x64_case_a_alive_before_ie=True
+x64_ie_started pid=2532
+x64_case_a_blank=navigated url=about:blank
+x64_case_a_loopback=navigated url=http://127.0.0.1:31337/
+x64_case_a_example=navigated url=https://example.com/
+x64_ie2_started pid=6476
+x64_second_navigated
+x64_first_window_quit
+x64_after_close=navigated url=http://127.0.0.1:31337/?after_close=1
+x64_ie_closed
+x64_ie_restarted pid=7992
+x64_after_restart=navigated url=http://127.0.0.1:31337/?restart=1
+x64_case_a_killed=true
+x64_case_a_exit=-1
+x64_case_b_ie_started pid=7592
+x64_case_b_agent_started pid=6152
+x64_case_b_nav=navigated url=http://127.0.0.1:31337/?case=b
+x64_case_b_killed=true
+x64_case_b_exit=-1
+x86_case_a_agent_started pid=8088
+x86_case_a_alive_before_ie=True
+x86_test_ie_started pid=3224
+x86_case_a_loopback=navigated url=http://127.0.0.1:31337/?x86=1
+x86_case_a_example=navigated url=https://example.com/
+x86_case_a_killed=true
+x86_case_a_exit=-1
+x86_case_b_ie_started pid=6764
+x86_case_b_agent_started pid=6376
+x86_case_b_nav=navigated url=http://127.0.0.1:31337/?x86b=1
+x86_case_b_killed=true
+x86_case_b_exit=-1

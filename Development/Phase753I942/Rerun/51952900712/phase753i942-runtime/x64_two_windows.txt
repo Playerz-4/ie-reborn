@@ -1,0 +1,2 @@
+C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE|131594|https://example.com/
+C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE|131780|about:blank
