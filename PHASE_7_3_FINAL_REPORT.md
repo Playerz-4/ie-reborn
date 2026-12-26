@@ -1145,3 +1145,32 @@ Reports/evidence: `Development/Phase753I942/reports/X1_FINAL_ACCEPTANCE_REPORT.m
 - **Outcome C — Partial.** Authenticated IPC/session proven; end-to-end navigation delivery to router not demonstrated. Synthetic external-agent IPC test passed in CI, but not genuine IE runtime proof.
 
 Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md`, `Development/Phase753I95/Rerun/51963712893/*` (`phase75-ie-integration`).
+
+## 68. Phase 7.5.3I.9.5 - genuine navigation-delivery gap closure rerun (authorized, 2026-12-26)
+
+**Status: RUNTIME EXECUTED. Core chain PASS (Case A + reconnect + x86). Overall matrix PARTIAL due one identified/fixed bridge bug (Case B).**
+
+- Preserved: Sections 1-67 unchanged. No registry/security/account changes. No CEF rendering.
+
+### What changed / why old trigger failed
+- Old trigger (run 51963712893) failed at workflow navigation step (`no_ie_window`) despite genuine IE present/advised; no BeforeNavigate2 fired. Fixed workflow to serve deterministic local loopback page, wait for `EVENT_ADVISE_SUCCESS`, and drive genuine IE via retrying ShellWindows COM `Navigate2` with unique nav IDs/bounded timeouts (`11f97b4`, `1a956dd`).
+
+### Final run
+- https://github.com/Playerz-4/ie-reborn/actions/runs/51968874595 (success). Auth `YES_AUTHORIZE_PHASE753I95_AUTHENTICATED_IPC_RUNTIME_DISPOSABLE`. Ref `phase75-ie-integration` @ `1a956dd`.
+- Builds/tests PASS x64+x86: Phase75IpcAuthTests, Phase75IpcNavigationTests, Phase75ExternalAgentIpcTests, Stage1/I9/I6 validations.
+
+### End-to-end chain evidence (PROVEN)
+- **Case A (x64, agent before IE, 2 windows):** agent pid 2132 session 5587682960793015706. Genuine IE `iexplore.exe` PID 6396 HWND 131552 advised. BeforeNavigate2 seq=1 url `http://127.0.0.1:31337/nav?case=A&id=caseA-20261226153716-bcc6e8d2` received/normalized -> IPC send/ACK type=5 ticket=1 -> host RECEIVED/AUTHENTICATED/VALIDATED -> ROUTER_EVENT_ACCEPTED browser=131552 ticket=1. Seq=2 (same window) and seq=3 (second HWND 131768, browser 131768) also accepted.
+- **Reconnect (x64, after host restart):** new session 2136576344527705038 pid 6348; genuine IE PID 8308 HWND 262296; BeforeNavigate2 -> IPC send/ack type=5 -> host authenticated/validated/ROUTER_EVENT_ACCEPTED.
+- **x86 agent:** session 6114291523870447018 pid 5032 (arch x86); genuine IE PID 8280 HWND 263046; BeforeNavigate2 -> IPC send/ack type=5 -> host authenticated/validated/ROUTER_EVENT_ACCEPTED.
+
+### Case B anomaly (real bridge bug, fixed not rerun)
+- IE-before-agent case: BeforeNavigate2 received/sent (session 14833628557968880274, browser 262946 ticket=1) but host returned ROUTER_EVENT_REJECTED (ack type=6). Cause: external-ticket mode reused client ticket_id for router lookup and collided with Case A router ticket 1. Fix committed: `CefHostIpcBridge` external mode now always creates host-owned router ticket (`c69263b`), not runtime-rerun.
+
+### Standard-user
+- NOT PROVEN (`runnervm4wwbs\runneradmin`, admin=True). No account/policy changes.
+
+### Outcome
+- **Core gap closed (evidence-proven):** genuine IE navigation -> BeforeNavigate2 -> Integration Agent -> authenticated IPC -> IpcServer/CefHostIpcBridge -> NavigationRouter explicit acceptance. **Overall matrix: PARTIAL** pending rerun of Case B with fix.
+
+Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md`, `Development/Phase753I95/Rerun/51968874595/*` (`phase75-ie-integration` `a197993`).
