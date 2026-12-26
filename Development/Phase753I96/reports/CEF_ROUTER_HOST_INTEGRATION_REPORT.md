@@ -116,3 +116,12 @@
 - Smoke: skipped (regression step failed).
 - Artifacts uploaded (logs/outcomes/manifests present).
 - Classification impact: compile/packaging fixes verified; runtime regression/smoke not verified due CEF startup crash in CI (not a compile failure; not a proven regression of the I.9.6 routing/ownership logic).
+
+## 2026-12-27 addendum: CEF 156 subprocess dispatch investigation (PARTIAL)
+
+- Scope: controlled Phase75C bootstrap host only. No genuine IE-to-CEF runtime experiment dispatched.
+- Evidence (run 51999280975, x86/x64): runtime regression reached CefInitialize_BEGIN/CefInitialize_DONE ok=1, IPC start, browser creation request, RUN_RUNTIME_REGRESSION_BEGIN, then repeated Network service crashed or was terminated, restarting service and AV 0xC0000005. Diag showed many RUNWINMAIN_START entries reaching only sandbox_info=present (no CONFIGURE_BEGIN/subprocess-check markers) and only browser-process CefExecuteProcess_DONE has_type_arg=0 markers in captured stdout; no has_type_arg=1 subprocess markers were captured in stdout/diag.
+- Root-cause hypothesis supported by code+evidence: RunWinMain (host + smoke DLL) performed runtime/config/IPC crypto RNG setup before CefExecuteProcess. CEF bootstrap contract requires subprocess dispatch as early as possible (CefExecuteProcess first; see official cefsimple bootstrap pattern). Sandboxed CEF subprocesses entering DLL pre-dispatch work crashed before reaching CefExecuteProcess, causing subprocess crash/restart loops and eventual browser-process AV.
+- Correction (minimal): added CefRuntime::EarlyExecuteSubprocessIfNeeded() static early dispatch with process-wide cached result; moved subprocess dispatch to the very first step in both bootstrap DLL RunWinMain entrypoints (before config/crypto/runtime construction). Kept fork-storm guard and diagnostics (diagnostics moved after CefExecuteProcess to avoid pre-dispatch work).
+- Regression/CI changes: added --subprocess-dispatch-probe (browser-process early-dispatch path through real bootstrap exe), workflow subprocess-dispatch evidence check from diag, manifest/final-gate entries. Runtime regression/smoke still required to exit 0.
+- Status: PARTIAL pending CI confirmation of run with this fix. Do not claim Level 2/Level 3/standard-user proof.

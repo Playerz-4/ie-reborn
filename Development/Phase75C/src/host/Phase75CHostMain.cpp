@@ -30,13 +30,23 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
                                                int nCmdShow,
                                                void* sandbox_info,
                                                cef_version_info_t* /*version_info*/) {
-  int argc = 0;
-  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  // CEF bootstrap contract: subprocess dispatch must happen before any other
+  // application logic.
   if (!sandbox_info) {
-    std::cerr << "ERROR: sandbox_info is null (sandbox required)\n";
-    if (argv) LocalFree(argv);
     return 2;
   }
+  phase73e::LifecycleResult early = phase73e::CefRuntime::EarlyExecuteSubprocessIfNeeded(sandbox_info);
+  if (!early.ok) {
+    std::cerr << "SUBPROCESS_FAIL: " << early.message << "\n";
+    return 4;
+  }
+  if (early.cef_exit_code >= 0) {
+    return early.cef_exit_code;
+  }
+
+  // Browser process only below.
+  int argc = 0;
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 
   phase75c::RebornCefHostRuntime runtime;
   phase75c::RuntimeConfig cfg;
@@ -50,7 +60,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   auto configured = runtime.Configure(cfg);
   if (!configured.ok) { std::cerr << "CONFIG_FAIL: " << configured.message << "\n"; if (argv) LocalFree(argv); return 3; }
 
-  // CEF subprocess entry (required for sandbox/bootstrap model).
+  // Record subprocess-check state on the runtime instance (no second CefExecuteProcess).
   phase73e::LifecycleResult sub = runtime.ExecuteSubprocessIfNeeded(sandbox_info);
   if (!sub.ok) { std::cerr << "SUBPROCESS_FAIL: " << sub.message << "\n"; if (argv) LocalFree(argv); return 4; }
   if (sub.cef_exit_code >= 0) { if (argv) LocalFree(argv); return sub.cef_exit_code; }

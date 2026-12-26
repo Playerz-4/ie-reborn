@@ -94,53 +94,101 @@ bool CefRuntime::Configure(const LifecycleConfig& config, std::string* error) {
   return true;
 }
 
-LifecycleResult CefRuntime::ExecuteSubprocessIfNeeded(void* sandbox_info) {
+namespace {
+struct EarlySubprocessState {
+  bool checked = false;
+  LifecycleResult result;
+};
+EarlySubprocessState& GetEarlySubprocessState() {
+  static EarlySubprocessState s;
+  return s;
+}
+} // namespace
+
+LifecycleResult CefRuntime::EarlyExecuteSubprocessIfNeeded(void* sandbox_info) {
+  auto& st = GetEarlySubprocessState();
+  if (st.checked) {
+    // Already checked in this process. Never call CefExecuteProcess twice.
+    return st.result;
+  }
   LifecycleResult r;
-  if (!configured_) {
-    r.ok = false;
-    r.message = "ExecuteSubprocessIfNeeded before Configure";
-    return r;
-  }
-  if (subprocess_checked_) {
-    r.ok = false;
-    r.message = "ExecuteSubprocessIfNeeded called more than once";
-    return r;
-  }
   if (!sandbox_info) {
     r.ok = false;
     r.message = "sandbox_info is null (sandbox must remain enabled)";
-    sm_.Fail(r.message, nullptr);
+    st.checked = true;
+    st.result = r;
     return r;
   }
 
+  // CEF bootstrap contract: call CefExecuteProcess as early as possible.
+  // Do not perform application config/crypto/runtime setup before this point.
   CefMainArgs main_args(GetModuleHandleW(nullptr));
   CefRefPtr<CefApp> app(new Phase73EApp());
-
-  const std::wstring cmd = GetCommandLineW() ? GetCommandLineW() : L"";
-  const bool has_type_arg = (cmd.find(L"--type=") != std::wstring::npos);
-  std::wcerr << L"[PHASE75C_DIAG] CefExecuteProcess_BEGIN has_type_arg=" << (has_type_arg ? 1 : 0) << std::endl;
   const int exit_code = CefExecuteProcess(main_args, app, sandbox_info);
-  std::cerr << "[PHASE75C_DIAG] CefExecuteProcess_DONE exit_code=" << exit_code << " has_type_arg=" << (has_type_arg ? 1 : 0) << std::endl;
-  subprocess_checked_ = true;
+
+  // Diagnostics AFTER subprocess dispatch (subprocesses will have exited above
+  // when exit_code >= 0, except we still return the code; keep this minimal).
+  const wchar_t* cmdline = GetCommandLineW();
+  const std::wstring cmd = cmdline ? cmdline : L"";
+  const bool has_type_arg = (cmd.find(L"--type=") != std::wstring::npos);
+  std::wstring type_value = L"(none)";
+  if (has_type_arg) {
+    const size_t pos = cmd.find(L"--type=");
+    size_t end = cmd.find(L' ', pos);
+    if (end == std::wstring::npos) end = cmd.size();
+    type_value = cmd.substr(pos, end - pos);
+  }
+  std::wcerr << L"[PHASE75C_DIAG] CefExecuteProcess_DONE exit_code=" << exit_code
+             << L" has_type_arg=" << (has_type_arg ? 1 : 0)
+             << L" type=" << type_value << std::endl;
   if (exit_code >= 0) {
-    is_subprocess_ = true;
     r.ok = true;
     r.cef_exit_code = exit_code;
     r.message = "subprocess exited";
+    st.checked = true;
+    st.result = r;
     return r;
   }
 
-  // exit_code < 0 means this is the browser process.
+  // exit_code < 0 means browser process.
   if (has_type_arg) {
     r.ok = false;
     r.cef_exit_code = -1;
     r.message = "CefExecuteProcess returned browser-process for subprocess command line (--type present); refusing to continue to prevent subprocess fork storm";
-    sm_.Fail(r.message, nullptr);
+    st.checked = true;
+    st.result = r;
     return r;
   }
   r.ok = true;
   r.cef_exit_code = -1;
   r.message = "browser process (not a subprocess)";
+  st.checked = true;
+  st.result = r;
+  return r;
+}
+
+LifecycleResult CefRuntime::ExecuteSubprocessIfNeeded(void* sandbox_info) {
+  LifecycleResult r;
+  if (subprocess_checked_) {
+    r.ok = false;
+    r.message = "ExecuteSubprocessIfNeeded called more than once";
+    return r;
+  }
+  // Use cached early result when available (entrypoint should have called
+  // EarlyExecuteSubprocessIfNeeded() before app initialization).
+  LifecycleResult early = EarlyExecuteSubprocessIfNeeded(sandbox_info);
+  subprocess_checked_ = true;
+  if (!early.ok) {
+    sm_.Fail(early.message, nullptr);
+    return early;
+  }
+  if (early.cef_exit_code >= 0) {
+    is_subprocess_ = true;
+    return early;
+  }
+  r.ok = true;
+  r.cef_exit_code = -1;
+  r.message = early.message;
   return r;
 }
 

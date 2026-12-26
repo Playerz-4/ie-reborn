@@ -324,6 +324,22 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
                                                int /*nCmdShow*/,
                                                void* sandbox_info,
                                                cef_version_info_t* /*version_info*/) {
+  // CEF bootstrap contract: subprocess dispatch must happen before any other
+  // application logic. Sandboxed subprocesses may crash if pre-dispatch work
+  // (crypto/RNG/IPC config/object graphs) runs before CefExecuteProcess.
+  if (!sandbox_info) {
+    return 2;
+  }
+  phase73e::LifecycleResult early = phase73e::CefRuntime::EarlyExecuteSubprocessIfNeeded(sandbox_info);
+  if (!early.ok) {
+    std::cerr << "[PHASE75C_DIAG] SUBPROCESS_EARLY_FAIL msg=" << early.message << std::endl;
+    return 4;
+  }
+  if (early.cef_exit_code >= 0) {
+    return early.cef_exit_code;
+  }
+
+  // Browser process only below.
   SetUnhandledExceptionFilter(CrashFilter);
   int argc = 0;
   LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -331,17 +347,22 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
   g_diag.open(diag_path, std::ios::out | std::ios::app);
   Diag("RUNWINMAIN_START arch=" + std::string(sizeof(void*) == 8 ? "x64" : "x86"));
   Diag(std::string("sandbox_info=") + (sandbox_info ? "present" : "null"));
-  if (!sandbox_info) {
-    std::cerr << "ERROR: sandbox_info is null (sandbox required)\n";
-    Diag("FATAL sandbox_info null");
-    if (argv) LocalFree(argv);
-    return 2;
-  }
 
   const bool smoke = HasArg(argc, argv, L"--ipc-host-smoke");
   const bool regress = HasArg(argc, argv, L"--runtime-regression");
-  if (!smoke && !regress) {
-    std::cout << "Phase75CIpcHostSmokeTests: no-op (use --ipc-host-smoke or --runtime-regression)\n";
+  const bool dispatch_probe = HasArg(argc, argv, L"--subprocess-dispatch-probe");
+  if (!smoke && !regress && !dispatch_probe) {
+    std::cerr << "Usage: Phase75CIpcHostSmokeTests.exe --runtime-regression | --ipc-host-smoke | --subprocess-dispatch-probe\n";
+    if (argv) LocalFree(argv);
+    return 2;
+  }
+  if (dispatch_probe) {
+    // EarlyExecuteSubprocessIfNeeded() already ran above and returned browser-process.
+    // This probe confirms browser-process dispatch path through real bootstrap DLL entry.
+    std::cout << "SUBPROCESS_DISPATCH_PROBE=browser_process" << std::endl;
+    std::cout << "SUBPROCESS_DISPATCH_RESULT=PASS" << std::endl;
+    Diag("SUBPROCESS_DISPATCH_PROBE browser_process ok");
+    if (g_diag.is_open()) g_diag.close();
     if (argv) LocalFree(argv);
     return 0;
   }
@@ -367,8 +388,9 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
     if (argv) LocalFree(argv);
     return 3;
   }
-
-  Diag("SUBPROCESS_CHECK_BEGIN");
+  // Subprocess dispatch already handled by EarlyExecuteSubprocessIfNeeded() above.
+  // Mark the runtime instance as having passed the subprocess check for this
+  // browser process so Initialize() can proceed.
   phase73e::LifecycleResult sub = runtime.ExecuteSubprocessIfNeeded(sandbox_info);
   Diag(std::string("SUBPROCESS_CHECK_DONE ok=") + (sub.ok ? "1" : "0") + " exit_code=" + std::to_string(sub.cef_exit_code) + " msg=" + sub.message);
   if (!sub.ok) {

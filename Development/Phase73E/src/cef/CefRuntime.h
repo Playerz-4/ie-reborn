@@ -24,10 +24,13 @@ class CefRuntime {
   // Configure must be called before Initialize. Validates config and stores it.
   bool Configure(const LifecycleConfig& config, std::string* error);
 
-  // Executes CEF subprocess path if this process is a CEF subprocess.
-  // Returns result.ok==true and cef_exit_code>=0 when the caller should exit
-  // immediately with that code (subprocess). Returns ok==false on error.
-  // When not a subprocess, returns ok==true and cef_exit_code==-1.
+  // Early subprocess dispatch. MUST be called before any other application
+  // logic in process entry (CEF bootstrap contract). Safe to call before
+  // Configure(). Returns cef_exit_code>=0 when caller must exit immediately.
+  static LifecycleResult EarlyExecuteSubprocessIfNeeded(void* sandbox_info);
+
+  // Instance wrapper (records state). Prefer EarlyExecuteSubprocessIfNeeded()
+  // at process entry; this remains for compatibility.
   LifecycleResult ExecuteSubprocessIfNeeded(void* sandbox_info);
 
   // Initializes CEF browser process. Requires Configure() and successful

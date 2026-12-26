@@ -1,4 +1,4 @@
-﻿name: Build Phase 7.5.3C CEF Host Runtime
+name: Build Phase 7.5.3C CEF Host Runtime
 
 on:
   workflow_dispatch:
@@ -90,6 +90,22 @@ jobs:
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "Navigation bridge tests failed with exit code $LASTEXITCODE" }
 
+      - name: Subprocess dispatch probe (browser-process path, sandbox ON)
+        id: subprocess_dispatch_probe
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "build\phase75c-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          if (-not (Test-Path $exe)) { "SUBPROCESS_DISPATCH_PROBE_EXIT_CODE=PRECHECK_MISSING_EXE" | Tee-Object -FilePath build\subprocess-dispatch-probe-${{ matrix.arch }}.log; "SUBPROCESS_DISPATCH_PROBE_EXIT_CODE=PRECHECK_MISSING_EXE" | Tee-Object -FilePath build\subprocess-dispatch-probe-${{ matrix.arch }}.txt; throw "Missing Phase75CIpcHostSmokeTests.exe" }
+          & $exe --subprocess-dispatch-probe 2>&1 | Tee-Object -FilePath build\subprocess-dispatch-probe-${{ matrix.arch }}.log
+          $code = $LASTEXITCODE
+          "SUBPROCESS_DISPATCH_PROBE_EXIT_CODE=$code" | Tee-Object -FilePath build\subprocess-dispatch-probe-${{ matrix.arch }}.log -Append
+          "SUBPROCESS_DISPATCH_PROBE_EXIT_CODE=$code" | Tee-Object -FilePath build\subprocess-dispatch-probe-${{ matrix.arch }}.txt
+          if ($code -ne 0) { throw "Subprocess dispatch probe failed with exit code $code" }
+
       - name: Run runtime regression tests (sandbox ON, real CEF UI thread)
         id: runtime_regression
         shell: pwsh
@@ -134,15 +150,37 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          $out = "build\phase75c-${{ matrix.arch }}\Release"
+          $out = "build\\phase75c-${{ matrix.arch }}\\Release"
           $diag = Join-Path $out 'phase75c-runtime-diag.txt'
-          if (Test-Path $diag) { Copy-Item $diag "build\phase75c-runtime-diag-${{ matrix.arch }}.txt" -Force }
-          $cefLog = Join-Path $env:LOCALAPPDATA 'IE-Reborn\Phase73E\phase73e_cef.log'
-          if (Test-Path $cefLog) { Copy-Item $cefLog "build\phase73e-cef-${{ matrix.arch }}.log" -Force }
-          if (-not (Test-Path "build\phase73e-cef-${{ matrix.arch }}.log")) {
+          if (Test-Path $diag) { Copy-Item $diag "build\\phase75c-runtime-diag-${{ matrix.arch }}.txt" -Force }
+          $cefLog = Join-Path $env:LOCALAPPDATA 'IE-Reborn\\Phase73E\\phase73e_cef.log'
+          if (Test-Path $cefLog) { Copy-Item $cefLog "build\\phase73e-cef-${{ matrix.arch }}.log" -Force }
+          if (-not (Test-Path "build\\phase73e-cef-${{ matrix.arch }}.log")) {
             $tmpLog = Get-ChildItem $env:TEMP -Filter 'phase73e_cef.log' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($tmpLog) { Copy-Item $tmpLog.FullName "build\phase73e-cef-${{ matrix.arch }}.log" -Force }
+            if ($tmpLog) { Copy-Item $tmpLog.FullName "build\\phase73e-cef-${{ matrix.arch }}.log" -Force }
           }
+
+      - name: Subprocess dispatch evidence check
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $diag = "build\\phase75c-runtime-diag-${{ matrix.arch }}.txt"
+          $out = "build\\subprocess-dispatch-${{ matrix.arch }}.txt"
+          if (-not (Test-Path $diag)) {
+            "SUBPROCESS_DISPATCH_EVIDENCE=NO_DIAG" | Tee-Object -FilePath $out
+            exit 0
+          }
+          $content = Get-Content $diag -Raw
+          $browserOk = $content -match 'CefExecuteProcess_DONE exit_code=-1 has_type_arg=0'
+          $noEarlyFail = $content -notmatch 'SUBPROCESS_EARLY_FAIL'
+          $noForkStorm = $content -notmatch 'refusing to continue to prevent subprocess fork storm'
+          $hasType1 = $content -match 'has_type_arg=1'
+          "browser_process_dispatch_ok=$browserOk" | Tee-Object -FilePath $out
+          "no_subprocess_early_fail=$noEarlyFail" | Tee-Object -FilePath $out -Append
+          "no_fork_storm_guard_trip=$noForkStorm" | Tee-Object -FilePath $out -Append
+          "observed_type_arg_subprocess_marker=$hasType1" | Tee-Object -FilePath $out -Append
+          if ($browserOk -and $noEarlyFail -and $noForkStorm) { "SUBPROCESS_DISPATCH_EVIDENCE=PASS" | Tee-Object -FilePath $out -Append } else { "SUBPROCESS_DISPATCH_EVIDENCE=FAIL" | Tee-Object -FilePath $out -Append }
 
       - name: Record outcomes and manifest
         if: always()
@@ -160,12 +198,15 @@ jobs:
             "configure-${{ matrix.arch }}.log",
             "build-${{ matrix.arch }}.log",
             "bridge-step-outcome-${{ matrix.arch }}.txt",
+            "subprocess-dispatch-probe-${{ matrix.arch }}.log",
+            "subprocess-dispatch-probe-${{ matrix.arch }}.txt",
             "runtime-regression-${{ matrix.arch }}.log",
             "runtime-regression-outcome-${{ matrix.arch }}.txt",
             "runtime-regression-step-outcome-${{ matrix.arch }}.txt",
             "smoke-${{ matrix.arch }}.log",
             "smoke-outcome-${{ matrix.arch }}.txt",
             "smoke-step-outcome-${{ matrix.arch }}.txt",
+            "subprocess-dispatch-${{ matrix.arch }}.txt",
             "phase75c-runtime-diag-${{ matrix.arch }}.txt",
             "phase73e-cef-${{ matrix.arch }}.log"
           )) {
@@ -194,8 +235,15 @@ jobs:
           "FINAL_BRIDGE=$bridge" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt
           "FINAL_RUNTIME_REGRESSION=$reg" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
           "FINAL_SMOKE=$smoke" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
-          if ($bridge -ne 'success' -or $reg -ne 'success' -or $smoke -ne 'success') {
-            throw "One or more required checks failed: bridge=$bridge regression=$reg smoke=$smoke"
+          $dispatchEvidence = 'UNKNOWN'
+          $dispatchFile = "build\\subprocess-dispatch-${{ matrix.arch }}.txt"
+          if (Test-Path $dispatchFile) {
+            $m = Select-String -Path $dispatchFile -Pattern '^SUBPROCESS_DISPATCH_EVIDENCE=(.+)$' | Select-Object -First 1
+            if ($m) { $dispatchEvidence = $m.Matches.Groups[1].Value }
+          }
+          "FINAL_SUBPROCESS_DISPATCH_EVIDENCE=$dispatchEvidence" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
+          if ($bridge -ne 'success' -or $reg -ne 'success' -or $smoke -ne 'success' -or $dispatchEvidence -ne 'PASS') {
+            throw "One or more required checks failed: bridge=$bridge regression=$reg smoke=$smoke subprocess_dispatch=$dispatchEvidence"
           }
 
       - name: Upload artifacts
