@@ -1,0 +1,162 @@
+﻿name: Phase 7.5.3I.9.4.2 X1 Final Acceptance (DISABLED - explicit authorization required)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Type YES_AUTHORIZE_PHASE753I942_X1_FINAL_ACCEPTANCE_DISPOSABLE to run. Anything else = build only."
+        required: true
+        default: "NO"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build I.9.4.2 agent (x86/x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure+Build x64
+        shell: pwsh
+        run: |
+          cmake -S Development/Phase753I94 -B build/i94-x64 -A x64
+          cmake --build build/i94-x64 --config Release --parallel
+      - name: Configure+Build x86
+        shell: pwsh
+        run: |
+          cmake -S Development/Phase753I94 -B build/i94-x86 -A Win32
+          cmake --build build/i94-x86 --config Release --parallel
+      - name: Hash artifacts
+        shell: pwsh
+        run: |
+          $files = @("build/i94-x64/Release/RebornIeIntegrationAgent.exe","build/i94-x86/Release/RebornIeIntegrationAgent.exe")
+          $rows = foreach($f in $files){ if(Test-Path $f){ $h=(Get-FileHash $f -Algorithm SHA256).Hash; $s=(Get-Item $f).Length; [pscustomobject]@{file=$f; sha256=$h; size=$s} } else { [pscustomobject]@{file=$f; sha256="MISSING"; size=0} } }
+          $rows | ConvertTo-Json -Depth 4 | Set-Content build/i94_hashes.json
+          $rows | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase753i942-build
+          path: |
+            build/i94-x64/Release/RebornIeIntegrationAgent.exe
+            build/i94-x86/Release/RebornIeIntegrationAgent.exe
+            build/i94_hashes.json
+
+  runtime:
+    name: Runtime X1 final acceptance (requires explicit authorization)
+    runs-on: windows-2022
+    needs: build
+    if: ${{ github.event.inputs.authorization == 'YES_AUTHORIZE_PHASE753I942_X1_FINAL_ACCEPTANCE_DISPOSABLE' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase753i942-build
+          path: build
+      - name: Run X1 final acceptance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          New-Item -ItemType Directory -Force -Path artifact | Out-Null
+          $agentX64 = (Resolve-Path "build/i94-x64/Release/RebornIeIntegrationAgent.exe").Path
+          $agentX86 = (Resolve-Path "build/i94-x86/Release/RebornIeIntegrationAgent.exe").Path
+          $ie64 = "$env:ProgramFiles\Internet Explorer\iexplore.exe"
+          Get-FileHash $agentX64,$agentX86 -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content artifact/hashes.txt
+          # identity / standard-user evidence
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent(); $pr = New-Object Security.Principal.WindowsPrincipal($id)
+          $isAdmin=$pr.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          "identity=$($id.Name)`nadmin=$isAdmin" | Set-Content artifact/identity.txt
+          whoami /groups 2>$null | Out-String | Set-Content artifact/whoami_groups.txt
+          if($isAdmin){ "STANDARD_USER_VERIFICATION_NOT_AVAILABLE: runner is admin/High; no account changes allowed" | Set-Content artifact/standard_user_status.txt } else { "STANDARD_USER_VERIFICATION_POSSIBLE" | Set-Content artifact/standard_user_status.txt }
+          # read-only IE/EPM settings
+          $epm=@{}; foreach($r in @('HKCU:\Software\Microsoft\Internet Explorer\Main','HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings\Zones\3')){ try { $epm[$r]=Get-ItemProperty -Path $r -ErrorAction Stop | Select-Object * -ExcludeProperty PS* } catch { $epm[$r]=@{error="$($_.Exception.Message)"} } }
+          $epm | ConvertTo-Json -Depth 6 | Set-Content artifact/ie_security_settings_readonly.json
+          # loopback
+          $listener = [System.Net.HttpListener]::new(); $listener.Prefixes.Add('http://127.0.0.1:31337/'); $listener.Start()
+          $served = Join-Path (Resolve-Path artifact) 'loopback_served.txt'
+          $listenerJob = Start-Job -ScriptBlock { param($l,$p) while($l.IsListening){ try { $ctx=$l.GetContext(); Add-Content $p ("SERVED "+$ctx.Request.Url.ToString()); $b=[Text.Encoding]::UTF8.GetBytes('<html><body>IE-REBORN-I942</body></html>'); $ctx.Response.ContentType='text/html'; $ctx.Response.ContentLength64=$b.Length; $ctx.Response.OutputStream.Write($b,0,$b.Length); $ctx.Response.Close() } catch { break } } } -ArgumentList $listener,$served
+          $timeline = Join-Path (Resolve-Path artifact) 'timeline.txt'; "start=$(Get-Date -Format o)" | Set-Content $timeline
+          function Nav-ExistingIE($label,$url){ try { $shell=New-Object -ComObject Shell.Application; $ieWin=@($shell.Windows()) | Where-Object { try { $_.FullName -match 'iexplore\.exe' } catch { $false } } | Select-Object -First 1; if($ieWin){ $ieWin.Navigate2($url); "$label=navigated url=$url" | Add-Content $timeline; return $true } else { "$label=no_ie_window" | Add-Content $timeline; return $false } } catch { "$label=error $_" | Add-Content $timeline; return $false } }
+          function Dump-IE($name){ Get-Process iexplore -ErrorAction SilentlyContinue | Select-Object Id,Path,StartTime,MainWindowHandle | Format-Table -AutoSize | Out-String | Set-Content "artifact/$name" }
+          function Dump-ShellWindows($name){ try { $shell=New-Object -ComObject Shell.Application; @($shell.Windows()) | ForEach-Object { try { $_.FullName+'|'+$_.HWND+'|'+$_.LocationURL } catch {} } | Set-Content "artifact/$name" } catch { "ERROR=$_" | Set-Content "artifact/$name" } }
+
+          # ===== x64 Case A: agent before IE =====
+          $logA = Join-Path (Resolve-Path artifact) 'x64_case_a.log'
+          $pA = Start-Process -FilePath $agentX64 -ArgumentList @('--log',$logA,'--duration-ms','180000','--scan-ms','1000') -PassThru
+          "x64_case_a_agent_started pid=$($pA.Id)" | Add-Content $timeline; Start-Sleep 3
+          "x64_case_a_alive_before_ie=$(-not $pA.HasExited)" | Add-Content $timeline
+          $ie1 = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
+          "x64_ie_started pid=$($ie1.Id)" | Add-Content $timeline; Start-Sleep 8
+          Dump-ShellWindows 'x64_case_a_shellwindows.txt'; Dump-IE 'x64_case_a_iexplore.txt'
+          Nav-ExistingIE 'x64_case_a_blank' 'about:blank' | Out-Null; Start-Sleep 4
+          Nav-ExistingIE 'x64_case_a_loopback' 'http://127.0.0.1:31337/' | Out-Null; Start-Sleep 5
+          Nav-ExistingIE 'x64_case_a_example' 'https://example.com/' | Out-Null; Start-Sleep 6
+          # second window
+          $ie2 = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
+          "x64_ie2_started pid=$($ie2.Id)" | Add-Content $timeline; Start-Sleep 6
+          Dump-ShellWindows 'x64_two_windows.txt'
+          try { $shell=New-Object -ComObject Shell.Application; $wins2=@($shell.Windows()) | Where-Object { try { $_.FullName -match 'iexplore\.exe' } catch { $false } }; if($wins2.Count -ge 2){ $wins2[1].Navigate2('http://127.0.0.1:31337/?second=1'); "x64_second_navigated" | Add-Content $timeline } } catch {}
+          Start-Sleep 5
+          # close first window only (best-effort) then navigate remaining
+          try { $shell=New-Object -ComObject Shell.Application; $wins=@($shell.Windows()) | Where-Object { try { $_.FullName -match 'iexplore\.exe' } catch { $false } }; if($wins.Count -ge 2){ $wins[0].Quit(); "x64_first_window_quit" | Add-Content $timeline } } catch {}
+          Start-Sleep 4
+          Nav-ExistingIE 'x64_after_close' 'http://127.0.0.1:31337/?after_close=1' | Out-Null; Start-Sleep 4
+          Dump-ShellWindows 'x64_after_close.txt'
+          # full close and restart
+          try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}
+          "x64_ie_closed" | Add-Content $timeline; Start-Sleep 5
+          $ie3 = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
+          "x64_ie_restarted pid=$($ie3.Id)" | Add-Content $timeline; Start-Sleep 8
+          Nav-ExistingIE 'x64_after_restart' 'http://127.0.0.1:31337/?restart=1' | Out-Null; Start-Sleep 5
+          Dump-ShellWindows 'x64_after_restart.txt'
+          try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}; Start-Sleep 4
+          try { if(-not $pA.HasExited){ $pA.WaitForExit(10000) } } catch {}; try { if(-not $pA.HasExited){ Stop-Process -Id $pA.Id -Force; "x64_case_a_killed=true"|Add-Content $timeline } } catch {}; try { $pA.Refresh(); "x64_case_a_exit=$($pA.ExitCode)"|Add-Content $timeline } catch {}
+          if(Test-Path $logA){ Copy-Item $logA artifact/x64_case_a_runtime.log -Force }
+
+          # ===== x64 Case B: IE before agent =====
+          $ieB = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
+          "x64_case_b_ie_started pid=$($ieB.Id)" | Add-Content $timeline; Start-Sleep 8
+          $logB = Join-Path (Resolve-Path artifact) 'x64_case_b.log'
+          $pB = Start-Process -FilePath $agentX64 -ArgumentList @('--log',$logB,'--duration-ms','45000','--scan-ms','1000') -PassThru
+          "x64_case_b_agent_started pid=$($pB.Id)" | Add-Content $timeline; Start-Sleep 5
+          Dump-ShellWindows 'x64_case_b_shellwindows.txt'
+          Nav-ExistingIE 'x64_case_b_nav' 'http://127.0.0.1:31337/?case=b' | Out-Null; Start-Sleep 5
+          try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}; Start-Sleep 4
+          try { if(-not $pB.HasExited){ $pB.WaitForExit(10000) } } catch {}; try { if(-not $pB.HasExited){ Stop-Process -Id $pB.Id -Force; "x64_case_b_killed=true"|Add-Content $timeline } } catch {}; try { $pB.Refresh(); "x64_case_b_exit=$($pB.ExitCode)"|Add-Content $timeline } catch {}
+          if(Test-Path $logB){ Copy-Item $logB artifact/x64_case_b_runtime.log -Force }
+
+          # ===== x86 Case A: agent before IE =====
+          $logX86A = Join-Path (Resolve-Path artifact) 'x86_case_a.log'
+          $pX86A = Start-Process -FilePath $agentX86 -ArgumentList @('--log',$logX86A,'--duration-ms','90000','--scan-ms','1000') -PassThru
+          "x86_case_a_agent_started pid=$($pX86A.Id)" | Add-Content $timeline; Start-Sleep 3
+          "x86_case_a_alive_before_ie=$(-not $pX86A.HasExited)" | Add-Content $timeline
+          $ieX86 = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
+          "x86_test_ie_started pid=$($ieX86.Id)" | Add-Content $timeline; Start-Sleep 8
+          Dump-ShellWindows 'x86_case_a_shellwindows.txt'
+          Nav-ExistingIE 'x86_case_a_loopback' 'http://127.0.0.1:31337/?x86=1' | Out-Null; Start-Sleep 5
+          Nav-ExistingIE 'x86_case_a_example' 'https://example.com/' | Out-Null; Start-Sleep 6
+          Dump-IE 'x86_case_a_iexplore.txt'
+          try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}; Start-Sleep 4
+          try { if(-not $pX86A.HasExited){ $pX86A.WaitForExit(10000) } } catch {}; try { if(-not $pX86A.HasExited){ Stop-Process -Id $pX86A.Id -Force; "x86_case_a_killed=true"|Add-Content $timeline } } catch {}; try { $pX86A.Refresh(); "x86_case_a_exit=$($pX86A.ExitCode)"|Add-Content $timeline } catch {}
+          if(Test-Path $logX86A){ Copy-Item $logX86A artifact/x86_case_a_runtime.log -Force }
+
+          # ===== x86 Case B: IE before agent =====
+          $ieX86B = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
+          "x86_case_b_ie_started pid=$($ieX86B.Id)" | Add-Content $timeline; Start-Sleep 8
+          $logX86B = Join-Path (Resolve-Path artifact) 'x86_case_b.log'
+          $pX86B = Start-Process -FilePath $agentX86 -ArgumentList @('--log',$logX86B,'--duration-ms','45000','--scan-ms','1000') -PassThru
+          "x86_case_b_agent_started pid=$($pX86B.Id)" | Add-Content $timeline; Start-Sleep 5
+          Nav-ExistingIE 'x86_case_b_nav' 'http://127.0.0.1:31337/?x86b=1' | Out-Null; Start-Sleep 5
+          try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}; Start-Sleep 4
+          try { if(-not $pX86B.HasExited){ $pX86B.WaitForExit(10000) } } catch {}; try { if(-not $pX86B.HasExited){ Stop-Process -Id $pX86B.Id -Force; "x86_case_b_killed=true"|Add-Content $timeline } } catch {}; try { $pX86B.Refresh(); "x86_case_b_exit=$($pX86B.ExitCode)"|Add-Content $timeline } catch {}
+          if(Test-Path $logX86B){ Copy-Item $logX86B artifact/x86_case_b_runtime.log -Force }
+
+          try { $listener.Stop(); $listener.Close() } catch {}; try { Receive-Job $listenerJob -ErrorAction SilentlyContinue|Out-Null; Remove-Job $listenerJob -Force -ErrorAction SilentlyContinue } catch {}
+          Get-ChildItem artifact -Name | Set-Content artifact/_index.txt
+          Write-Host "X1 final acceptance finished"
+      - name: Upload runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i942-runtime
+          path: artifact
