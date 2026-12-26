@@ -1202,3 +1202,28 @@ Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION
 - NOT PROVEN (GH Actions admin/High). No account/policy changes.
 
 Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md`, `Development/Phase753I95/Rerun/51973695088/*` (`phase75-ie-integration` `b15b52e`).
+
+## 70. Phase 7.5.3I.9.6 - Navigation Router to CEF 156 host integration (Stage 1, 2026-12-26)
+
+**Status: PARTIAL (implementation hardened; existing CI smoke/build pending; no new authorized genuine-IE/CEF runtime experiment dispatched).**
+
+- Preserved: Sections 1-69 unchanged. No registry/security/account changes. No CEF sandbox disable. No CEF-in-genuine-IE rendering claim.
+
+### Existing architecture
+- CEF 156 host: `Development/Phase75C` (`RebornCefHostRuntime`, `RebornNavigationBridge`, standalone host) over Phase73E CEF layer (`CefRuntime/Manager/Client`, `BrowserNavigationController`, `CefFrame::LoadURL`). CEF 156.0.35+Chromium 8078.149 pinned/sha256-verified in CI; sandbox ON/bootstrap.exe.
+- I.9.5 path proven: genuine IE -> Integration Agent -> authenticated IPC -> IpcServer/CefHostIpcBridge -> NavigationRouter acceptance.
+
+### Integration changes
+- `RebornCefHostRuntime`: accepts external-agent correlation ticket IDs (host creates host-owned router ticket when missing; client correlation preserved in ack), preserves browser/session ownership + duplicate protection, maps external browser_instance_id -> CEF browser instance (direct/initial-mapped/on-demand create) before CEF dispatch. No new IPC protocol, no second router.
+
+### Evidence level
+- Level 1 (router->CEF dispatch code path): present.
+- Level 2 (actual CEF navigation): existing controlled Phase75C smoke/CI covers authenticated IPC->router->CEF dispatch (not genuine-IE external-agent chain). CI triggered by push (existing workflow) - results to be recorded.
+- Level 3 (CEF rendered inside genuine IE content area): NOT achieved/proven.
+
+### Blockers
+- Need authorized runtime experiment proving genuine IE I.9.5 chain -> Phase75C CEF host -> CEF navigation lifecycle with correlation (Level 2 for external-agent path).
+- Level 3 requires separate design/proof; do not claim.
+- Standard-user NOT proven.
+
+Report: `Development/Phase753I96/reports/CEF_ROUTER_HOST_INTEGRATION_REPORT.md` (`phase75-ie-integration` `c234d0b`).
