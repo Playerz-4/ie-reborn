@@ -1,5 +1,4 @@
 ﻿#include <windows.h>
-#include <initguid.h>
 #include <exdisp.h>
 #include <exdispid.h>
 #include <oleauto.h>
@@ -368,6 +367,7 @@ int wmain(int argc, wchar_t** argv) {
   if (g_log.is_open()) g_log.close();
   return 0;
 }
+
 
 
 
