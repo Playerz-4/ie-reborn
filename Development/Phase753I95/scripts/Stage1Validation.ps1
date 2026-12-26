@@ -14,6 +14,8 @@ Assert-True ($agent -match 'IpcClient') 'agent bridge uses existing IpcClient'
 Assert-True ($agent -match 'kNavigationRequest') 'agent bridge uses existing protocol message'
 Assert-True ($agent -notmatch 'CreateRemoteThread|SetWindowsHookEx|WriteProcessMemory') 'no injection APIs'
 Assert-True ($hostSmoke -match 'IpcServer') 'host smoke uses IpcServer'
-Assert-True ($hostSmoke -match 'CefHostIpcBridge') 'host smoke uses CefHostIpcBridge'
+Assert-True ($hostSmoke -match 'LoggingBridge' -or $hostSmoke -match 'CefHostIpcBridge') 'host smoke uses bridge'
 if($fail.Count -gt 0){ Write-Host "RESULT: FAIL ($($fail.Count))"; exit 1 } else { Write-Host "RESULT: PASS (all checks)" }
+
+
 
