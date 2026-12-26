@@ -1,0 +1,12 @@
+[
+  {
+    "file": "build/i94-x64/Release/RebornIeIntegrationAgent.exe",
+    "sha256": "2DC55B80CC5B0A2E950C0C255157631BBB1A5329B68F972C185820991ED439D4",
+    "size": 71680
+  },
+  {
+    "file": "build/i94-x86/Release/RebornIeIntegrationAgent.exe",
+    "sha256": "66479D2028DB8D843CE086A1309D77214529558A6CACD908CDABA5BC98ABD95B",
+    "size": 58368
+  }
+]

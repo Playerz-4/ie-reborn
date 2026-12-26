@@ -1,0 +1,8 @@
+
+  Id Path                                                  StartTime              MainWindowHandle
+  -- ----                                                  ---------              ----------------
+3768 C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE 12/26/2026 11:13:14 AM            66358
+6524 C:\Program Files\Internet Explorer\iexplore.exe       12/26/2026 11:13:07 AM            66266
+7956 C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE 12/26/2026 11:13:08 AM            66200
+
+

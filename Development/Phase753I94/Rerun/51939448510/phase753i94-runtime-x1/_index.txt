@@ -1,0 +1,11 @@
+agent_runtime.log
+agent.log
+hashes.txt
+identity.txt
+ie_presence.json
+ie_security_settings_readonly.json
+iexplore_processes.txt
+nav.log
+shell_windows_two_windows.txt
+timeline.txt
+whoami_groups.txt
