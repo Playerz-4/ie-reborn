@@ -1,0 +1,266 @@
+name: Phase 7.5.3I.9 ETW BHO loader diagnostics rerun (prep/read-only default)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorize_phase753i9_etw_diagnostic_rerun:
+        description: "Type YES_AUTHORIZE_PHASE753I9_ETW_DIAGNOSTIC_RERUN_DISPOSABLE_HKLM_DUAL_ARCH to run the temporary HKLM dual-arch registration+IE+ETW diagnostic experiment. Anything else = read-only prep only."
+        required: true
+        default: "NO"
+
+permissions:
+  contents: read
+
+jobs:
+  phase753i9:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Safety gate
+        id: gate
+        shell: pwsh
+        run: |
+          $v='${{ inputs.authorize_phase753i9_etw_diagnostic_rerun }}'
+          "authorization_input=$v"
+          if ($v -eq 'YES_AUTHORIZE_PHASE753I9_ETW_DIAGNOSTIC_RERUN_DISPOSABLE_HKLM_DUAL_ARCH') {
+            "AUTHORIZED=YES" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "MODE=AUTHORIZED_DISPOSABLE_ETW_BHO_DIAGNOSTICS"
+          } else {
+            "AUTHORIZED=NO" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "MODE=READ_ONLY_PREP"
+            Write-Warning "Read-only prep only. No registry writes."
+          }
+
+      - name: Build x64 ATL DLL (instrumented)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cmake -S Development/Phase75 -B build/phase753i9-x64 -A x64 -DPHASE75_BUILD_ATL_IE_INTEGRATION=ON
+          cmake --build build/phase753i9-x64 --config Release --target Phase75AtlIeIntegration --verbose
+
+      - name: Build x86 ATL DLL (instrumented)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cmake -S Development/Phase75 -B build/phase753i9-x86 -A Win32 -DPHASE75_BUILD_ATL_IE_INTEGRATION=ON
+          cmake --build build/phase753i9-x86 --config Release --target Phase75AtlIeIntegration --verbose
+
+      - name: Verify DLLs (hash/arch/exports)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Force -Path build/phase753i9-evidence | Out-Null
+          $targets = @(
+            @{Name='x64'; Path='build/phase753i9-x64/Release/Phase75AtlIeIntegration.dll'; ExpectedMachine=0x8664},
+            @{Name='x86'; Path='build/phase753i9-x86/Release/Phase75AtlIeIntegration.dll'; ExpectedMachine=0x014C}
+          )
+          $out=@()
+          foreach($t in $targets){
+            $dll = Resolve-Path $t.Path
+            $bytes=[System.IO.File]::ReadAllBytes($dll)
+            $peoff=[BitConverter]::ToInt32($bytes,0x3C); $machine=[BitConverter]::ToUInt16($bytes,$peoff+4)
+            $sha=(Get-FileHash $dll -Algorithm SHA256).Hash
+            $text=[System.Text.Encoding]::ASCII.GetString($bytes)
+            $row=[ordered]@{ Name=$t.Name; Dll=$dll.Path; SHA256=$sha; Machine=('0x{0:X4}' -f $machine) }
+            foreach($n in 'DllGetClassObject','DllCanUnloadNow','DllRegisterServer','DllUnregisterServer'){ $row["Export_$n"]= $text.Contains($n); if(-not $text.Contains($n)){ throw "Missing export $n in $($t.Name)" } }
+            if($machine -ne $t.ExpectedMachine){ throw "Unexpected machine for $($t.Name): $('0x{0:X4}' -f $machine)" }
+            $out += [pscustomobject]$row
+          }
+          $out | ConvertTo-Json -Depth 5 | Tee-Object -FilePath build/phase753i9-evidence/dlls.json
+
+      - name: Run rollback/helper in-memory tests (no registry writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File Development/Phase753I6/scripts/HklmBhoExperiment.Tests.ps1
+
+      - name: Read-only HKLM state inspection (exact values, no object serialization)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $paths = @(
+            "HKLM:\Software\Classes\CLSID\$clsid",
+            "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid",
+            "HKLM:\Software\WOW6432Node\Classes\CLSID\$clsid",
+            "HKLM:\Software\WOW6432Node\Classes\CLSID\$clsid\InprocServer32",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid"
+          )
+          $r=@(); foreach($p in $paths){ $o=[ordered]@{Path=$p; Exists=(Test-Path -LiteralPath $p)}; if(Test-Path -LiteralPath $p){ try { $item=Get-Item -LiteralPath $p; $names=@($item.GetValueNames()); $vals=[ordered]@{}; foreach($n in $names){ $nn=if($n -eq ''){'(Default)'}else{$n}; $vals[$nn]=[ordered]@{Kind=$item.GetValueKind($n).ToString(); Data=[string]$item.GetValue($n,$null,'DoNotExpandEnvironmentNames')} }; $o.Values=$vals } catch { $o.Error=[string]$_ } } $r += [pscustomobject]$o }
+          $r | ConvertTo-Json -Depth 10 | Set-Content build/phase753i9-evidence/hklm_before.json -Encoding UTF8
+          "OK"
+
+      - name: Print exact planned HKLM values (no writes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          . Development/Phase753I6/scripts/HklmBhoExperiment.ps1
+          $x64=(Resolve-Path 'build/phase753i9-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $x86=(Resolve-Path 'build/phase753i9-x86/Release/Phase75AtlIeIntegration.dll').Path
+          $plan = Get-Phase753I6Plan -DllPathX64 $x64 -DllPathX86 $x86
+          $plan | ConvertTo-Json -Depth 10 | Tee-Object -FilePath build/phase753i9-evidence/planned_hklm_values.json
+          Write-Host "NO WRITES PERFORMED. Explicit authorization input YES_AUTHORIZE_PHASE753I9_ETW_DIAGNOSTIC_RERUN_DISPOSABLE_HKLM_DUAL_ARCH required."
+
+      - name: ETW provider verification (read-only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $log='build/phase753i9-evidence/etw_provider_verification.txt'
+          "===logman query providers===" | Tee-Object -FilePath $log
+          logman query providers | Select-String -Pattern "Microsoft-Windows-Kernel-Process" | Tee-Object -FilePath $log -Append
+          "===wevtutil gp Microsoft-Windows-Kernel-Process===" | Tee-Object -FilePath $log -Append
+          wevtutil gp Microsoft-Windows-Kernel-Process | Tee-Object -FilePath $log -Append
+
+      - name: AUTHORIZED - snapshot + apply temp HKLM dual-arch registration (target CLSID only)
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        id: apply
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          . Development/Phase753I6/scripts/HklmBhoExperiment.ps1
+          $x64=(Resolve-Path 'build/phase753i9-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $x86=(Resolve-Path 'build/phase753i9-x86/Release/Phase75AtlIeIntegration.dll').Path
+          $plan = Get-Phase753I6Plan -DllPathX64 $x64 -DllPathX86 $x86
+          $provider = New-RealRegistryProvider
+          $snapshot = New-Phase753I6Snapshot -Provider $provider -Plan $plan
+          Save-Phase753I6Snapshot -Snapshot $snapshot -Path 'build/phase753i9-evidence/registry_snapshot_before.json'
+          "SNAPSHOT_CAPTURED=YES"
+          $apply = Invoke-Phase753I6Apply -Provider $provider -Plan $plan
+          $apply | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i9-evidence/registry_apply.json' -Encoding UTF8
+          "REGISTRATION_APPLIED=HKLM_DUAL_ARCH_TEMP"
+
+      - name: AUTHORIZED - verify written HKLM values (exact reads)
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          $clsid='{D7A4B8C1-6D31-4F2A-9E55-100000000001}'
+          $paths = @(
+            "HKLM:\Software\Classes\CLSID\$clsid",
+            "HKLM:\Software\Classes\CLSID\$clsid\InprocServer32",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid",
+            "HKLM:\Software\WOW6432Node\Classes\CLSID\$clsid",
+            "HKLM:\Software\WOW6432Node\Classes\CLSID\$clsid\InprocServer32",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\Browser Helper Objects\$clsid"
+          )
+          $r=@(); foreach($p in $paths){ $o=[ordered]@{Path=$p; Exists=(Test-Path -LiteralPath $p)}; if(Test-Path -LiteralPath $p){ try { $item=Get-Item -LiteralPath $p; $names=@($item.GetValueNames()); $vals=[ordered]@{}; foreach($n in $names){ $nn=if($n -eq ''){'(Default)'}else{$n}; $vals[$nn]=[ordered]@{Kind=$item.GetValueKind($n).ToString(); Data=[string]$item.GetValue($n,$null,'DoNotExpandEnvironmentNames')} }; $o.Values=$vals } catch { $o.Error=[string]$_ } } $r += [pscustomobject]$o }
+          $r | ConvertTo-Json -Depth 10 | Set-Content build/phase753i9-evidence/hklm_after_write.json -Encoding UTF8
+
+      - name: AUTHORIZED - instrumented IE + ETW image-load diagnostic
+        if: steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference='Continue'
+          $log='build/phase753i9-evidence/ie_diag.txt'
+          $bhoLog = Join-Path $env:TEMP 'ie_reborn_bho_atl.log'
+          $etl='build/phase753i9-evidence/imageload.etl'
+          $etlTxt='build/phase753i9-evidence/imageload_tracerpt.txt'
+          $etlCsv='build/phase753i9-evidence/imageload_tracerpt.csv'
+          Remove-Item $bhoLog -Force -ErrorAction SilentlyContinue
+          function Snap([string]$label) {
+            "===SNAPSHOT $label===" | Tee-Object -FilePath $log -Append
+            $procs = @(Get-Process iexplore -ErrorAction SilentlyContinue)
+            "PROC_COUNT=$($procs.Count)" | Tee-Object -FilePath $log -Append
+            foreach($p in $procs){
+              $cmd=''; $ppid=''; $start='unknown'; $arch='unknown'
+              try { $w=(Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -ErrorAction Stop); $cmd=[string]$w.CommandLine; $ppid=[string]$w.ParentProcessId } catch { $cmd="CIM_ERROR=$_"; $ppid="CIM_ERROR" }
+              try { $start=$p.StartTime.ToString('o') } catch { $start='unknown' }
+              try { $pathLower=([string]$p.Path).ToLower(); if($pathLower -like '*program files (x86)*'){ $arch='x86' } elseif($pathLower -like '*program files*'){ $arch='x64' } } catch {}
+              "PROC pid=$($p.Id) ppid=$ppid path=$($p.Path) arch=$arch session=$($p.SessionId) start=$start cmd=$cmd" | Tee-Object -FilePath $log -Append
+              try { $mods=$p.Modules | Select-Object -ExpandProperty ModuleName; $hit=$mods | Where-Object { $_ -match 'Phase75AtlIeIntegration' }; "  MODULE_COUNT=$($mods.Count) BHO_MODULE_LOADED=$([bool]$hit)" | Tee-Object -FilePath $log -Append; if($hit){ "  BHO_MODULES=$($hit -join ',')" | Tee-Object -FilePath $log -Append } } catch { "  MODULE_ENUM_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            }
+          }
+          $ie=$null
+          try {
+            "===START===" | Tee-Object -FilePath $log
+            "ETW_PROVIDER=Microsoft-Windows-Kernel-Process" | Tee-Object -FilePath $log -Append
+            "ETW_KEYWORD=0x40(WINEVENT_KEYWORD_IMAGE) LEVEL=0x4(win:Informational)" | Tee-Object -FilePath $log -Append
+            $startOut = logman start IEBHOImageLoad -p Microsoft-Windows-Kernel-Process 0x40 0x4 -ets -o $etl 2>&1 | Out-String
+            $startRc = $LASTEXITCODE
+            "ETW_START_RC=$startRc" | Tee-Object -FilePath $log -Append
+            "ETW_START_OUT=$startOut" | Tee-Object -FilePath $log -Append
+            Snap 'before-launch'
+            $ie = New-Object -ComObject InternetExplorer.Application
+            $ie.Visible = $false
+            "IE_COM_OBJECT=OK" | Tee-Object -FilePath $log -Append
+            Start-Sleep -Seconds 4
+            Snap 'after-launch'
+            $ie.Navigate('about:blank'); Start-Sleep -Seconds 3; "NAVIGATED=about:blank" | Tee-Object -FilePath $log -Append
+            Snap 'after-about-blank'
+            $listener=$null
+            try {
+              $listener=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,0)
+              $listener.Start()
+              $port=([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
+              "LOCAL_LISTENER_PORT=$port" | Tee-Object -FilePath $log -Append
+              $accept = $listener.AcceptTcpClientAsync()
+              $ie.Navigate("http://127.0.0.1:$port/") | Out-Null
+              if($accept.Wait(8000)){
+                $client=$accept.Result; $stream=$client.GetStream()
+                $buf=New-Object byte[] 4096; try { $stream.ReadTimeout=2000; [void]$stream.Read($buf,0,$buf.Length) } catch {}
+                $body='<html><head><title>IERebornI9</title></head><body>IE Reborn Phase753I9 local test</body></html>'
+                $resp="HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n$body"
+                $bytes=[System.Text.Encoding]::ASCII.GetBytes($resp)
+                $stream.Write($bytes,0,$bytes.Length); $stream.Flush(); Start-Sleep -Milliseconds 300; $client.Close()
+                "LOCAL_REQUEST_SERVED=YES" | Tee-Object -FilePath $log -Append
+              } else { "LOCAL_REQUEST_SERVED=NO_TIMEOUT" | Tee-Object -FilePath $log -Append }
+              Start-Sleep -Seconds 2
+              "NAVIGATED=loopback port=$port" | Tee-Object -FilePath $log -Append
+              Snap 'after-loopback'
+            } catch { "LOCAL_NAV_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            finally { try { if($listener){ $listener.Stop() } } catch {} }
+            try { $ie.Navigate('https://example.com'); Start-Sleep -Seconds 6; "NAVIGATED=https://example.com" | Tee-Object -FilePath $log -Append } catch { "NAV2_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            Snap 'after-navigation'
+          } catch { "IE_TEST_ERROR=$_" | Tee-Object -FilePath $log -Append }
+          finally {
+            try { if($ie){ $ie.Quit() } } catch {}
+            Start-Sleep -Seconds 2
+            Snap 'after-quit'
+            $stopOut = logman stop IEBHOImageLoad -ets 2>&1 | Out-String
+            $stopRc = $LASTEXITCODE
+            "ETW_STOP_RC=$stopRc" | Tee-Object -FilePath $log -Append
+            "ETW_STOP_OUT=$stopOut" | Tee-Object -FilePath $log -Append
+          }
+          "===BHO ATL LOG===" | Tee-Object -FilePath $log -Append
+          if(Test-Path $bhoLog){ Get-Content $bhoLog | Tee-Object -FilePath $log -Append; Copy-Item $bhoLog build/phase753i9-evidence/ie_reborn_bho_atl.log -Force } else { "BHO_ATL_LOG_MISSING" | Tee-Object -FilePath $log -Append }
+          "===ETW FILE===" | Tee-Object -FilePath $log -Append
+          if(Test-Path $etl){ "ETL_PRESENT=YES size=$((Get-Item $etl).Length)" | Tee-Object -FilePath $log -Append; tracerpt $etl -o $etlTxt -of CSV -summary build/phase753i9-evidence/imageload_summary.txt 2>&1 | Out-String | Tee-Object -FilePath $log -Append; try { tracerpt $etl -o $etlCsv -of CSV 2>&1 | Out-String | Tee-Object -FilePath $log -Append } catch {} } else { "ETL_PRESENT=NO" | Tee-Object -FilePath $log -Append }
+
+      - name: AUTHORIZED - rollback HKLM keys (always)
+        if: always() && steps.gate.outputs.AUTHORIZED == 'YES'
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference='Continue'
+          . Development/Phase753I6/scripts/HklmBhoExperiment.ps1
+          $snapshotPath = 'build/phase753i9-evidence/registry_snapshot_before.json'
+          if (-not (Test-Path -LiteralPath $snapshotPath)) { "ROLLBACK_ERROR=SNAPSHOT_MISSING" | Tee-Object -FilePath build/phase753i9-evidence/rollback_error.txt; exit 1 }
+          $x64=(Resolve-Path 'build/phase753i9-x64/Release/Phase75AtlIeIntegration.dll').Path
+          $x86=(Resolve-Path 'build/phase753i9-x86/Release/Phase75AtlIeIntegration.dll').Path
+          $plan = Get-Phase753I6Plan -DllPathX64 $x64 -DllPathX86 $x86
+          $provider = New-RealRegistryProvider
+          $snapshot = Read-Phase753I6Snapshot -Path $snapshotPath
+          $rb = Invoke-Phase753I6Rollback -Provider $provider -Plan $plan -Snapshot $snapshot
+          $rb | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i9-evidence/registry_rollback.json' -Encoding UTF8
+          $mismatches = @(Assert-Phase753I6StateMatchesSnapshot -Provider $provider -Snapshot $snapshot)
+          $mismatches | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath 'build/phase753i9-evidence/registry_post_rollback_mismatches.json' -Encoding UTF8
+          if (-not $rb.Ok -or $mismatches.Count -gt 0) {
+            "ROLLBACK_FAILED=1"
+            if (-not $rb.Ok) { $rb.Errors | ForEach-Object { "ROLLBACK_ERROR=$_" } }
+            if ($mismatches.Count -gt 0) { $mismatches | ForEach-Object { "ROLLBACK_MISMATCH=$_" } }
+            exit 1
+          }
+          "ROLLBACK_OK=1"
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i9-etw-bho-loader-evidence
+          path: build/phase753i9-evidence/*
+          if-no-files-found: warn
