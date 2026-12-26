@@ -945,3 +945,23 @@ Reports/scripts: `Development/Phase753I93/reports/ADMIN_FREE_IE_INTEGRATION_ALTE
 - Next (only after explicit authorization + X1 success): Phase 7.5.3I.9.5 connect agent -> authenticated IPC -> Navigation Router -> CEF 156 (no automatic start).
 
 Reports: `Development/Phase753I94/reports/EXTERNAL_IE_COM_AUTOMATION_RUNTIME_REPORT.md`, `Development/Phase753I94/reports/I94_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
+
+## 61. Phase 7.5.3I.9.4 - X1 runtime result (authorized, 2026-12-26)
+
+**Status: X1 EXECUTED (disposable windows-2022). Outcome E — Inconclusive. No IE navigation event delivery proven.**
+
+- Preserved: Sections 1-60 unchanged. No registry writes, no BHO registration, no injection/hooks, no security-setting changes.
+- Authorization: separate user message `YES_AUTHORIZE_PHASE753I94_EXTERNAL_IE_COM_AUTOMATION_X1_DISPOSABLE`.
+- Run: https://github.com/Playerz-4/ie-reborn/actions/runs/51939448510 (ref `phase75-ie-integration`, commit `59dda23`).
+
+### Results
+- Build: PASS (x64 SHA256 `2DC55B80CC5B0A2E950C0C255157631BBB1A5329B68F972C185820991ED439D4`, x86 `66479D2028DB8D843CE086A1309D77214529558A6CACD908CDABA5BC98ABD95B`).
+- Genuine IE observed: x64 frame PID 6524 `iexplore.exe`, x86 tabs PIDs 7956/3768. PowerShell `Shell.Application.Windows()` saw 2 IE windows.
+- ReB0rn agent (x64, started before IE): log contains only START + one `ENUM_SCAN shell_window_count=0`; no later scans, no ATTACH, no DWebBrowserEvents2 subscription, no BeforeNavigate2/NavigateComplete2/DocumentComplete/OnQuit. Silent early stop/crash suspected (cause not established).
+- Standard-user verification: **NOT proven** (`runnervm4wwbs\runneradmin`, admin=True, High Mandatory Level).
+- EPM/security: read-only settings captured; no changes made.
+
+### Classification
+- **Outcome E — Inconclusive.** No acceptance criterion for real external-agent event delivery met. Useful partial evidence: builds OK, genuine IE visible to ShellWindows COM from PowerShell; agent prototype needs debug/fix before claiming integration.
+
+Reports/evidence: `Development/Phase753I94/reports/EXTERNAL_IE_COM_AUTOMATION_RUNTIME_REPORT.md`, `Development/Phase753I94/reports/I94_EVIDENCE_INDEX.md`, `Development/Phase753I94/Rerun/51939448510/*` (`phase75-ie-integration`).
