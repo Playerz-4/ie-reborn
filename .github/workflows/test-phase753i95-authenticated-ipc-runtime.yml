@@ -1,4 +1,4 @@
-﻿name: Phase 7.5.3I.9.5 Authenticated IPC Integration (gated)
+name: Phase 7.5.3I.9.5 Authenticated IPC Integration (gated)
 
 on:
   workflow_dispatch:
@@ -140,7 +140,7 @@ jobs:
           # local deterministic test page
           $listener = [System.Net.HttpListener]::new(); $prefix='http://127.0.0.1:31337/'; $listener.Prefixes.Add($prefix); $listener.Start()
           $served = Join-Path (Resolve-Path artifact) 'loopback_served.txt'
-          $listenerJob = Start-Job -ScriptBlock { param($l,$p) while($l.IsListening){ try { $ctx=$l.GetContext(); Add-Content $p (\"SERVED \"+$ctx.Request.Url.ToString()); $b=[Text.Encoding]::UTF8.GetBytes('<html><body>IE-REBORN-I95</body></html>'); $ctx.Response.ContentType='text/html'; $ctx.Response.ContentLength64=$b.Length; $ctx.Response.OutputStream.Write($b,0,$b.Length); $ctx.Response.Close() } catch { break } } } -ArgumentList $listener,$served
+          $listenerJob = Start-Job -ScriptBlock { param($l,$p) while($l.IsListening){ try { $ctx=$l.GetContext(); Add-Content $p ('SERVED ' + $ctx.Request.Url.ToString()); $b=[Text.Encoding]::UTF8.GetBytes('<html><body>IE-REBORN-I95</body></html>'); $ctx.Response.ContentType='text/html'; $ctx.Response.ContentLength64=$b.Length; $ctx.Response.OutputStream.Write($b,0,$b.Length); $ctx.Response.Close() } catch { break } } } -ArgumentList $listener,$served
           "loopback_started prefix=$prefix" | Add-Content $timeline
 
           # Start IPC host (x64) - writes bootstrap
