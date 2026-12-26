@@ -965,3 +965,29 @@ Reports: `Development/Phase753I94/reports/EXTERNAL_IE_COM_AUTOMATION_RUNTIME_REP
 - **Outcome E — Inconclusive.** No acceptance criterion for real external-agent event delivery met. Useful partial evidence: builds OK, genuine IE visible to ShellWindows COM from PowerShell; agent prototype needs debug/fix before claiming integration.
 
 Reports/evidence: `Development/Phase753I94/reports/EXTERNAL_IE_COM_AUTOMATION_RUNTIME_REPORT.md`, `Development/Phase753I94/reports/I94_EVIDENCE_INDEX.md`, `Development/Phase753I94/Rerun/51939448510/*` (`phase75-ie-integration`).
+
+## 62. Phase 7.5.3I.9.4.1 - External IE agent discovery/lifecycle fix (Stage 1, 2026-12-26)
+
+**Status: STAGE 1 COMPLETE. Debug rerun NOT EXECUTED (no explicit authorization).**
+
+- Preserved: Sections 1-61 unchanged. No registry/security/account changes. No workflow dispatch.
+
+### Failure cause (from X1 run 51939448510)
+- Agent logged `START` + one `ENUM_SCAN shell_window_count=0` only; no subsequent scans/attach/events/exit. IE was present (ShellWindows saw 2 IE windows). Agent stayed alive until workflow killed it.
+- **Exact defect:** timer ID mismatch in `Development/Phase753I94/src/IntegrationAgent/main.cpp`. `SetTimer(nullptr, 1, 1000, nullptr)` returns a real timer ID when `hwnd==NULL`, but handler checked `msg.wParam == 1`; WM_TIMER ticks were ignored, so periodic scans never ran. Not an IShellWindows incompatibility.
+
+### Fixes (Stage 1)
+- Fixed timer dispatch (`msg.wParam == timer`, `hwnd==nullptr`).
+- Added structured millisecond/PID/TID/arch logging, explicit milestones (AGENT_START/COM_INIT/MESSAGE_LOOP_START/TIMER_CREATED/ENUM_SCAN_BEGIN-COMPLETE/ATTACH/ADVISE/EVENT_RECEIVED/HEARTBEAT/SHUTDOWN/EXIT), heartbeat, scan/attach/event counters, HRESULT logging, dead-HWND cleanup, graceful unadvise/release.
+- Observation-only preserved; no injection/registry/security changes.
+
+### Prepared rerun (NOT EXECUTED)
+- Workflow template: `Development/Phase753I941/workflows/phase753i941-x1-debug-rerun.yml` (gated by exact `YES_AUTHORIZE_PHASE753I941_X1_DEBUG_RERUN_DISPOSABLE`; no schedule/push). Case A agent-before-IE, Case B IE-before-agent, process exit/identity/ShellWindows comparison evidence.
+- Standard-user proof remains NOT PROVEN on normal GH Actions admin runner (no account-permission changes allowed).
+
+### Tests
+- `Development/Phase753I941/scripts/Stage1Validation.ps1`: PASS
+- `Development/Phase753I9/scripts/I9InvariantTests.ps1`: PASS
+- `Development/Phase753I6/scripts/HklmBhoExperiment.Tests.ps1`: 8/8 PASS
+
+Reports: `Development/Phase753I941/reports/X1_AGENT_RELIABILITY_FIX_REPORT.md`, `Development/Phase753I941/reports/I941_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
