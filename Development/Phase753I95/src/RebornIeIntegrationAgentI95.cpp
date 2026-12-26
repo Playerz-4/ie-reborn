@@ -2,6 +2,19 @@
 #include <objbase.h>
 #include <oleauto.h>
 #include <exdisp.h>
+#include <exdispid.h>
+#ifndef DISPID_BEFORENAVIGATE2
+#define DISPID_BEFORENAVIGATE2 250
+#endif
+#ifndef DISPID_NAVIGATECOMPLETE2
+#define DISPID_NAVIGATECOMPLETE2 252
+#endif
+#ifndef DISPID_DOCUMENTCOMPLETE
+#define DISPID_DOCUMENTCOMPLETE 259
+#endif
+#ifndef DISPID_ONQUIT
+#define DISPID_ONQUIT 253
+#endif
 #include <ocidl.h>
 #include <shlwapi.h>
 #include <string>
@@ -449,4 +462,6 @@ done:
   CoUninitialize();
   return 0;
 }
+
+
 
