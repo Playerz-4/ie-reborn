@@ -1,0 +1,2 @@
+identity=runnervm4wwbs\runneradmin
+admin=True

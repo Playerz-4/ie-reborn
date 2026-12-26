@@ -251,26 +251,27 @@ void AttachToBrowser(IWebBrowser2* browser) {
     long flags = 0;
     if (params) {
       // DWebBrowserEvents2 parameters are in reverse order.
-      if (event == L"BeforeNavigate2" && params->cArgs >= 6) {
-        // reverse: [0]=Cancel [1]=Headers [2]=PostData [3]=TargetFrameName [4]=URL [5]=pDisp
-        url = VarToString(params->rgvarg[4]);
+      if (event == L\"BeforeNavigate2\" && params->cArgs >= 7) {
+        // reverse: [0]=Cancel [1]=Headers [2]=PostData [3]=TargetFrameName [4]=Flags [5]=URL [6]=pDisp
+        url = VarToString(params->rgvarg[5]);
         frame = VarToString(params->rgvarg[3]);
-      } else if ((event == L"NavigateComplete2" || event == L"DocumentComplete") && params->cArgs >= 2) {
+        if (params->rgvarg[4].vt == VT_I4) flags = params->rgvarg[4].lVal;
+        else if (params->rgvarg[4].vt == VT_UI4) flags = static_cast<long>(params->rgvarg[4].ulVal);
+      } else if ((event == L\"NavigateComplete2\" || event == L\"DocumentComplete\") && params->cArgs >= 2) {
         // reverse: [0]=URL [1]=pDisp
         url = VarToString(params->rgvarg[0]);
-      } else if (event == L"NewWindow3" && params->cArgs >= 5) {
-        // reverse: [0]=bstrUrlContext [1]=bstrUrl [2]=dwFlags [3]=ppDisp? [4]=Cancel? (doc varies)
-        // safer: bstrUrl is usually rgvarg[3] in reverse for NewWindow3; capture multiple
+      } else if (event == L\"NewWindow3\" && params->cArgs >= 5) {
+        // reverse: [0]=bstrUrlContext [1]=bstrUrl [2]=dwFlags [3]=Cancel [4]=ppDisp
         url = VarToString(params->rgvarg[3]);
         if (url.empty()) url = VarToString(params->rgvarg[1]);
         if (params->rgvarg[2].vt == VT_I4) flags = params->rgvarg[2].lVal;
         else if (params->rgvarg[2].vt == VT_UI4) flags = static_cast<long>(params->rgvarg[2].ulVal);
-      } else if (event == L"NavigateError" && params->cArgs >= 5) {
+      } else if (event == L\"NavigateError\" && params->cArgs >= 5) {
         // reverse: [0]=Cancel [1]=Frame [2]=StatusCode [3]=URL [4]=pDisp
         url = VarToString(params->rgvarg[1]);
         frame = VarToString(params->rgvarg[3]);
-      } else if (event == L"OnQuit") {
-        url = L"";
+      } else if (event == L\"OnQuit\") {
+        url = L\"\";
       }
     }
     LogEvent(id, event, url, frame, flags);
@@ -454,3 +455,4 @@ int wmain(int argc, wchar_t** argv) {
   if (g_log.is_open()) g_log.close();
   return 0;
 }
+

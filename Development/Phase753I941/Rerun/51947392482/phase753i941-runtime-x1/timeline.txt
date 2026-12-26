@@ -1,0 +1,10 @@
+start=2026-12-26T12:26:06.4119384+00:00
+agent_case_a_started pid=7608 at=2026-12-26T12:26:06.4451284+00:00
+agent_case_a_alive_before_ie=True
+ie_started pid=8112 at=2026-12-26T12:26:09.4522983+00:00
+case_b_ie_started pid=7572
+case_b_agent_started pid=8016
+case_a_killed=true
+case_a_exit=-1
+case_b_killed=true
+case_b_exit=-1

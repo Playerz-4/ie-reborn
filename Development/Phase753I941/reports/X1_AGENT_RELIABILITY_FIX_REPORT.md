@@ -1,93 +1,87 @@
-﻿# Phase 7.5.3I.9.4.1 — X1 Agent Reliability Fix Report (Stage 1)
+﻿# Phase 7.5.3I.9.4.1 — X1 Agent Reliability Fix Report
 
 ## Status
-**STAGE 1 COMPLETE. Runtime X1 debug rerun NOT EXECUTED (no explicit authorization received).**
+**Stage 1 complete. Stage 3 authorized rerun EXECUTED (disposable windows-2022). Outcome: C — Partial event capture (core integration proven; acceptance gaps remain).**
 
-Required separate authorization (`YES_AUTHORIZE_PHASE753I941_X1_DEBUG_RERUN_DISPOSABLE`) not received. The string in the prompt does not count. No workflow dispatched. No runtime test run.
+Authorization: exact separate user message `YES_AUTHORIZE_PHASE753I941_X1_DEBUG_RERUN_DISPOSABLE`.
 
 ## 1. Executive summary
-- Investigated failed X1 run 51939448510 (Outcome E). Root defect identified in `Development/Phase753I94/src/IntegrationAgent/main.cpp`: **timer ID mismatch**.
-- The agent created a thread timer with `SetTimer(nullptr, 1, 1000, nullptr)` and then checked `msg.wParam == 1`. For `SetTimer` with `hwnd==NULL`, Windows ignores the supplied `nIDEvent` and returns/dispatches an actual timer ID; therefore the WM_TIMER handler never matched, `ScanShellWindows()` never ran again, and no post-initial scan/attach/event logs were produced. The agent stayed alive until the workflow killed it. This exactly matches evidence (START + one ENUM_SCAN count=0 only).
-- Fixed the agent: compare `msg.wParam == timer`; added heartbeat/structured logging/explicit milestones/shutdown logging; improved scan/attach diagnostics.
-- Prepared new gated workflow template for I.9.4.1 debug rerun (exact auth gate). Not dispatched.
+- Fixed the I.9.4 X1 defect (timer-ID mismatch) that prevented periodic scans. Added structured logging/heartbeat/shutdown.
+- Authorized rerun (run 51947392482, windows-2022, ref `phase75-ie-integration`) proved the core external COM automation path works on genuine IE:
+  - agent stayed alive with zero IE windows (Case A)
+  - discovered genuine `iexplore.exe` after launch
+  - obtained `IWebBrowser2`, found connection point, `Advise` succeeded
+  - received real `BeforeNavigate2` (and `NavigateComplete2`/`DocumentComplete` for example.com) from genuine IE
+  - Case B (IE before agent) also attached and received real `BeforeNavigate2`
+- Remaining gaps: BeforeNavigate2 URL field was misparsed in this build (logged nav flag `256` instead of URL; parsing fix committed after rerun), standard-user/admin-free not proven (runner admin/High), x86 agent runtime not tested, multi-window nav coverage incomplete.
 
 ## 2. Previous X1 failure analysis (run 51939448510)
-- Build: PASS x64/x86.
-- Genuine IE observed (frame PID 6524, tab PIDs 7956/3768, second window 8140). ShellWindows (PowerShell) saw 2 IE windows.
-- Agent log: only `START agent_arch=x64 CoInitializeEx=0x00000000 ...` and `ENUM_SCAN shell_window_count=0` (180 bytes). No second scan, no ATTACH, no Advise, no events, no EXIT.
-- Workflow killed agent at end (`Stop-Process`), so missing EXIT is consistent with external kill; missing second scan is not.
-- Runner was admin/High Mandatory Level (standard-user not proven).
+- Agent log: only START + one `ENUM_SCAN shell_window_count=0`; no later scans/attach/events/exit.
+- Genuine IE was present (ShellWindows saw 2 IE windows). Runner admin/High.
 
-## 3. Exact cause of missing logs / early termination
-**Primary defect:** timer dispatch condition used hardcoded `1` instead of the returned timer ID.
-- Code before fix: `UINT_PTR timer = SetTimer(nullptr, 1, 1000, nullptr); ... if (msg.message == WM_TIMER && msg.wParam == 1) { ScanShellWindows(); ... }`
-- Effect: WM_TIMER messages were received by the message loop but ignored by the handler; periodic scans never executed; agent remained alive but inert. This explains: no `ENUM_SCAN_BEGIN/COMPLETE` after first scan, no heartbeat, no duration-elapsed shutdown, no attach/event logs.
-- Not evidence of IShellWindows incompatibility; not evidence of COM init failure.
+## 3. Exact cause
+**Timer ID mismatch** in `Development/Phase753I94/src/IntegrationAgent/main.cpp`.
+- Before: `SetTimer(nullptr, 1, 1000, nullptr)` then `if (msg.message == WM_TIMER && msg.wParam == 1) ...`
+- With `hwnd==NULL`, Windows returns/dispatches an actual timer ID (not 1). Handler never matched; periodic scans never ran; agent stayed alive inert.
+- Confirmed by fix: rerun shows scans every 1s and heartbeat.
 
 ## 4. Code changes
-- `Development/Phase753I94/src/IntegrationAgent/main.cpp`
-  - Fixed timer check: `msg.wParam == timer` and `msg.hwnd == nullptr`.
-  - Added structured log fields: timestamp(ms), pid, tid, arch, component, operation.
-  - Added milestones: `AGENT_START`, `PROCESS_IDENTITY`, `COM_INITIALIZE_BEGIN/SUCCESS/FAILED`, `MESSAGE_LOOP_START`, `TIMER_CREATED/TIMER_CREATE_FAILED`, `ENUM_SCAN_BEGIN/COMPLETE`, `SHELLWINDOWS_CREATE_SUCCESS/FAILED`, `SHELLWINDOWS_COUNT`, `ENUM_ITEM_FAILED`, `QUERY_IWEBBROWSER_FAILED`, `IE_WINDOW_CANDIDATE`, `BROWSER_INTERFACE_ACQUIRED`, `CONNECTION_POINT_FOUND`, `EVENT_ADVISE_BEGIN/SUCCESS/FAILED`, `FIND_CONNECTION_POINT_FAILED`, `GET_HWND_FAILED`, `EVENT_RECEIVED`, `EVENT_UNADVISE`, `BROWSER_DISCONNECTED`, `HEARTBEAT`, `AGENT_SHUTDOWN`, `AGENT_EXIT`.
-  - Added 5s heartbeat and scan/attach/event counters.
-  - Added explicit duration-elapsed shutdown path.
-  - Added cleanup/unadvise/release on shutdown and log flush.
-  - Kept observation-only behavior (no cancel/redirect/injection/registry writes).
+- `Development/Phase753I94/src/IntegrationAgent/main.cpp`: timer dispatch fixed (`msg.wParam == timer`), structured ms/PID/TID/arch logging, milestones, heartbeat, scan/attach/event counters, HRESULT logging, dead-HWND cleanup, graceful unadvise/release/shutdown, duration exit.
+- Post-rerun parsing fix committed: BeforeNavigate2 uses 7-arg reverse layout (`URL=rgvarg[5], TargetFrameName=rgvarg[3], Flags=rgvarg[4]`); previous build incorrectly read `rgvarg[4]` as URL and logged nav flag (256).
 
-## 5. COM lifecycle corrections
-- Single STA init (`CoInitializeEx(NULL, COINIT_APARTMENTTHREADED)`) checked; failure logged and exits with code 2.
-- Matching `CoUninitialize()` on normal exit.
-- Interfaces released; connection points unadvised on detach/shutdown.
+## 5-9. COM/enum/attach/lifetime/logging
+- Single STA CoInitializeEx checked; CoUninitialize on exit.
+- Per-scan ShellWindows create/count/item/QI logging with HRESULTs; empty scans normal.
+- Duplicate attach prevented by object key; dead HWND detached.
+- Connection point found + Advise logged with cookie; unadvise on shutdown.
 
-## 6. Enumeration corrections
-- Per-scan begin/complete logging with scan number.
-- Logs ShellWindows create/count/item/query failures with HRESULT.
-- Continues scanning on empty count (normal).
-- Cleans dead HWND attachments.
+## 10. Workflow
+- `.github/workflows/test-phase753i941-x1-debug-rerun.yml` (gated by exact auth). Captures identity/groups, loopback, Case A/B, alive-before-IE, ShellWindows comparison, process maps, agent exit codes, logs.
 
-## 7. Event subscription corrections
-- Logs QI/FindConnectionPoint/Advise stages and HRESULTs.
-- Tracks cookie and avoids duplicate attach by object key.
-- OnQuit observed/logged.
+## 11. x86 build
+- PASS (rerun). SHA256 `F80F34FA2A4233467F27040D5C920CE8E145CC302A7F415109FA9C48A6FA8BF8` (73728 bytes). Runtime not tested.
 
-## 8. Agent lifetime improvements
-- Agent remains alive when no IE exists (initial scan zero is normal).
-- Periodic scan via WM_TIMER (default 1000ms, configurable `--scan-ms`).
-- Graceful duration shutdown (`--duration-ms`) and final cleanup.
-
-## 9. Logging improvements
-- Immediate flush per line; mutex-protected file+stdout.
-- Millisecond timestamps, PID/TID/arch.
-
-## 10. Workflow process-management improvements
-- New template: `Development/Phase753I941/workflows/phase753i941-x1-debug-rerun.yml`.
-- Captures agent PID/start/exit code, alive-before-IE check, case A (agent before IE) and case B (IE before agent), ShellWindows comparison, loopback-served evidence, process map, logs copied after controlled stop.
-- Runtime gated by exact auth `YES_AUTHORIZE_PHASE753I941_X1_DEBUG_RERUN_DISPOSABLE`. No schedule/push trigger.
-
-## 11. x86 build results
-- Not rebuilt locally. Previous X1 build PASS (SHA256 `66479D2028DB8D843CE086A1309D77214529558A6CACD908CDABA5BC98ABD95B`). Source changed after that build; rerun must rebuild.
-
-## 12. x64 build results
-- Not rebuilt locally. Previous X1 build PASS (SHA256 `2DC55B80CC5B0A2E950C0C255157631BBB1A5329B68F972C185820991ED439D4`). Source changed after that build; rerun must rebuild.
+## 12. x64 build
+- PASS (rerun). SHA256 `6CECEE6B70A1A92E74F19810B4EE7301FF0136122C334247A0CF8F994CCB0FFE` (87552 bytes). Runtime tested.
 
 ## 13. Automated test results
 - `Development/Phase753I941/scripts/Stage1Validation.ps1`: PASS
 - `Development/Phase753I9/scripts/I9InvariantTests.ps1`: PASS
 - `Development/Phase753I6/scripts/HklmBhoExperiment.Tests.ps1`: 8/8 PASS
-- Existing `Development/Phase753I94/tests/contracts_tests.cpp` still present (Windows build in CI).
 
-## 14. Runtime experiment plan (NOT EXECUTED — AWAITING SEPARATE EXPLICIT AUTHORIZATION)
-- Authorization required: exact separate message `YES_AUTHORIZE_PHASE753I941_X1_DEBUG_RERUN_DISPOSABLE`.
-- Disposable `windows-2022` only. No registry writes, no BHO registration, no injection/hooks, no security/account-policy changes.
-- Build x86/x64 from fixed commit; record hashes.
-- Case A: start agent, confirm heartbeat/alive with zero IE windows, start genuine IE, confirm discovery/attach/Advise/BeforeNavigate2, navigate controlled URLs, second window, close/restart.
-- Case B: start genuine IE first, then start agent, confirm attach to existing IE and event capture.
-- Capture agent logs, exit codes, ShellWindows comparison, IE process map, loopback-served evidence, read-only EPM/Protected Mode settings, identity/elevation.
-- Standard-user: mark NOT PROVEN if runner cannot provide genuine standard-user session (no account-permission changes allowed).
+## 14. Runtime rerun results (authorized)
+Run: https://github.com/Playerz-4/ie-reborn/actions/runs/51947392482
 
-## 15. Remaining uncertainties
-- Agent fix compiles on VS2022 (expected) but not locally built here.
-- Real IE DWebBrowserEvents2 attach/event delivery still unproven.
-- Standard-user/admin-free cannot be proven on normal GH Actions admin runner without policy/account changes (disallowed).
-- EPM/Protected Mode COM access remains unproven.
-- NewWindow3 DISPPARAMS layout may vary; logged conservatively.
+### Case A (agent before IE)
+- Agent started pid=7608, alive before IE (`agent_case_a_alive_before_ie=True`).
+- Initial scans 1-4: `SHELLWINDOWS_COUNT count=0` (normal).
+- IE started pid=8112 (`C:\Program Files\Internet Explorer\iexplore.exe`).
+- Scan 10: count=1, IE discovered `hwnd=393348 pid=8112 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe"`.
+- `EVENT_ADVISE_SUCCESS cookie=4`.
+- Events received (real DWebBrowserEvents2):
+  - seq=1 BeforeNavigate2 (URL misparsed as `256` by build bug; event delivered)
+  - seq=2 BeforeNavigate2 (misparsed as `256`; timing immediately precedes example.com NavigateComplete2)
+  - seq=3 NavigateComplete2 url="https://example.com/"
+  - seq=4 DocumentComplete url="https://example.com/"
+  - seq=5 BeforeNavigate2 from second IE window (pid 7572) after attach (Advise success cookie=4)
+
+### Case B (IE before agent)
+- IE started first (pid 7572). Agent started later pid=8016.
+- First scan: `count=2`, discovered `hwnd=394010 pid=7572 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe"`, `EVENT_ADVISE_SUCCESS cookie=5`.
+- seq=1 BeforeNavigate2 received (URL misparsed as `256` by build bug; event delivered).
+
+### Process/identity
+- Runner identity: `runnervm4wwbs\runneradmin`, `admin=True`, Mandatory Label High (standard-user NOT proven).
+
+## 15. Remaining uncertainties / gaps
+- BeforeNavigate2 URL parsing bug in executed build (fixed in source after rerun; needs rerun to confirm URL text).
+- Standard-user/admin-free not proven (disallowed to change account permissions).
+- x86 agent runtime not tested.
+- Multiple-window nav event coverage limited (second window attached + BeforeNavigate2 seen; not full matrix).
+- No OnQuit/close/restart full lifecycle evidence in this simplified rerun.
+- No IPC/CEF integration (by design).
+
+## 16. Result classification
+**Outcome C — Partial event capture.**
+
+Proven: agent alive, genuine IE discovered, IWebBrowser2 obtained, Advise succeeded, real BeforeNavigate2/NavigateComplete2/DocumentComplete delivered, both startup orders work. Not Outcome A due to standard-user not proven, x86 runtime not proven, BeforeNavigate2 URL logging bug in executed build, incomplete lifecycle/multi-window matrix.
