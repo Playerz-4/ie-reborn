@@ -20,17 +20,23 @@ jobs:
       - name: Configure+Build x64
         shell: pwsh
         run: |
+          $ErrorActionPreference='Stop'
           cmake -S Development/Phase753I95 -B build/i95-x64 -A x64
           cmake --build build/i95-x64 --config Release --parallel
+          if($LASTEXITCODE -ne 0){ throw 'i95 x64 build failed' }
           cmake -S Development/Phase75 -B build/p75-x64 -A x64
           cmake --build build/p75-x64 --config Release --target Phase75IpcAuthTests Phase75IpcNavigationTests Phase75ExternalAgentIpcTests --parallel
+          if($LASTEXITCODE -ne 0){ throw 'p75 x64 build failed' }
       - name: Configure+Build x86
         shell: pwsh
         run: |
+          $ErrorActionPreference='Stop'
           cmake -S Development/Phase753I95 -B build/i95-x86 -A Win32
           cmake --build build/i95-x86 --config Release --parallel
+          if($LASTEXITCODE -ne 0){ throw 'i95 x86 build failed' }
           cmake -S Development/Phase75 -B build/p75-x86 -A Win32
           cmake --build build/p75-x86 --config Release --target Phase75IpcAuthTests Phase75IpcNavigationTests Phase75ExternalAgentIpcTests --parallel
+          if($LASTEXITCODE -ne 0){ throw 'p75 x86 build failed' }
       - name: Run unit tests (x64)
         shell: pwsh
         run: |
@@ -181,3 +187,4 @@ jobs:
         with:
           name: phase753i95-runtime
           path: artifact
+
