@@ -839,3 +839,27 @@ Reports: `Development/Phase753I9/reports/BHO_ROOT_CAUSE_INVESTIGATION.md`, `Deve
 - Root cause still unresolved (loader-level non-load now evidenced). I.10 not started. No security/policy/sandbox weakening.
 
 Reports/evidence: `Development/Phase753I9/reports/ETW_DIAGNOSTIC_RERUN_REPORT.md`, `Development/Phase753I9/reports/ETW_EVIDENCE_INDEX.md`, `Development/Phase753I9/Rerun/*` (`phase75-ie-integration`).
+
+## 57. Phase 7.5.3I.9.1 - BHO pre-load discovery/enumeration/eligibility investigation (read-only, 2026-12-26)
+
+**Status: INCONCLUSIVE (leading documented candidate identified). No repair. I.10 not started.**
+
+- Preserved: Sections 1-56 unchanged. Read-only investigation only (no registry writes, no registration/activation experiments, no policy/security changes).
+
+### Evidence base (verified)
+- I.9 rerun (51923834046, Section 56): ETW image-load trace verified/captured/decoded (Kernel-Process 0x40, RC=0, 382 loads/73 unloads, 0 lost). x64 frame PID 3716 and x86 tab PID 5668 showed 142/163 image-load events with normal modules visible; **0** `Phase75AtlIeIntegration`/`ie_reborn` matches. No module, no ATL log, no DllMain/GetClassObject/SetSite/Advise/BeforeNavigate2. Rollback verified.
+- Registration (I.9): HKLM 64+WOW6432 CLSID/InprocServer32/Apartment + BHO key for `{D7A4B8C1-6D31-4F2A-9E55-100000000001}` only; matched core documented BHO discovery pattern.
+
+### Findings
+- **Global eligibility (I.4 baseline):** `Enable Browser Extensions=yes`; no NoExtensions/IE Restrictions observed. `RestrictToList`/`ListBox_Support_CLSID` absent; Policies\Ext\CLSID listed only IEToEdge CLSID. Not complete proof.
+- **Per-add-on/policy:** target CLSID not pre-existing; no RestrictToList evidence. Web Test Recorder registered but not listed in Policies\Ext\CLSID (weakens "not listed => blocked").
+- **Registration comparison:** ReB0rn lacks ProgID/TypeLib/VersionIndependentProgID and lacks `CATID_AppContainerCompatible` `{59fb2056-d625-48d0-a944-1a85b5ab2640}` (IEToEdge has it; Web Test Recorder does not). DLL path was workspace build dir (not Program Files/AppContainer-readable location).
+- **EPM/AppContainer (leading candidate):** MS docs state incompatible BHOs are not loaded when EPM/AppContainer active; IE checks AppContainer-compatible registration/category. Consistent with "no image load/no DllMain". **Not confirmed** (missing runner EPM/Isolation/TabProcGrowth/Zone 2500, process integrity/AppContainer, DLL ACL evidence).
+
+### Root-cause classification
+- **F. Inconclusive.** Leading candidate: **B/E (EPM/AppContainer eligibility/compatibility restriction)**, medium plausibility / low confirmation. Rules out: DLL loaded, COM activation failure after load, BHO init after SetSite.
+
+### Architecture feasibility
+- Admin-free + genuine-IE BHO remains unsupported/unproven (HKLM admin-required; HKCU not evidenced; EPM-compatible install/registration constraints). Standalone per-user IE Reborn host is realistic admin-free product shape (not CEF-inside-genuine-IE).
+
+Reports/scripts: `Development/Phase753I91/reports/BHO_PRELOAD_ELIGIBILITY_INVESTIGATION.md`, `Development/Phase753I91/reports/I91_EVIDENCE_INDEX.md`, `Development/Phase753I91/scripts/AnalyzeI9RerunEvidence.ps1` (`phase75-ie-integration`).
