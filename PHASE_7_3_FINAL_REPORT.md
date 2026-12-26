@@ -863,3 +863,27 @@ Reports/evidence: `Development/Phase753I9/reports/ETW_DIAGNOSTIC_RERUN_REPORT.md
 - Admin-free + genuine-IE BHO remains unsupported/unproven (HKLM admin-required; HKCU not evidenced; EPM-compatible install/registration constraints). Standalone per-user IE Reborn host is realistic admin-free product shape (not CEF-inside-genuine-IE).
 
 Reports/scripts: `Development/Phase753I91/reports/BHO_PRELOAD_ELIGIBILITY_INVESTIGATION.md`, `Development/Phase753I91/reports/I91_EVIDENCE_INDEX.md`, `Development/Phase753I91/scripts/AnalyzeI9RerunEvidence.ps1` (`phase75-ie-integration`).
+
+## 58. Phase 7.5.3I.9.2 - HKCU per-user BHO discovery & EPM compatibility feasibility (read-only, 2026-12-26)
+
+**Status: B. Partial HKCU support only (read-only investigation). No repair. I.10 not started.**
+
+- Preserved: Sections 1-57 unchanged. No registry writes/experiments/security changes.
+
+### Key evidence
+- **I.3 (HKCU x64, 51668100443):** registered HKCU COM CLSID/InprocServer32 (x64) + HKCU BHO discovery key + HKCU PreApproved for `{D7A4B8C1-6D31-4F2A-9E55-100000000001}`. COM `CoCreateInstance` S_OK, `QI(IObjectWithSite)` S_OK. Genuine IE x64 frame+x86 tab observed; `BHO_MODULE_LOADED=False`; no ATL log/callbacks. Rollback verified. **Not tested:** WOW6432Node/32-bit HKCU, HKLM discovery + HKCU COM split, EPM/AppContainer-compatible registration/path.
+- **I.6/I.9 (HKLM dual-arch):** correct HKLM 64+WOW6432 registration; no IE load.
+
+### Findings
+- **COM registration in HKCU:** Confirmed possible (Windows HKCR merges HKCU\Software\Classes; I.3 S_OK).
+- **IE BHO discovery in HKCU:** No Microsoft-documented support found. MS BHO docs/AskPerf specify HKLM `...\Explorer\Browser Helper Objects` only. osquery checks HKCU for inventory (not IE behavior proof). I.3 HKCU BHO discovery key gave no IE load.
+- **EPM/AppContainer:** independent unresolved blocker (I.9.1); ReB0rn lacks CATID_AppContainerCompatible; DLL not in AppContainer-readable location.
+- **Admin-free + genuine IE BHO:** not supported by available evidence (HKLM discovery documented/admin-required; HKCU discovery undocumented/negative).
+
+### Classification
+- **B. Partial HKCU support only** — COM can be per-user; BHO discovery remains machine-wide (HKLM) per docs/evidence.
+
+### Matrix (summary)
+- COM activation: Confirmed (HKCU). BHO discovery: Unsupported by docs / Observed negative (HKCU). Genuine IE load: Unverified/negative. Admin-free discovery: Unsupported.
+
+Reports/scripts: `Development/Phase753I92/reports/HKCU_BHO_DISCOVERY_FEASIBILITY.md`, `Development/Phase753I92/reports/I92_EVIDENCE_INDEX.md`, `Development/Phase753I92/scripts/AnalyzeHkcuFeasibility.ps1` (`phase75-ie-integration`).
