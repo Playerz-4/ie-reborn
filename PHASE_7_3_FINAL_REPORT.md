@@ -1174,3 +1174,31 @@ Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION
 - **Core gap closed (evidence-proven):** genuine IE navigation -> BeforeNavigate2 -> Integration Agent -> authenticated IPC -> IpcServer/CefHostIpcBridge -> NavigationRouter explicit acceptance. **Overall matrix: PARTIAL** pending rerun of Case B with fix.
 
 Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md`, `Development/Phase753I95/Rerun/51968874595/*` (`phase75-ie-integration` `a197993`).
+
+## 69. Phase 7.5.3I.9.5 - Case B rejection fix verified (authorized, 2026-12-26)
+
+**Status: PASS for Case B fix and for genuine navigation-delivery chain (Case A/B/reconnect/x86).**
+
+- Preserved: Sections 1-68 unchanged. No registry/security/account changes. No CEF rendering.
+
+### Root cause (from 51968874595 Case B)
+- External-ticket bridge used client-supplied `ticket_id` as router lookup key; Case B correlation ticket_id=1 collided with Case A router ticket 1 -> identity mismatch -> ROUTER_EVENT_REJECTED / NavigationRejected (type 6). IPC auth/validation succeeded.
+
+### Fix
+- `CefHostIpcBridge` external mode: host always creates host-owned router ticket (`CreateAndRoute`); client ticket_id is correlation only. Duplicate protection keyed by (session,browser,client_correlation_ticket); session cleanup. Ack echoes client correlation ticket_id; server preserves request message_id. Browser/session/URL/state validation preserved. (`c69263b`, hardened `4d5c41b`, test fix `b2012de`).
+
+### Regression tests (CI PASS x64/x86)
+- New `Phase75ExternalAgentIpcRegressionTests`: Case B collision (two sessions same correlation id=1 both accepted), duplicate rejected, legitimate separate accepted, browser/session mismatch rejected, ack correlation preserved.
+- Existing: Phase75IpcAuthTests, Phase75IpcNavigationTests, Phase75ExternalAgentIpcTests PASS.
+
+### Runtime verification (PASS)
+- Run https://github.com/Playerz-4/ie-reborn/actions/runs/51973695088 (auth `YES_AUTHORIZE_PHASE753I95_AUTHENTICATED_IPC_RUNTIME_DISPOSABLE`, `phase75-ie-integration` @ `b2012de`).
+- Case A (x64): session 15042762494159261876, genuine IE PID 3000 HWND 197042; 2 navs + second window (HWND 131772) -> ROUTER_EVENT_ACCEPTED, acks type 5.
+- Case B (x64, IE before agent): session 6863500698033712803, genuine IE PID 7204 HWND 197420, nav `...?case=B&id=caseB-b8d102f8` ticket=1 -> host RECEIVED/AUTHENTICATED/VALIDATED/ROUTER_EVENT_ACCEPTED, ack type 5 (previously rejected).
+- Reconnect (x64): session 8917247396538568517, IE PID 4456 HWND 262898 -> ACCEPTED.
+- x86 agent: session 15138326315807465658 (x86), IE PID 6476 HWND 328522 -> ACCEPTED.
+
+### Standard-user
+- NOT PROVEN (GH Actions admin/High). No account/policy changes.
+
+Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md`, `Development/Phase753I95/Rerun/51973695088/*` (`phase75-ie-integration` `b15b52e`).
