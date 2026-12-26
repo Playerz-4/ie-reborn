@@ -1,4 +1,4 @@
-﻿#include <windows.h>
+#include <windows.h>
 #include <objbase.h>
 #include <oleauto.h>
 #include <exdisp.h>
@@ -29,7 +29,8 @@
 #include <sstream>
 #include <iomanip>
 #include <unordered_map>
-#include <unordered_set>`n#include <deque>
+#include <unordered_set>
+#include <deque>
 
 #include "ipc/IpcBootstrap.h"
 #include "ipc/IpcClient.h"
@@ -60,13 +61,7 @@ static std::string WideToUtf8(const std::wstring& ws) {
   WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), (int)ws.size(), out.data(), n, nullptr, nullptr);
   return out;
 }
-static std::wstring Utf8ToWide(const std::string& s) {
-  if (s.empty()) return {};
-  int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0);
-  std::wstring out(n, L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), out.data(), n);
-  return out;
-}
+
 static std::string NowIsoUtc() {
   using namespace std::chrono;
   auto now = system_clock::now();
