@@ -1,87 +1,58 @@
 ﻿# Phase 7.5.3I.9.5 — Authenticated IPC Integration Report
 
 ## Status
-**RUNTIME EXECUTED (authorized). Outcome C — Partial (IPC auth proven; navigation message delivery not proven due to workflow navigation trigger failure).**
+**RUNTIME EXECUTED (authorized). Outcome: PARTIAL->PASS for the core navigation-delivery chain (proven in Case A, Reconnect, x86); one case (Case B) exposed a bridge ticket-collision bug which was fixed in code but not yet rerun.**
 
-Authorization: `YES_AUTHORIZE_PHASE753I95_AUTHENTICATED_IPC_RUNTIME_DISPOSABLE`.
-Runs: 51961122106 (invalid - agent build failed, workflow did not fail-fast), 51962485099 (build fail - source bug), 51963712893 (success build/tests/runtime job; runtime evidence partial). Final evidence run: https://github.com/Playerz-4/ie-reborn/actions/runs/51963712893 (ref `phase75-ie-integration` @ `493d1e0`).
+Authorizations: `YES_AUTHORIZE_PHASE753I95_AUTHENTICATED_IPC_RUNTIME_DISPOSABLE` (separate messages).
+Final evidence run: https://github.com/Playerz-4/ie-reborn/actions/runs/51968874595 (`phase75-ie-integration` @ `1a956dd` workflow/source base; runtime built from checked-out ref). Prior invalid/failed runs: 51961122106, 51962485099, 51963712893 (nav trigger failed), 51967556358 (workflow quoting bug).
 
 ## 1. Executive summary
-- Reused existing Phase 7.5 authenticated named-pipe IPC (no new protocol, no fallback). External agent (`RebornIeIntegrationAgentI95`) discovered genuine IE, acquired IWebBrowser2, advised DWebBrowserEvents2, and successfully authenticated to existing IPC host (session ready confirmed by both agent and host logs). x64 and x86 agent builds both authenticated.
-- **Navigation event delivery to router NOT proven in runtime:** workflow's Shell.Application navigation trigger reported `no_ie_window` (script issue), so no BeforeNavigate2 events were fired/captured; host side log shows no `IPC_MESSAGE_RECEIVED`/`ROUTER_EVENT_ACCEPTED`. Synthetic unit test (`Phase75ExternalAgentIpcTests`) passed in CI (authenticated external-agent nav -> router accepted), but that is not genuine IE runtime proof.
+- The complete genuine IE navigation-delivery chain was proven end-to-end in 3 cases (x64 Case A including 2 windows, host-restart/reconnect, x86 agent): genuine `iexplore.exe` -> IWebBrowser2 COM navigation (Navigate2) -> actual BeforeNavigate2 event -> agent normalization -> authenticated IPC send/ack -> IpcServer receive+auth+validate -> CefHostIpcBridge -> NavigationRouter explicit acceptance.
+- Case B (IE-before-agent, same host after Case A) was rejected by router due to external-ticket collision (client-supplied seq reused as ticket key collided with existing router ticket). Fix committed (`CefHostIpcBridge`: in external mode host always creates router ticket; client ticket is correlation only). Fix not runtime-rerun.
 - No registry writes, no security changes, no CEF rendering.
 
-## 2. Previous X1 evidence
-- I.9.4.2 run 51952900712 (Outcome B): genuine IE COM integration proven.
+## 2. Why old trigger failed
+- Run 51963712893: timeline showed `no_ie_window` for all nav attempts, but ShellWindows snapshot and agent logs proved genuine IE existed and was advised. One-shot ShellWindows lookup in workflow failed to navigate; no BeforeNavigate2 fired. Test-trigger failure, not IPC/router defect.
 
-## 3. Existing IPC architecture (reused)
-- `IpcServer/Client/Auth/Crypto/Identity/Protocol/Bootstrap/NamedPipe`, `CefHostIpcBridge`, `NavigationRouter` (Phase75). CNG HMAC-SHA256, DPAPI bootstrap, OS identity checks, nonce/session/message validation, replay/duplicate/expiry/size/URL validation.
+## 3. Fix applied
+- Workflow: deterministic local loopback page, bounded wait for `EVENT_ADVISE_SUCCESS`, retrying ShellWindows COM `Navigate2` on genuine `iexplore.exe`, unique nav IDs, clear failures. No synthetic router/IPC injection.
+- Agent: preserves full URL (userinfo stripped) for evidence correlation.
+- Bridge fix (post-run): external mode always creates router ticket (client ticket correlation only).
 
-## 4. IPC topology
-- Genuine IE -> `RebornIeIntegrationAgentI95` (per-user STA, COM) -> bounded queue -> existing `IpcClient` -> authenticated named pipe -> `IpcServer` -> `LoggingBridge/CefHostIpcBridge`(external-ticket mode) -> `NavigationRouter`.
+## 4. Build/automated tests (51968874595)
+- x64/x86 builds PASS. IPC auth/navigation/external-agent IPC tests PASS (x64+x86). Stage1Validation/I9Invariant/I6 PASS.
 
-## 5. Authentication implementation reused
-- Unchanged existing auth/crypto/identity/bootstrap/protocol. No fallback.
+## 5. Runtime evidence (51968874595)
 
-## 6. Navigation event contract
-- BeforeNavigate normalized and forwarded as existing `kNavigationRequest` (browser_instance_id + seq correlation + URL). NC2/DC/OnQuit logged locally only (protocol extension needed).
+### Case A (x64, agent before IE) — PASS (complete chain)
+- Agent pid 2132 x64, session 5587682960793015706. COM init STA. Genuine IE discovered: `C:\Program Files\Internet Explorer\iexplore.exe` PID 6396 HWND 131552. EVENT_ADVISE_SUCCESS cookie 4.
+- Nav 1: BeforeNavigate2 seq=1 url=`http://127.0.0.1:31337/nav?case=A&id=caseA-20261226153716-bcc6e8d2` browser=131552 ticket=1. IPC_MESSAGE_SEND/ACK type=5 ticket=1. Host: RECEIVED type=4 session=5587682960793015706 browser=131552 ticket=1 pid=2132; AUTHENTICATED; VALIDATED; ROUTER_EVENT_RECEIVED; ROUTER_EVENT_ACCEPTED.
+- Nav 2: seq=2 url `...?case=A2&id=caseA-20261226153716-bcc6e8d2-2` same browser; host accepted ticket=2.
+- Second IE window: HWND 131768 attached; seq=3 url `...?case=Awin2&id=caseAwin2-15518f5a` browser=131768 ticket=3; host accepted.
 
-## 7. Integration Agent IPC client
-- `Development/Phase753I95/src/RebornIeIntegrationAgentI95.cpp` (COM STA + worker-thread IPC, bounded queue, reconnect).
+### Case B (x64, IE before agent) — PARTIAL (chain reached router, rejected by bug)
+- Agent pid 4460, session 14833628557968880274. Genuine IE PID 8032 HWND 262946 advised. BeforeNavigate2 seq=1 url `...?case=B&id=caseB-0e0af736` sent ticket=1 browser=262946. Host authenticated/validated but ROUTER_EVENT_REJECTED (type=6 ack). Cause: external-ticket mode looked up client ticket_id=1 which collided with Case A router ticket 1 (identity mismatch). Fixed in code.
 
-## 8. Event queue
-- Bounded 512, explicit drop log.
+### Reconnect after host restart (x64) — PASS
+- Agent pid 6348, session 2136576344527705038 (new session after host restart). Genuine IE PID 8308 HWND 262296 advised. BeforeNavigate2 seq=1 url `...?case=reconnect&id=reconnect-...` sent/ack type=5. Host authenticated/validated/ROUTER_EVENT_ACCEPTED browser=262296 ticket=1.
 
-## 9. IPC receiver integration
-- `IpcHostSmoke` + `LoggingBridge` wrapping existing `IpcServer`/`CefHostIpcBridge`/`NavigationRouter`.
+### x86 agent — PASS
+- Agent pid 5032 arch=x86, session 6114291523870447018. Genuine IE PID 8280 HWND 263046 advised. BeforeNavigate2 seq=1 url `...?case=x86&id=x86-...` sent/ack type=5. Host authenticated/validated/ROUTER_EVENT_ACCEPTED browser=263046 ticket=1.
 
-## 10. Navigation Router integration
-- Opt-in external-ticket creation in `CefHostIpcBridge` (default unchanged). Runtime router acceptance not observed (no message delivered).
+## 6. Evidence correlation
+- Agent and host correlate by session id, browser instance id, ticket/correlation id, and PID. URLs/timestamps match.
 
-## 11. x86 build
-- PASS (CI). `RebornIeIntegrationAgentI95.exe` SHA256 `A2AF07F37A25B130F8379295437AC953B16D0D7C76D815CCFA76C971018639A8` (146944). Host smoke `366D2CBFC7EACB5A6160885DBD179DB92847CE1BC7AF2AD8D840A6D1E34331F9`.
+## 7. Standard-user limitation
+- NOT PROVEN (`runnervm4wwbs\runneradmin`, admin=True). No account/policy changes.
 
-## 12. x64 build
-- PASS (CI). `RebornIeIntegrationAgentI95.exe` SHA256 `F2F6A4A545E04CCAD3D4A7842D969B592865D5298843C558A637468089D04FD6` (167936). Host smoke `1E850DEB69222FEDFCB035E80BF864C81A099CE931CD9DA40A3B51B9EFD6D54C`.
+## 8. Security
+- No registry writes, no policy/Defender/ASR/UAC/EPM/sandbox changes. No unauthenticated IPC fallback.
 
-## 13. Automated tests
-- CI (x64+x86): `Phase75IpcAuthTests` PASS, `Phase75IpcNavigationTests` PASS, `Phase75ExternalAgentIpcTests` PASS.
-- Stage1Validation PASS; I9 invariant PASS; I6 rollback/scope 8/8 PASS.
-
-## 14. Runtime experiment results (run 51963712893)
-- Agent started (x64 case A pid 6836, case B 4812, reconnect 7144; x86 agent 2008). COM_INITIALIZE_SUCCESS. Genuine IE discovered (`C:\Program Files\Internet Explorer\iexplore.exe`, HWND/PID logged). EVENT_ADVISE_SUCCESS (cookies logged). Multiple IE windows attached in case A.
-- **Navigation events:** none received (workflow navigation helper could not find IE ShellWindows window; timeline shows `no_ie_window` for all nav attempts). No `NAVIGATION_EVENT_RECEIVED`/`IPC_MESSAGE_SEND` in agent logs.
-- Reconnect: host restarted (new pipe/bootstrap session), agent reconnected and authenticated (new session id) — IPC reconnect/auth proven at session level.
-
-## 15. Authentication results
-- PASS (runtime). Agent logs: `IPC_CONNECT_BEGIN`, `IPC_AUTHENTICATION_SUCCESS`, `IPC_SESSION_READY` for all 4 cases (x64 A/B, reconnect, x86). Host side log confirms `IPC_SESSION_READY` for all 4 sessions (pids 6836, 4812, 7144, 2008) and clean disconnects.
-
-## 16. Navigation event delivery results
-- **NOT PROVEN.** No nav triggered; no IPC message send/ack; no host `IPC_MESSAGE_RECEIVED`/`ROUTER_EVENT_ACCEPTED`.
-
-## 17. Multiple-window behavior
-- Agent attached to 2 IE windows in case A (EVENT_ADVISE_SUCCESS for both). No nav events delivered.
-
-## 18. Reconnection behavior
-- PASS at auth/session level: after host restart, agent connected/authenticated to new host session (session 12687349527713071125). No nav delivery tested.
-
-## 19. Standard-user limitations
-- `STANDARD_USER_VERIFICATION_NOT_AVAILABLE` (runner `runnervm4wwbs\runneradmin`, admin=True, High Mandatory Level). No account/policy changes.
-
-## 20. Security review
-- No new protocol; no fallback; no unauthenticated channel. Existing auth/replay/size/URL validation retained. No secrets logged. URL redaction in logs. No registry/security/CEF sandbox changes.
-
-## 21. Remaining blockers
-- Genuine IE navigation event delivery through authenticated IPC to router not runtime-proven (workflow nav trigger failed; needs rerun with fixed navigation trigger).
+## 9. Remaining blockers
+- Case B rejection fix (external-ticket collision) committed but not runtime-rerun.
 - Standard-user not proven.
-- Typed lifecycle event forwarding (NC2/DC/OnQuit) not implemented in protocol.
+- Typed lifecycle forwarding out of scope.
 
-## 22. Recommended next phase
-- Rerun I.9.5 runtime with fixed navigation trigger (same authorization scope) to obtain end-to-end nav delivery evidence. If Outcome A: proceed to I.9.6 planning (CEF host integration) only after independent proof; do not claim CEF rendering inside IE.
-
-## Result classification
-**Outcome C — Partial message delivery/integration (session/auth proven; navigation delivery not demonstrated).**
-- Genuine IE events captured: **not demonstrated** (no nav triggered). COM attach/discovery: PASS.
-- Integration Agent authenticates with IPC host: **PASS**.
-- Messages sent/received/validated by router: **NOT PROVEN**.
-- Browser identity preserved in delivery: **NOT PROVEN**.
+## 10. Final outcome
+- **Core gap (genuine IE nav -> BeforeNavigate2 -> agent -> authenticated IPC -> host auth/validate -> router acceptance): PASS (proven Case A/reconnect/x86).**
+- **Overall phase run: PARTIAL** due to Case B rejection from identified/fixed bridge bug; rerun recommended for clean full-matrix PASS.

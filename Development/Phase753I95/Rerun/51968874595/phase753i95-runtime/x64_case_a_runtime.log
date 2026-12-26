@@ -1,0 +1,171 @@
+2026-12-26T15:37:05.709Z pid=2132 tid=7132 arch=x64 [agent] AGENT_START version=I95 bootstrap="C:\Users\runneradmin\AppData\Local\IE-Reborn\ipc_bootstrap.json" duration_ms=120000 scan_ms=1000
+2026-12-26T15:37:05.714Z pid=2132 tid=7132 arch=x64 [com] COM_INITIALIZE_SUCCESS apartment=STA
+2026-12-26T15:37:05.716Z pid=2132 tid=3848 arch=x64 [ipc] IPC_CONNECT_BEGIN pipe=\\.\pipe\ie-reborn-p75-u500-s2-099d80a34f5bf83cd52007d777811d30
+2026-12-26T15:37:05.717Z pid=2132 tid=3848 arch=x64 [ipc] IPC_AUTHENTICATION_SUCCESS session_id=5587682960793015706
+2026-12-26T15:37:05.717Z pid=2132 tid=3848 arch=x64 [ipc] IPC_SESSION_READY session_id=5587682960793015706
+2026-12-26T15:37:05.722Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:05.723Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=1 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:05.723Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=0 sent=0
+2026-12-26T15:37:06.809Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:06.809Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=2 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:07.898Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:07.899Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=3 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:08.978Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:08.979Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=4 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:10.072Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:10.073Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=5 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:10.728Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=0 sent=0
+2026-12-26T15:37:11.168Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:11.168Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=6 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:12.265Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:12.265Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=7 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:13.361Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:13.362Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=8 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:14.459Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=0
+2026-12-26T15:37:14.460Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=9 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:15.553Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:16.325Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:16.325Z pid=2132 tid=7132 arch=x64 [attach] BROWSER_INTERFACE_ACQUIRED key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:16.353Z pid=2132 tid=7132 arch=x64 [attach] EVENT_ADVISE_SUCCESS cookie=4 key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:16.429Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=10 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:16.440Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=1 sent=0
+2026-12-26T15:37:16.571Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:16.572Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:16.572Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=11 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T15:37:16.923Z pid=2132 tid=7132 arch=x64 [event] NAVIGATION_EVENT_RECEIVED seq=1 type=BeforeNavigate2 url="http://127.0.0.1:31337/nav?case=A&id=caseA-20261226153716-bcc6e8d2" flags=0 hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:16.923Z pid=2132 tid=7132 arch=x64 [event] NAVIGATION_EVENT_NORMALIZED seq=1 type=BeforeNavigate2 url="http://127.0.0.1:31337/nav?case=A&id=caseA-20261226153716-bcc6e8d2" flags=0 hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:16.976Z pid=2132 tid=3848 arch=x64 [ipc] IPC_MESSAGE_SEND type=NavigationRequest browser=131552 ticket=1 url=http://127.0.0.1:31337/nav?case=A&id=caseA-20261226153716-bcc6e8d2
+2026-12-26T15:37:16.977Z pid=2132 tid=7752 arch=x64 [ipc] IPC_MESSAGE_ACKNOWLEDGED type=5 ticket=1
+2026-12-26T15:37:17.619Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:17.619Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:17.620Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=12 attached=1 ipc_sent=1 ipc_dropped=0
+2026-12-26T15:37:18.714Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:18.715Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:18.715Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=13 attached=1 ipc_sent=1 ipc_dropped=0
+2026-12-26T15:37:19.810Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:19.811Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:19.811Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=14 attached=1 ipc_sent=1 ipc_dropped=0
+2026-12-26T15:37:20.904Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:20.905Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:20.905Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=15 attached=1 ipc_sent=1 ipc_dropped=0
+2026-12-26T15:37:21.449Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=1 sent=1
+2026-12-26T15:37:21.998Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:21.999Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:21.999Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=16 attached=1 ipc_sent=1 ipc_dropped=0
+2026-12-26T15:37:22.954Z pid=2132 tid=7132 arch=x64 [event] NAVIGATION_EVENT_RECEIVED seq=2 type=BeforeNavigate2 url="http://127.0.0.1:31337/nav?case=A2&id=caseA-20261226153716-bcc6e8d2-2" flags=0 hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:22.954Z pid=2132 tid=7132 arch=x64 [event] NAVIGATION_EVENT_NORMALIZED seq=2 type=BeforeNavigate2 url="http://127.0.0.1:31337/nav?case=A2&id=caseA-20261226153716-bcc6e8d2-2" flags=0 hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:22.997Z pid=2132 tid=3848 arch=x64 [ipc] IPC_MESSAGE_SEND type=NavigationRequest browser=131552 ticket=2 url=http://127.0.0.1:31337/nav?case=A2&id=caseA-20261226153716-bcc6e8d2-2
+2026-12-26T15:37:23.000Z pid=2132 tid=7752 arch=x64 [ipc] IPC_MESSAGE_ACKNOWLEDGED type=5 ticket=2
+2026-12-26T15:37:23.062Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:23.062Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:23.063Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=17 attached=1 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:24.093Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:24.094Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:24.094Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=18 attached=1 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:25.192Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:25.192Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:25.192Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=19 attached=1 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:26.286Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:26.286Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:26.287Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=20 attached=1 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:26.503Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=1 sent=2
+2026-12-26T15:37:27.381Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:27.381Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:27.382Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=21 attached=1 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:28.476Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T15:37:28.476Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:28.477Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=22 attached=1 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:29.461Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:29.462Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:29.464Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:29.464Z pid=2132 tid=7132 arch=x64 [attach] BROWSER_INTERFACE_ACQUIRED key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:29.465Z pid=2132 tid=7132 arch=x64 [attach] EVENT_ADVISE_SUCCESS cookie=4 key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:29.466Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=23 attached=2 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:30.540Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:30.541Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:30.541Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:30.541Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=24 attached=2 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:31.523Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=2 sent=2
+2026-12-26T15:37:31.634Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:31.635Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:31.635Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:31.636Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=25 attached=2 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:32.728Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:32.729Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:32.729Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:32.730Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=26 attached=2 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:33.823Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:33.823Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:33.824Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:33.824Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=27 attached=2 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:34.918Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:34.918Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:34.919Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:34.919Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=28 attached=2 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:36.014Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:36.015Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:36.015Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:36.015Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=29 attached=2 ipc_sent=2 ipc_dropped=0
+2026-12-26T15:37:36.560Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=2 sent=2
+2026-12-26T15:37:36.991Z pid=2132 tid=7132 arch=x64 [event] NAVIGATION_EVENT_RECEIVED seq=3 type=BeforeNavigate2 url="http://127.0.0.1:31337/nav?case=Awin2&id=caseAwin2-15518f5a" flags=0 hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:36.991Z pid=2132 tid=7132 arch=x64 [event] NAVIGATION_EVENT_NORMALIZED seq=3 type=BeforeNavigate2 url="http://127.0.0.1:31337/nav?case=Awin2&id=caseAwin2-15518f5a" flags=0 hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:37.013Z pid=2132 tid=3848 arch=x64 [ipc] IPC_MESSAGE_SEND type=NavigationRequest browser=131768 ticket=3 url=http://127.0.0.1:31337/nav?case=Awin2&id=caseAwin2-15518f5a
+2026-12-26T15:37:37.014Z pid=2132 tid=7752 arch=x64 [ipc] IPC_MESSAGE_ACKNOWLEDGED type=5 ticket=3
+2026-12-26T15:37:37.108Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:37.109Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:37.109Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:37.110Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=30 attached=2 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:38.204Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:38.204Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:38.205Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:38.205Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=31 attached=2 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:39.299Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:39.300Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:39.300Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:39.300Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=32 attached=2 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:40.394Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:40.395Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:40.395Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:40.396Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=33 attached=2 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:41.488Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:41.489Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:41.489Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:41.489Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=34 attached=2 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:41.596Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=2 sent=3
+2026-12-26T15:37:42.583Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:42.584Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131552 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:42.584Z pid=2132 tid=7132 arch=x64 [discovery] IE_WINDOW_DISCOVERED hwnd=131768 pid=6396 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:42.585Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=35 attached=2 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:43.678Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:43.678Z pid=2132 tid=7132 arch=x64 [lifecycle] BROWSER_DISCONNECTED reason=hwnd_gone key="punk=0x1b9a4ef5fe8;hwnd=131552;pid=6396"
+2026-12-26T15:37:43.679Z pid=2132 tid=7132 arch=x64 [lifecycle] BROWSER_DISCONNECTED reason=hwnd_gone key="punk=0x1b9a4f3c638;hwnd=131768;pid=6396"
+2026-12-26T15:37:43.679Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=36 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:44.664Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:44.665Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=37 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:45.761Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:45.762Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=38 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:46.629Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=0 sent=3
+2026-12-26T15:37:46.850Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:46.850Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=39 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:47.943Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:47.944Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=40 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:48.931Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:48.931Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=41 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:50.029Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:50.029Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=42 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:51.124Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:51.124Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=43 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:51.670Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=0 sent=3
+2026-12-26T15:37:52.219Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:52.219Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=44 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:53.312Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:53.312Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=45 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:54.408Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:54.409Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=46 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:55.504Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:55.504Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=47 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:56.596Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:56.596Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=48 attached=0 ipc_sent=3 ipc_dropped=0
+2026-12-26T15:37:56.696Z pid=2132 tid=7132 arch=x64 [heartbeat] HEARTBEAT attached=0 sent=3
+2026-12-26T15:37:57.674Z pid=2132 tid=7132 arch=x64 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T15:37:57.675Z pid=2132 tid=7132 arch=x64 [scan] ENUM_SCAN_COMPLETE scan=49 attached=0 ipc_sent=3 ipc_dropped=0
