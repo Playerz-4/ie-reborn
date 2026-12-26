@@ -1,5 +1,7 @@
 ﻿#pragma once
 #include <windows.h>
+#include <ole2.h>
+#include <ocidl.h>
 #include <exdisp.h>
 #include <exdispid.h>
 #include <oaidl.h>
@@ -59,3 +61,4 @@ class BrowserEventSink : public IDispatch {
 };
 
 } // namespace ie_reborn::i94
+
