@@ -1,0 +1,25 @@
+start=2026-12-26T14:53:00.4603641+00:00
+host_started pid=3240
+x64_case_a_agent_started pid=6836
+x64_case_a_alive_before_ie=True
+x64_ie_started pid=1952
+x64_case_a_blank=no_ie_window
+x64_case_a_example=no_ie_window
+x64_ie2_started pid=2312
+x64_ie_closed
+x64_case_a_killed=true
+x64_case_a_exit=-1
+x64_case_b_ie_started pid=6512
+x64_case_b_agent_started pid=4812
+x64_case_b_nav=no_ie_window
+x64_case_b_killed=true
+host_stopped_for_restart
+host_restarted pid=3440
+reconnect_agent_started pid=7144
+reconnect_ie_started pid=1072
+reconnect_nav=no_ie_window
+host3_started pid=1356
+x86_agent_started pid=2008
+x86_ie_started pid=3728
+x86_nav=no_ie_window
+end=2026-12-26T14:55:32.9715793+00:00

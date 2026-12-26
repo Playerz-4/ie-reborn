@@ -1,0 +1,86 @@
+2026-12-26T14:55:02.019Z pid=2008 tid=3656 arch=wow64-x86 [agent] AGENT_START version=I95 bootstrap="C:\Users\runneradmin\AppData\Local\IE-Reborn\ipc_bootstrap.json" duration_ms=60000 scan_ms=1000
+2026-12-26T14:55:02.029Z pid=2008 tid=3656 arch=wow64-x86 [com] COM_INITIALIZE_SUCCESS apartment=STA
+2026-12-26T14:55:02.039Z pid=2008 tid=2028 arch=wow64-x86 [ipc] IPC_CONNECT_BEGIN pipe=\\.\pipe\ie-reborn-p75-u500-s2-eb4439b0f3c676963ecbdc988b66b87c
+2026-12-26T14:55:02.040Z pid=2008 tid=2028 arch=wow64-x86 [ipc] IPC_AUTHENTICATION_SUCCESS session_id=15642337590423836141
+2026-12-26T14:55:02.040Z pid=2008 tid=2028 arch=wow64-x86 [ipc] IPC_SESSION_READY session_id=15642337590423836141
+2026-12-26T14:55:02.044Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:02.045Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=1 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:02.045Z pid=2008 tid=3656 arch=wow64-x86 [heartbeat] HEARTBEAT attached=0 sent=0
+2026-12-26T14:55:03.126Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:03.126Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=2 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:04.115Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:04.115Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=3 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:05.209Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:05.213Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:05.213Z pid=2008 tid=3656 arch=wow64-x86 [attach] BROWSER_INTERFACE_ACQUIRED key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:05.215Z pid=2008 tid=3656 arch=wow64-x86 [attach] EVENT_ADVISE_SUCCESS cookie=4 key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:05.216Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=4 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:06.208Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:06.209Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:06.209Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=5 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:07.082Z pid=2008 tid=3656 arch=wow64-x86 [heartbeat] HEARTBEAT attached=1 sent=0
+2026-12-26T14:55:07.295Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:07.296Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:07.296Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=6 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:08.393Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:08.393Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:08.393Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=7 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:09.481Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:09.481Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:09.482Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=8 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:10.581Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:10.582Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:10.582Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=9 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:11.566Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:11.567Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:11.567Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=10 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:12.110Z pid=2008 tid=3656 arch=wow64-x86 [heartbeat] HEARTBEAT attached=1 sent=0
+2026-12-26T14:55:12.656Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=2
+2026-12-26T14:55:12.657Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:12.657Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=11 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:13.743Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:13.744Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:13.744Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=12 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:14.840Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:14.840Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:14.841Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=13 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:15.929Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:15.929Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:15.930Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=14 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:17.021Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:17.021Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:17.021Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=15 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:17.128Z pid=2008 tid=3656 arch=wow64-x86 [heartbeat] HEARTBEAT attached=1 sent=0
+2026-12-26T14:55:18.111Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:18.111Z pid=2008 tid=3656 arch=wow64-x86 [discovery] IE_WINDOW_DISCOVERED hwnd=328494 pid=3728 arch=x64 exe="C:\Program Files\Internet Explorer\iexplore.exe" isIexplore=true key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:18.111Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=16 attached=1 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:19.189Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:19.190Z pid=2008 tid=3656 arch=wow64-x86 [lifecycle] BROWSER_DISCONNECTED reason=hwnd_gone key="punk=0xbb2784;hwnd=328494;pid=3728"
+2026-12-26T14:55:19.190Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=17 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:20.176Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:20.176Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=18 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:21.271Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:21.271Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=19 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:22.151Z pid=2008 tid=3656 arch=wow64-x86 [heartbeat] HEARTBEAT attached=0 sent=0
+2026-12-26T14:55:22.371Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:22.372Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=20 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:23.467Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:23.467Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=21 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:24.564Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:24.564Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=22 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:25.654Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:25.654Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=23 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:26.748Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:26.748Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=24 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:27.186Z pid=2008 tid=3656 arch=wow64-x86 [heartbeat] HEARTBEAT attached=0 sent=0
+2026-12-26T14:55:27.835Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:27.836Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=25 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:28.917Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:28.917Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=26 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:30.016Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:30.016Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=27 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:31.114Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:31.114Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=28 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:32.202Z pid=2008 tid=3656 arch=wow64-x86 [scan] SHELLWINDOWS_COUNT count=1
+2026-12-26T14:55:32.203Z pid=2008 tid=3656 arch=wow64-x86 [scan] ENUM_SCAN_COMPLETE scan=29 attached=0 ipc_sent=0 ipc_dropped=0
+2026-12-26T14:55:32.203Z pid=2008 tid=3656 arch=wow64-x86 [heartbeat] HEARTBEAT attached=0 sent=0
