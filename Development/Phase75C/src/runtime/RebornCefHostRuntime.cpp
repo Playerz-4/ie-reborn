@@ -45,6 +45,10 @@ RuntimeStatus RebornCefHostRuntime::Configure(const RuntimeConfig& cfg) {
   return {true, "configured"};
 }
 
+phase73e::LifecycleResult RebornCefHostRuntime::ExecuteSubprocessIfNeeded(void* sandbox_info) {
+  return cef_runtime_.ExecuteSubprocessIfNeeded(sandbox_info);
+}
+
 RuntimeStatus RebornCefHostRuntime::Initialize(void* sandbox_info) {
   if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
   auto r = cef_runtime_.Initialize(sandbox_info);
@@ -786,5 +790,6 @@ void RebornCefHostRuntime::Shutdown() {
 }
 
 } // namespace phase75c
+
 
 

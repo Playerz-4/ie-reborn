@@ -103,3 +103,9 @@
 - Artifacts showed `Phase75CHost.dll`, `Phase75CIpcHostSmokeTests.dll`, `Phase75CNavigationBridgeTests.exe` present; **missing bootstrap-copied `.exe`** for host/smoke on both arches.
 - Root cause: CMake post-build bootstrap copy was guarded by `if(EXISTS "${CEF_BINARY_DIR}/bootstrap.exe")` at configure time; `CEF_BINARY_DIR` was not a literal existing path in this context, so the copy command was never added. (Same latent packaging issue existed before; prior workflow masked it with `continue-on-error`.)
 - Correction: guard/copy from `${CEF_ROOT}/Release/bootstrap.exe` (validated CEF root layout) and fail configure if missing (`Development/Phase75C/CMakeLists.txt`).
+
+### Rerun result (CI run 51986642927, commit f2a13d7)
+- x86: configure PASS, build PASS (bootstrap exe now produced), bridge tests PASS. Runtime regression **FAIL (exit code 10)**: `init_ok=0 msg=ExecuteSubprocessIfNeeded must be called before Initialize`. Smoke skipped.
+- x64: same failure.
+- Root cause: smoke test called `ExecuteSubprocessIfNeeded()` on a throwaway `CefRuntime` instance but called `Initialize()` on `RebornCefHostRuntime`'s internal runtime (which had not been marked subprocess-checked). Same latent pattern existed in host main.
+- Correction: added `RebornCefHostRuntime::ExecuteSubprocessIfNeeded()` delegating to internal runtime; smoke test and host main now call it on the actual runtime instance.

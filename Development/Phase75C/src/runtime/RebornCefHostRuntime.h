@@ -52,6 +52,8 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
   ~RebornCefHostRuntime() override;
 
   RuntimeStatus Configure(const RuntimeConfig& cfg);
+  // Must be called before Initialize(). Returns cef_exit_code >= 0 when caller should exit (subprocess).
+  phase73e::LifecycleResult ExecuteSubprocessIfNeeded(void* sandbox_info);
   RuntimeStatus Initialize(void* sandbox_info);
   RuntimeStatus StartIpc();
   RuntimeStatus CreateInitialBrowser(HWND parent, const RECT& bounds);
@@ -148,5 +150,6 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
 };
 
 } // namespace phase75c
+
 
 

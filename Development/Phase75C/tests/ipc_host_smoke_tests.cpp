@@ -339,11 +339,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
     return 3;
   }
 
-  phase73e::CefRuntime subprocess_runtime;
-  auto lc = phase73e::MakeDefaultLifecycleConfig(cfg.exe_dir);
-  std::string err;
-  (void)subprocess_runtime.Configure(lc, &err);
-  phase73e::LifecycleResult sub = subprocess_runtime.ExecuteSubprocessIfNeeded(sandbox_info);
+  phase73e::LifecycleResult sub = runtime.ExecuteSubprocessIfNeeded(sandbox_info);
   if (!sub.ok) {
     std::cerr << "SUBPROCESS_FAIL: " << sub.message << "\n";
     if (argv) LocalFree(argv);

@@ -51,11 +51,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   if (!configured.ok) { std::cerr << "CONFIG_FAIL: " << configured.message << "\n"; if (argv) LocalFree(argv); return 3; }
 
   // CEF subprocess entry (required for sandbox/bootstrap model).
-  phase73e::CefRuntime subprocess_runtime;
-  auto lc = phase73e::MakeDefaultLifecycleConfig(cfg.exe_dir);
-  std::string err;
-  (void)subprocess_runtime.Configure(lc, &err);
-  phase73e::LifecycleResult sub = subprocess_runtime.ExecuteSubprocessIfNeeded(sandbox_info);
+  phase73e::LifecycleResult sub = runtime.ExecuteSubprocessIfNeeded(sandbox_info);
   if (!sub.ok) { std::cerr << "SUBPROCESS_FAIL: " << sub.message << "\n"; if (argv) LocalFree(argv); return 4; }
   if (sub.cef_exit_code >= 0) { if (argv) LocalFree(argv); return sub.cef_exit_code; }
 
