@@ -116,7 +116,11 @@ LifecycleResult CefRuntime::ExecuteSubprocessIfNeeded(void* sandbox_info) {
   CefMainArgs main_args(GetModuleHandleW(nullptr));
   CefRefPtr<CefApp> app(new Phase73EApp());
 
+  const std::wstring cmd = GetCommandLineW() ? GetCommandLineW() : L"";
+  const bool has_type_arg = (cmd.find(L"--type=") != std::wstring::npos);
+  std::wcerr << L"[PHASE75C_DIAG] CefExecuteProcess_BEGIN has_type_arg=" << (has_type_arg ? 1 : 0) << std::endl;
   const int exit_code = CefExecuteProcess(main_args, app, sandbox_info);
+  std::cerr << "[PHASE75C_DIAG] CefExecuteProcess_DONE exit_code=" << exit_code << " has_type_arg=" << (has_type_arg ? 1 : 0) << std::endl;
   subprocess_checked_ = true;
   if (exit_code >= 0) {
     is_subprocess_ = true;
@@ -127,6 +131,13 @@ LifecycleResult CefRuntime::ExecuteSubprocessIfNeeded(void* sandbox_info) {
   }
 
   // exit_code < 0 means this is the browser process.
+  if (has_type_arg) {
+    r.ok = false;
+    r.cef_exit_code = -1;
+    r.message = "CefExecuteProcess returned browser-process for subprocess command line (--type present); refusing to continue to prevent subprocess fork storm";
+    sm_.Fail(r.message, nullptr);
+    return r;
+  }
   r.ok = true;
   r.cef_exit_code = -1;
   r.message = "browser process (not a subprocess)";
