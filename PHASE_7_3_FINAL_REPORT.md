@@ -776,3 +776,34 @@ Reports: `Development/Phase753I7/reports/BHO_DISCOVERY_ROOT_CAUSE_REPORT.md`, `D
 - Architecture decision unchanged: no admin-free genuine-IE BHO discovery/loading path demonstrated; per-user standalone IE Reborn host remains realistic if admin-free mandatory.
 
 Reports/artifacts: `Development/Phase753I8/reports/INSTRUMENTED_BHO_LOADING_REPORT.md`, `Development/Phase753I8/reports/IE_INTEGRATION_ARCHITECTURE_UPDATE.md` (`phase75-ie-integration`).
+
+## 55. Phase 7.5.3I.9 - Definitive BHO discovery/loading root-cause investigation (read-only, 2026-12-26)
+
+**Status: INCONCLUSIVE (evidence-strengthened). Root cause not definitively proven.**
+
+- Preserved: Sections 1-54 unchanged.
+- Scope: read-only repo/artifact/report/source/workflow inspection. No registry writes, no registration/activation experiments, no policy/PM-EPM/Defender/ASR/UAC/security changes, no local machine changes.
+
+### Verified evidence
+- I.3 (HKCU x64, 51668100443): COM `CoCreateInstance` + `QI(IObjectWithSite)` S_OK; genuine IE x64+x86 no module/log/callbacks; rollback OK.
+- I.6 (HKLM 64+WOW6432, 51833274738): same COM S_OK; genuine IE no module/log/callbacks; rollback OK.
+- I.8 (instrumented, HKLM 64+WOW6432, 51919023653): x64 frame PID 4952 + x86 tab PID 4856 navigated about:blank/loopback/example.com; `Phase75AtlIeIntegration` module not loaded in any snapshot; `%TEMP%\ie_reborn_bho_atl.log` missing (no DllMain/GetClassObject/SetSite/Advise/BeforeNavigate2). ETW image-load trace not captured (`logman start` "Element not found"; no ETL). Rollback verified (8 values/6 keys removed, 0 errors).
+
+### Investigation findings
+- ATL/COM: `OBJECT_ENTRY_AUTO` present for BHO+DocObject; correct exports/def; IObjectWithSite/SetSite/sink implementation present. Standalone COM activation proven S_OK.
+- Registration/arch: I.6/I.8 used HKLM 64-bit + WOW6432Node CLSID/InprocServer32/ThreadingModel + BHO discovery key (target CLSID only). Matches documented HKLM discovery and MS dual-arch samples.
+- Known-good comparison (I.5): MS BHOs dual-arch HKLM; Web Test Recorder lacks category/PreApproved and is not in Policies\Ext\CLSID (so category/PreApproved/listing not consistently required).
+- ETW diagnostic gap: I.8 used `Microsoft-Windows-Kernel-Image` provider name (logman "Element not found"). Likely fix: `Microsoft-Windows-Kernel-Process` keyword 0x40 (image load). Workflow prep-fixed in I.9 (no run).
+
+### Root-cause classification
+- **H. Inconclusive (bounded).** Most supported: **A. discovery/gating failure before DLL load** (low/medium confidence). Not ruled out: **E. load/init failure before DllMain** (low, no evidence). Ruled out as sole cause: C (arch/views), D after load, F after object creation.
+- High confidence: DLL was not loaded in observed IE processes. Low confidence: exact gate reason.
+
+### Architecture recommendation
+- BHO problem NOT fixed. No CEF-inside-genuine-IE / IE-originated authenticated IPC demonstrated.
+- Admin-free genuine-IE BHO path remains unproven/unsupported (HKLM admin-requiring; HKCU unproven). Per-user standalone IE Reborn host remains the realistic admin-free product shape.
+
+### Next step (NOT EXECUTED — AWAITING AUTHORIZATION)
+- Separately authorized disposable-runner rerun with fixed ETW (`Kernel-Process` image-load) + same I.6-scope HKLM temp registration/rollback to obtain loader-level evidence.
+
+Reports: `Development/Phase753I9/reports/BHO_ROOT_CAUSE_INVESTIGATION.md`, `Development/Phase753I9/reports/I9_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
