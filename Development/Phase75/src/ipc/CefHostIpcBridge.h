@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -17,7 +17,7 @@ namespace phase75::ipc {
 // navigation router: it uses the injected existing NavigationRouter.
 class CefHostIpcBridge : public IpcServer::Handler {
  public:
-  explicit CefHostIpcBridge(std::shared_ptr<NavigationRouter> router);
+  explicit CefHostIpcBridge(std::shared_ptr<NavigationRouter> router, bool allow_external_ticket_creation = false);
 
   std::optional<IpcMessage> OnMessage(const IpcMessage& msg,
                                       const ProcessIdentity& client,
@@ -30,6 +30,7 @@ class CefHostIpcBridge : public IpcServer::Handler {
 
  private:
   std::shared_ptr<NavigationRouter> router_;
+  bool allow_external_ticket_creation_ = false;
   mutable std::mutex mu_;
   std::unordered_map<uint32_t, uint64_t> browser_sessions_;
   std::unordered_map<uint64_t, uint64_t> ticket_sessions_;
@@ -38,3 +39,4 @@ class CefHostIpcBridge : public IpcServer::Handler {
 };
 
 } // namespace phase75::ipc
+
