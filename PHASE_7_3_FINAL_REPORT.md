@@ -887,3 +887,34 @@ Reports/scripts: `Development/Phase753I91/reports/BHO_PRELOAD_ELIGIBILITY_INVEST
 - COM activation: Confirmed (HKCU). BHO discovery: Unsupported by docs / Observed negative (HKCU). Genuine IE load: Unverified/negative. Admin-free discovery: Unsupported.
 
 Reports/scripts: `Development/Phase753I92/reports/HKCU_BHO_DISCOVERY_FEASIBILITY.md`, `Development/Phase753I92/reports/I92_EVIDENCE_INDEX.md`, `Development/Phase753I92/scripts/AnalyzeHkcuFeasibility.ps1` (`phase75-ie-integration`).
+
+## 59. Phase 7.5.3I.9.3 - Admin-free genuine IE integration alternatives (read-only, 2026-12-26)
+
+**Status: READ-ONLY INVESTIGATION COMPLETE. No repair/registration/experiment. I.10 not started.**
+
+- Preserved: Sections 1-58 unchanged. No registry writes, no security changes, no workflow dispatch.
+
+### Baseline (from I.3/I.6/I.8/I.9/I.9.1/I.9.2)
+- In-process BHO: HKCU COM registration works (I.3 S_OK) but HKCU BHO discovery not MS-documented and negative in I.3; HKLM dual-arch BHO registered but still no DLL image load in genuine IE (I.9 ETW Outcome E). I.9.2 classification B (partial HKCU support only). EPM/AppContainer remains unconfirmed leading in-process blocker candidate.
+
+### Alternatives evaluated
+- **Explorer Bar/Desk/Tool band:** genuine IE in-process COM objects; can access IWebBrowser2 and sink DWebBrowserEvents2 when loaded. But COM/category registration is machine-oriented (HKLM/HKCR/component category); HKCU Explorer Bars key is settings/cache only. Visible UI; EPM/in-process constraints remain. **Not proven admin-free.**
+- **HKCU IE Extensions / MenuExt:** per-user, admin-free, genuine IE UI commands; click-triggered only. **No persistent navigation-event integration**; not BHO replacement.
+- **URLSearchHook:** only for unresolved protocol/address translation. **No normal HTTP/HTTPS nav events.** Not suitable.
+- **External COM automation (IShellWindows + IWebBrowser2 + DWebBrowserEvents2):** per-user process, **no registration/admin required**, attaches to real running `iexplore.exe` via documented COM. Can enumerate windows and subscribe to documented navigation events. **Not a BHO**. Runtime delivery/timing/EPM access/cancel-latency unproven in this project.
+
+### Comparison (summary)
+| Mechanism | Admin-free | In-process | Nav events | EPM risk | Verdict |
+|---|---|---|---|---|---|
+| Traditional BHO | No (HKLM discovery) | Yes | Yes when loaded | High/unknown | Blocked |
+| Explorer Bar | Unverified/likely no | Yes | Yes when shown | High/unknown | Not admin-free proven |
+| Extensions/MenuExt | Yes | No | No | N/A | Launcher only |
+| URLSearchHook | N/A | Yes | No (unresolved only) | N/A | Unsuitable |
+| External COM automation | Yes | No | Documented (runtime-unproven) | Lower than in-proc, unverified | **Best candidate** |
+
+### Recommendation
+- **Best candidate:** **B/C** — external per-user ReB0rn IE Integration Agent using `IShellWindows`/`IWebBrowser2`/`DWebBrowserEvents2` + existing authenticated IPC + NavigationRouter + CEF host. Optional HKCU Extensions button for launcher only.
+- **Must not claim:** not a BHO; not "CEF inside genuine IE" until real IE-originated event -> router -> IPC -> CEF rendering is proven.
+- **Next step (not executed):** separately authorized disposable-runner runtime smoke (Plan X1, no registry writes) to prove external agent receives real BeforeNavigate2 from genuine IE.
+
+Reports/scripts: `Development/Phase753I93/reports/ADMIN_FREE_IE_INTEGRATION_ALTERNATIVES.md`, `Development/Phase753I93/reports/I93_EVIDENCE_INDEX.md`, `Development/Phase753I93/scripts/AnalyzeI93Evidence.ps1` (`phase75-ie-integration`).
