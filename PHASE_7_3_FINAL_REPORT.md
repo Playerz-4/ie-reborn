@@ -1116,3 +1116,32 @@ Reports/evidence: `Development/Phase753I942/reports/X1_FINAL_ACCEPTANCE_REPORT.m
 ### Reports / commits
 - Reports: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
 - Feature commit: `phase75-ie-integration` `5ae2826`.
+
+## 67. Phase 7.5.3I.9.5 - Authenticated IPC integration runtime addendum (authorized, 2026-12-26)
+
+**Status: RUNTIME EXECUTED. Outcome C — Partial (authenticated IPC/session proven; navigation message delivery to router NOT proven).**
+
+- Preserved: Sections 1-66 unchanged. No registry/security/account changes. No CEF rendering.
+
+### Runs
+- 51961122106: invalid (agent build failed; workflow lacked fail-fast) — no agent runtime evidence.
+- 51962485099 / 51963712893: build fixes; final successful run https://github.com/Playerz-4/ie-reborn/actions/runs/51963712893 (`phase75-ie-integration` @ `493d1e0`, auth `YES_AUTHORIZE_PHASE753I95_AUTHENTICATED_IPC_RUNTIME_DISPOSABLE`).
+
+### Builds/tests (PASS)
+- x64 `RebornIeIntegrationAgentI95.exe` SHA256 `F2F6A4A545E04CCAD3D4A7842D969B592865D5298843C558A637468089D04FD6`; x86 `A2AF07F37A25B130F8379295437AC953B16D0D7C76D815CCFA76C971018639A8`. Host smoke x64 `1E850DEB69222FEDFCB035E80BF864C81A099CE931CD9DA40A3B51B9EFD6D54C`, x86 `366D2CBFC7EACB5A6160885DBD179DB92847CE1BC7AF2AD8D840A6D1E34331F9`.
+- CI: `Phase75IpcAuthTests` PASS, `Phase75IpcNavigationTests` PASS, `Phase75ExternalAgentIpcTests` PASS (x64+x86).
+
+### Proven (PASS)
+- Agent start/COM STA init (x64 + x86 agent builds).
+- Genuine IE discovery + IWebBrowser2 + DWebBrowserEvents2 Advise (multiple windows attached in Case A).
+- Authenticated IPC connect/auth/session ready (agent logs) confirmed by host-side log `IPC_SESSION_READY` for all 4 sessions (x64 Case A pid 6836, Case B 4812, reconnect 7144, x86 2008) with clean disconnects.
+- Reconnect/auth after host restart: PASS at session level (new session established).
+
+### Not proven
+- Genuine IE navigation event -> normalized message -> `IPC_MESSAGE_SEND/ACK` -> host `IPC_MESSAGE_RECEIVED/VALIDATED` -> `ROUTER_EVENT_ACCEPTED`: **NOT PROVEN**. Workflow navigation trigger failed (`no_ie_window` from ShellWindows helper); no BeforeNavigate2 captured/sent.
+- Standard-user: NOT PROVEN (`runnervm4wwbs\runneradmin`, admin=True).
+
+### Classification
+- **Outcome C — Partial.** Authenticated IPC/session proven; end-to-end navigation delivery to router not demonstrated. Synthetic external-agent IPC test passed in CI, but not genuine IE runtime proof.
+
+Reports/evidence: `Development/Phase753I95/reports/AUTHENTICATED_IPC_INTEGRATION_REPORT.md`, `Development/Phase753I95/reports/I95_EVIDENCE_INDEX.md`, `Development/Phase753I95/Rerun/51963712893/*` (`phase75-ie-integration`).
