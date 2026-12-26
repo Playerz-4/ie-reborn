@@ -35,8 +35,11 @@ class CefHostIpcBridge : public IpcServer::Handler {
   std::unordered_map<uint32_t, uint64_t> browser_sessions_;
   std::unordered_map<uint64_t, uint64_t> ticket_sessions_;
   std::unordered_set<uint64_t> seen_tickets_;
+  // External mode: dedupe by (session,browser,client_correlation_ticket).
+  std::unordered_set<std::string> seen_client_requests_;
   size_t processed_requests_ = 0;
 };
 
 } // namespace phase75::ipc
+
 

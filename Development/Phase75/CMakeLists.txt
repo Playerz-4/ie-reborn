@@ -81,6 +81,9 @@ target_link_libraries(Phase75IpcNavigationTests PRIVATE Phase75IpcCore)
 add_executable(Phase75ExternalAgentIpcTests tests/external_agent_ipc_tests.cpp)
 target_link_libraries(Phase75ExternalAgentIpcTests PRIVATE Phase75IpcCore)
 
+add_executable(Phase75ExternalAgentIpcRegressionTests tests/external_agent_ipc_regression_tests.cpp)
+target_link_libraries(Phase75ExternalAgentIpcRegressionTests PRIVATE Phase75IpcCore)
+
 # Registration-free COM activation feasibility test (no registry writes).
 # Proves the DLL can be activated via activation-context manifest in a client
 # process; does NOT prove IE/BHO host discovery without registration.
@@ -117,4 +120,5 @@ if(PHASE75_BUILD_ATL_IE_INTEGRATION)
     target_compile_definitions(Phase75AtlClassFactoryDiag PRIVATE UNICODE _UNICODE)
   endif()
 endif()
+
 

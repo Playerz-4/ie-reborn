@@ -35,5 +35,9 @@ target_link_libraries(RebornIeIntegrationAgentI95 PRIVATE Phase753I95IpcCore)
 add_executable(Phase753I95ExternalAgentIpcTests ../Phase75/tests/external_agent_ipc_tests.cpp)
 target_link_libraries(Phase753I95ExternalAgentIpcTests PRIVATE Phase753I95IpcCore)
 
+add_executable(Phase753I95ExternalAgentIpcRegressionTests ../Phase75/tests/external_agent_ipc_regression_tests.cpp)
+target_link_libraries(Phase753I95ExternalAgentIpcRegressionTests PRIVATE Phase753I95IpcCore)
+
 message(STATUS "Phase753I95 targets: RebornIeIpcHostSmoke, Phase753I95ExternalAgentIpcTests")
+
 
