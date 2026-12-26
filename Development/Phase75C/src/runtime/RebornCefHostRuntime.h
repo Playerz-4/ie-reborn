@@ -78,12 +78,17 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
   std::unordered_map<uint32_t, uint64_t> browser_sessions_;
   std::unordered_map<uint64_t, uint64_t> ticket_sessions_;
   std::unordered_set<uint64_t> seen_tickets_;
+  std::unordered_set<std::string> seen_client_requests_;
+  std::unordered_map<uint32_t, int> external_to_cef_browser_;
   size_t processed_requests_ = 0;
   int initial_browser_id_ = 0;
   bool initialized_ = false;
   std::wstring bootstrap_path_;
+  HWND initial_parent_ = nullptr;
+  RECT initial_bounds_ = {0,0,800,600};
 };
 
 } // namespace phase75c
+
 
 

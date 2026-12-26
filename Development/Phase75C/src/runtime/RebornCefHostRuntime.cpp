@@ -65,6 +65,8 @@ RuntimeStatus RebornCefHostRuntime::CreateInitialBrowser(HWND parent, const RECT
   auto r = manager_.CreateBrowser(req);
   if (!r.ok) return {false, r.message};
   initial_browser_id_ = r.instance_id;
+  initial_parent_ = parent;
+  initial_bounds_ = bounds;
   return {true, r.message};
 }
 
@@ -123,7 +125,10 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequest(const IpcMessage& ms
     return {true, "invalid"};
   }
 
-  // Ticket ownership/duplicate checks (same rules as Phase 7.5.3A host bridge).
+  const std::string client_corr_key = std::to_string(session_id) + ":" +
+      std::to_string(msg.browser_instance_id) + ":" + std::to_string(msg.ticket_id);
+
+  // Session ownership / duplicate correlation checks.
   {
     std::lock_guard<std::mutex> l(mu_);
     auto it = browser_sessions_.find(msg.browser_instance_id);
@@ -131,38 +136,99 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequest(const IpcMessage& ms
       *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "browser owned by another session");
       return {true, "rejected"};
     }
-    if (seen_tickets_.count(msg.ticket_id) != 0 || ticket_sessions_.count(msg.ticket_id) != 0) {
+    if (seen_client_requests_.count(client_corr_key) != 0) {
       *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "duplicate navigation request");
       return {true, "duplicate"};
     }
   }
 
+  // Resolve external browser id to a CEF browser instance id.
+  uint32_t cef_browser_id = msg.browser_instance_id;
+  bool need_create = false;
+  HWND create_parent = nullptr;
+  RECT create_bounds = {0,0,800,600};
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    auto mapIt = external_to_cef_browser_.find(msg.browser_instance_id);
+    if (mapIt != external_to_cef_browser_.end()) {
+      cef_browser_id = static_cast<uint32_t>(mapIt->second);
+    } else if (manager_.GetInstance(static_cast<int>(msg.browser_instance_id))) {
+      cef_browser_id = msg.browser_instance_id; // direct match (standalone/smoke)
+    } else if (initial_browser_id_ > 0 && external_to_cef_browser_.empty()) {
+      // Backward-compat / first external browser: map to initial CEF browser.
+      external_to_cef_browser_[msg.browser_instance_id] = initial_browser_id_;
+      cef_browser_id = static_cast<uint32_t>(initial_browser_id_);
+    } else {
+      if (initial_parent_ == nullptr) {
+        *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "no browser host window");
+        return {true, "rejected"};
+      }
+      need_create = true;
+      create_parent = initial_parent_;
+      create_bounds = initial_bounds_;
+    }
+  }
+  if (need_create) {
+    phase73e::BrowserCreateRequest breq;
+    breq.url = "about:blank";
+    breq.parent_hwnd = create_parent;
+    breq.bounds = create_bounds;
+    auto created = manager_.CreateBrowser(breq);
+    if (!created.ok) {
+      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "CEF browser create failed: " + created.message);
+      return {true, "rejected"};
+    }
+    std::lock_guard<std::mutex> l(mu_);
+    // Re-check in case another thread mapped it.
+    auto mapIt2 = external_to_cef_browser_.find(msg.browser_instance_id);
+    if (mapIt2 != external_to_cef_browser_.end()) {
+      cef_browser_id = static_cast<uint32_t>(mapIt2->second);
+      // extra browser created; close it best-effort
+      (void)manager_.CloseBrowser(created.instance_id);
+    } else {
+      external_to_cef_browser_[msg.browser_instance_id] = created.instance_id;
+      cef_browser_id = static_cast<uint32_t>(created.instance_id);
+    }
+  }
+
   std::string nav_error;
   bool ok = false;
-  uint64_t ticket_id = msg.ticket_id;
-  if (ticket_id != 0) {
-    ok = bridge_->NavigateExistingTicket(ticket_id, msg.browser_instance_id, msg.payload, &nav_error);
+  uint64_t effective_ticket = msg.ticket_id;
+  auto existing = router_->Get(msg.ticket_id);
+  if (msg.ticket_id != 0 && existing.has_value()) {
+    // Existing router ticket (internal/BHO path).
+    ok = bridge_->NavigateExistingTicket(msg.ticket_id, cef_browser_id, msg.payload, &nav_error);
+    effective_ticket = msg.ticket_id;
   } else {
-    // Standalone/runtime mode: create ticket through authoritative router, then navigate.
-    ticket_id = bridge_->NavigateNewTicket(msg.browser_instance_id, msg.payload, &nav_error);
-    ok = (ticket_id != 0);
+    // External-agent correlation ticket (or standalone ticket_id==0): host creates router ticket.
+    effective_ticket = bridge_->NavigateNewTicket(cef_browser_id, msg.payload, &nav_error);
+    ok = (effective_ticket != 0);
   }
   IpcMessage req = msg;
-  req.ticket_id = ticket_id;
+  req.ticket_id = effective_ticket; // host-owned router ticket for internal tracking
 
   if (!ok) {
-    *response = MakeReply(req, MessageType::kNavigationRejected, session_id, "rejected", nav_error.empty() ? "navigation failed" : nav_error);
+    IpcMessage rej = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", nav_error.empty() ? "navigation failed" : nav_error);
+    rej.ticket_id = msg.ticket_id; // preserve client correlation
+    *response = rej;
     return {true, "rejected"};
   }
 
   {
     std::lock_guard<std::mutex> l(mu_);
-    seen_tickets_.insert(ticket_id);
-    ticket_sessions_[ticket_id] = session_id;
-    browser_sessions_[req.browser_instance_id] = session_id;
+    if (seen_client_requests_.count(client_corr_key) != 0) {
+      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "duplicate navigation request");
+      return {true, "duplicate"};
+    }
+    seen_client_requests_.insert(client_corr_key);
+    seen_tickets_.insert(effective_ticket);
+    ticket_sessions_[effective_ticket] = session_id;
+    browser_sessions_[msg.browser_instance_id] = session_id;
     processed_requests_++;
   }
-  *response = MakeReply(req, MessageType::kNavigationAccepted, session_id, "accepted", "");
+  IpcMessage accepted = MakeReply(msg, MessageType::kNavigationAccepted, session_id, "accepted", "");
+  accepted.ticket_id = msg.ticket_id; // preserve client correlation in ack
+  *response = accepted;
   return {true, "accepted"};
 }
 
@@ -195,6 +261,11 @@ void RebornCefHostRuntime::OnSessionClosed(uint64_t session_id, const ProcessIde
     if (it->second == session_id) { seen_tickets_.erase(it->first); it = ticket_sessions_.erase(it); }
     else ++it;
   }
+  const std::string prefix = std::to_string(session_id) + ":";
+  for (auto it = seen_client_requests_.begin(); it != seen_client_requests_.end();) {
+    if (it->rfind(prefix, 0) == 0) it = seen_client_requests_.erase(it);
+    else ++it;
+  }
 }
 
 std::string RebornCefHostRuntime::PipeName() const {
@@ -218,6 +289,10 @@ void RebornCefHostRuntime::Shutdown() {
 }
 
 } // namespace phase75c
+
+
+
+
 
 
 
