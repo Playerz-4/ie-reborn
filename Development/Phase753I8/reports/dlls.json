@@ -1,0 +1,22 @@
+[
+  {
+    "Name": "x64",
+    "Dll": "D:\\a\\ie-reborn\\ie-reborn\\build\\phase753i8-x64\\Release\\Phase75AtlIeIntegration.dll",
+    "SHA256": "1F3AE0FD9C2892F7C022944C5EC57749D65438976F61F04AFE6DE5D07A00A2E6",
+    "Machine": "0x8664",
+    "Export_DllGetClassObject": true,
+    "Export_DllCanUnloadNow": true,
+    "Export_DllRegisterServer": true,
+    "Export_DllUnregisterServer": true
+  },
+  {
+    "Name": "x86",
+    "Dll": "D:\\a\\ie-reborn\\ie-reborn\\build\\phase753i8-x86\\Release\\Phase75AtlIeIntegration.dll",
+    "SHA256": "AC0239DD5E1AFF628571EF0F88942149492C961DA635AF92B3543EDEFF6DA413",
+    "Machine": "0x014C",
+    "Export_DllGetClassObject": true,
+    "Export_DllCanUnloadNow": true,
+    "Export_DllRegisterServer": true,
+    "Export_DllUnregisterServer": true
+  }
+]

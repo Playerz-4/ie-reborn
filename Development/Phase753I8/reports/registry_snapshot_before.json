@@ -1,0 +1,140 @@
+{
+  "Keys": [
+    {
+      "Path": "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+      "Exists": false,
+      "DefaultValue": {
+        "Name": "",
+        "Exists": false,
+        "Kind": null,
+        "Data": null
+      },
+      "TargetValues": [
+        {
+          "Name": "",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        }
+      ],
+      "AllValues": [],
+      "ChildKeys": null
+    },
+    {
+      "Path": "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32",
+      "Exists": false,
+      "DefaultValue": {
+        "Name": "",
+        "Exists": false,
+        "Kind": null,
+        "Data": null
+      },
+      "TargetValues": [
+        {
+          "Name": "",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        },
+        {
+          "Name": "ThreadingModel",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        }
+      ],
+      "AllValues": [],
+      "ChildKeys": null
+    },
+    {
+      "Path": "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+      "Exists": false,
+      "DefaultValue": {
+        "Name": "",
+        "Exists": false,
+        "Kind": null,
+        "Data": null
+      },
+      "TargetValues": [
+        {
+          "Name": "NoExplorer",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        }
+      ],
+      "AllValues": [],
+      "ChildKeys": null
+    },
+    {
+      "Path": "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+      "Exists": false,
+      "DefaultValue": {
+        "Name": "",
+        "Exists": false,
+        "Kind": null,
+        "Data": null
+      },
+      "TargetValues": [
+        {
+          "Name": "",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        }
+      ],
+      "AllValues": [],
+      "ChildKeys": null
+    },
+    {
+      "Path": "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32",
+      "Exists": false,
+      "DefaultValue": {
+        "Name": "",
+        "Exists": false,
+        "Kind": null,
+        "Data": null
+      },
+      "TargetValues": [
+        {
+          "Name": "",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        },
+        {
+          "Name": "ThreadingModel",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        }
+      ],
+      "AllValues": [],
+      "ChildKeys": null
+    },
+    {
+      "Path": "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+      "Exists": false,
+      "DefaultValue": {
+        "Name": "",
+        "Exists": false,
+        "Kind": null,
+        "Data": null
+      },
+      "TargetValues": [
+        {
+          "Name": "NoExplorer",
+          "Exists": false,
+          "Kind": null,
+          "Data": null
+        }
+      ],
+      "AllValues": [],
+      "ChildKeys": null
+    }
+  ],
+  "DllPathX86": "D:\\a\\ie-reborn\\ie-reborn\\build\\phase753i8-x86\\Release\\Phase75AtlIeIntegration.dll",
+  "Clsid": "{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+  "CapturedAtUtc": "2026-12-26T08:03:17.3722684Z",
+  "DllPathX64": "D:\\a\\ie-reborn\\ie-reborn\\build\\phase753i8-x64\\Release\\Phase75AtlIeIntegration.dll"
+}

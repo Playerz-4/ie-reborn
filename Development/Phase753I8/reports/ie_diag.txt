@@ -1,0 +1,47 @@
+===START===
+
+Error:
+Element not found.
+===SNAPSHOT before-launch===
+PROC_COUNT=0
+IE_COM_OBJECT=OK
+===SNAPSHOT after-launch===
+PROC_COUNT=2
+PROC pid=4856 ppid=4952 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:03:21.7864366+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:4952 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=78 BHO_MODULE_LOADED=False
+PROC pid=4952 ppid=996 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:03:21.0330164+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=86 BHO_MODULE_LOADED=False
+NAVIGATED=about:blank
+===SNAPSHOT after-about-blank===
+PROC_COUNT=2
+PROC pid=4856 ppid=4952 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:03:21.7864366+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:4952 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=93 BHO_MODULE_LOADED=False
+PROC pid=4952 ppid=996 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:03:21.0330164+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=101 BHO_MODULE_LOADED=False
+LOCAL_LISTENER_PORT=49215
+LOCAL_REQUEST_SERVED=YES
+NAVIGATED=loopback port=49215
+===SNAPSHOT after-loopback===
+PROC_COUNT=2
+PROC pid=4856 ppid=4952 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:03:21.7864366+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:4952 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=94 BHO_MODULE_LOADED=False
+PROC pid=4952 ppid=996 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:03:21.0330164+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=101 BHO_MODULE_LOADED=False
+NAVIGATED=https://example.com
+===SNAPSHOT after-navigation===
+PROC_COUNT=2
+PROC pid=4856 ppid=4952 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:03:21.7864366+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:4952 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=115 BHO_MODULE_LOADED=False
+PROC pid=4952 ppid=996 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:03:21.0330164+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=106 BHO_MODULE_LOADED=False
+===SNAPSHOT after-quit===
+PROC_COUNT=1
+PROC pid=4952 ppid=996 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:03:21.0330164+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=105 BHO_MODULE_LOADED=False
+
+Error:
+Data Collector Set was not found.
+===BHO ATL LOG===
+BHO_ATL_LOG_MISSING
+===ETW FILE===
+ETL_PRESENT=NO
