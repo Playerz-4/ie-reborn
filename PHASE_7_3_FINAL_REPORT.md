@@ -1045,3 +1045,35 @@ Reports/evidence: `Development/Phase753I941/reports/X1_AGENT_RELIABILITY_FIX_REP
 - **Outcome E — Inconclusive (Stage 1 only).** Final acceptance not met. Do not start I.9.5.
 
 Reports: `Development/Phase753I942/reports/X1_FINAL_ACCEPTANCE_REPORT.md`, `Development/Phase753I942/reports/I942_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
+
+## 65. Phase 7.5.3I.9.4.2 - X1 final acceptance runtime (authorized, 2026-12-26)
+
+**Status: RUNTIME EXECUTED. Outcome B — Core COM integration proven, secondary validation incomplete.**
+
+- Preserved: Sections 1-64 unchanged. No registry/security/account changes.
+
+### Run
+- https://github.com/Playerz-4/ie-reborn/actions/runs/51952900712 (`phase75-ie-integration` @ `4e58349`, auth `YES_AUTHORIZE_PHASE753I942_X1_FINAL_ACCEPTANCE_DISPOSABLE`).
+- x64 agent SHA256 `649293CDDDD7026C0304B867FAD0FAE132EEC3F8335B05F74DCA23F0E810F175`; x86 `23A963AEEA3F11C927D92960D4F8952AC7F0C627BA00ADAB75BC969BEC8F0B52`.
+
+### Proven (PASS)
+- Agent alive without IE (x64+x86 Case A, alive_before_ie=True).
+- Agent-before-IE discovery (x64 PID 2532/HWND 131594; x86 agent attached PID 3224).
+- IE-before-agent discovery (x64 PID 7592/HWND 459130; x86 PID 6764/HWND 394112).
+- Genuine IE identification (`iexplore.exe` path/PID/HWND).
+- IWebBrowser2 + DWebBrowserEvents2 FindConnectionPoint + Advise (cookies recorded).
+- BeforeNavigate2 correct URLs (fixed parse): `about:blank`, `http://127.0.0.1:31337/`, `https://example.com/`, `...?second=1`, `...?after_close=1`, `...?restart=1`, `...?case=b`, `...?x86=1`, `...?x86b=1`.
+- NavigateComplete2 / DocumentComplete (`about:blank`, `https://example.com/`).
+- x64 runtime and x86 runtime (cross-arch COM marshal worked).
+- Multiple windows (separate object attached, nav captured, OnQuit observed, remaining window nav after close).
+- Restart recovery (IE restarted PID 7992/HWND 131988 rediscovered/reattached, nav captured).
+- Windows security unchanged.
+
+### Not proven / incomplete
+- Genuine standard-user operation: `STANDARD_USER_VERIFICATION_NOT_AVAILABLE` (runner `runnervm4wwbs\runneradmin`, admin=True, High Mandatory Level; no account/policy changes allowed).
+- Exhaustive lifecycle/stress matrix not completed.
+
+### Classification
+- **Outcome B — Core COM integration proven, secondary validation incomplete.** Not Outcome A.
+
+Reports/evidence: `Development/Phase753I942/reports/X1_FINAL_ACCEPTANCE_REPORT.md`, `Development/Phase753I942/reports/I942_EVIDENCE_INDEX.md`, `Development/Phase753I942/Rerun/51952900712/*` (`phase75-ie-integration`).
