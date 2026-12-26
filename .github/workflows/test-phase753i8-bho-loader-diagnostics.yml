@@ -1,4 +1,4 @@
-﻿name: Phase 7.5.3I.8 Instrumented BHO loader diagnostics (prep/read-only default)
+name: Phase 7.5.3I.8 Instrumented BHO loader diagnostics (prep/read-only default)
 
 on:
   workflow_dispatch:
@@ -166,7 +166,7 @@ jobs:
           $ie=$null
           try {
             "===START===" | Tee-Object -FilePath $log
-            try { logman start IEBHOImageLoad -p Microsoft-Windows-Kernel-Image 0x10 0x4 -ets -o $etl 2>&1 | Tee-Object -FilePath $log -Append } catch { "ETW_START_ERROR=$_" | Tee-Object -FilePath $log -Append }
+            try { logman start IEBHOImageLoad -p Microsoft-Windows-Kernel-Process 0x40 0x5 -ets -o $etl 2>&1 | Tee-Object -FilePath $log -Append } catch { "ETW_START_ERROR=$_" | Tee-Object -FilePath $log -Append }
             Snap 'before-launch'
             $ie = New-Object -ComObject InternetExplorer.Application
             $ie.Visible = $false
