@@ -1,0 +1,127 @@
+﻿name: Phase 7.5.3I.9.4 External IE COM Automation X1 (DISABLED - explicit authorization required)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Type YES_AUTHORIZE_PHASE753I94_EXTERNAL_IE_COM_AUTOMATION_X1_DISPOSABLE to run the disposable runtime experiment. Anything else = build/validate only."
+        required: true
+        default: "NO"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build I.9.4 agent (x86/x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure x64
+        shell: pwsh
+        run: cmake -S Development/Phase753I94 -B build/i94-x64 -A x64
+      - name: Build x64
+        shell: pwsh
+        run: cmake --build build/i94-x64 --config Release --parallel
+      - name: Configure x86
+        shell: pwsh
+        run: cmake -S Development/Phase753I94 -B build/i94-x86 -A Win32
+      - name: Build x86
+        shell: pwsh
+        run: cmake --build build/i94-x86 --config Release --parallel
+      - name: Hash artifacts
+        shell: pwsh
+        run: |
+          $files = @(
+            "build/i94-x64/Release/RebornIeIntegrationAgent.exe",
+            "build/i94-x86/Release/RebornIeIntegrationAgent.exe"
+          )
+          $rows = foreach($f in $files){ if(Test-Path $f){ $h=(Get-FileHash $f -Algorithm SHA256).Hash; $s=(Get-Item $f).Length; [pscustomobject]@{file=$f; sha256=$h; size=$s} } else { [pscustomobject]@{file=$f; sha256="MISSING"; size=0} } }
+          $rows | Format-Table -AutoSize | Out-String | Write-Host
+          $rows | ConvertTo-Json -Depth 4 | Set-Content build/i94_hashes.json
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i94-build
+          path: |
+            build/i94-x64/Release/RebornIeIntegrationAgent.exe
+            build/i94-x86/Release/RebornIeIntegrationAgent.exe
+            build/i94_hashes.json
+
+  runtime-x1:
+    name: Runtime X1 (requires explicit authorization)
+    runs-on: windows-2022
+    needs: build
+    if: ${{ github.event.inputs.authorization == 'YES_AUTHORIZE_PHASE753I94_EXTERNAL_IE_COM_AUTOMATION_X1_DISPOSABLE' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase753i94-build
+          path: build
+      - name: Show authorization boundary
+        shell: pwsh
+        run: |
+          Write-Host "AUTHORIZED DISPOSABLE RUNTIME X1"
+          Write-Host "No registry writes. No BHO registration. No DLL injection/hooks. No security setting changes."
+      - name: Run X1 external COM automation test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Continue'
+          New-Item -ItemType Directory -Force -Path artifact | Out-Null
+          $agentX64 = Resolve-Path "build/i94-x64/Release/RebornIeIntegrationAgent.exe"
+          $agentX86 = Resolve-Path "build/i94-x86/Release/RebornIeIntegrationAgent.exe"
+          Get-FileHash $agentX64,$agentX86 -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Set-Content artifact/hashes.txt
+          # standard-user/elevation evidence
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $p = New-Object Security.Principal.WindowsPrincipal($id)
+          $isAdmin = $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          $tok = "identity=$($id.Name) admin=$isAdmin"
+          $tok | Set-Content artifact/identity.txt
+          # IE presence
+          $ie64 = "$env:ProgramFiles\Internet Explorer\iexplore.exe"
+          $ie86 = "${env:ProgramFiles(x86)}\Internet Explorer\iexplore.exe"
+          [pscustomobject]@{ie64=(Test-Path $ie64); ie86=(Test-Path $ie86); ie64_path=$ie64; ie86_path=$ie86} | ConvertTo-Json | Set-Content artifact/ie_presence.json
+          # start agent (agent-before-IE case is covered by starting before nav; also do IE-before-agent case)
+          $agentLog = Join-Path (Resolve-Path artifact) "agent.log"
+          $agentProc = Start-Process -FilePath $agentX64 -ArgumentList @('--log', $agentLog, '--duration-ms', '90000') -PassThru
+          Start-Sleep -Seconds 2
+          # launch genuine IE
+          $ie = Start-Process -FilePath $ie64 -ArgumentList '-noframemerging about:blank' -PassThru
+          Start-Sleep -Seconds 5
+          # controlled navigations via COM against discovered IE (read-only navigation requests to existing browser)
+          $navLog = Join-Path (Resolve-Path artifact) "nav.log"
+          "started" | Set-Content $navLog
+          try {
+            $shell = New-Object -ComObject Shell.Application
+            $wins = @($shell.Windows())
+            $wins | ForEach-Object { try { $_.FullName + "|" + $_.HWND + "|" + $_.LocationURL } catch {} } | Set-Content artifact/shell_windows_before_nav.txt
+            $ieWin = $wins | Where-Object { try { $_.FullName -match 'iexplore\.exe' } catch { $false } } | Select-Object -First 1
+            if($ieWin){
+              $ieWin.Navigate2('about:blank') ; Start-Sleep -Seconds 3
+              $ieWin.Navigate2('http://127.0.0.1:31337/') ; Start-Sleep -Seconds 3
+              $ieWin.Navigate2('https://example.com') ; Start-Sleep -Seconds 5
+              "navigated" | Add-Content $navLog
+            } else {
+              "NO_IE_WINDOW_FROM_SHELL_WINDOWS" | Add-Content $navLog
+            }
+          } catch {
+            "NAV_ERROR=$_" | Add-Content $navLog
+          }
+          Start-Sleep -Seconds 5
+          # collect process map
+          Get-Process iexplore -ErrorAction SilentlyContinue | Select-Object Id,Path,StartTime | Format-Table -AutoSize | Out-String | Set-Content artifact/iexplore_processes.txt
+          # stop IE/agent
+          try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep 2 } } catch {}
+          Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          try { if($agentProc -and -not $agentProc.HasExited){ Stop-Process -Id $agentProc.Id -Force -ErrorAction SilentlyContinue } } catch {}
+          # copy agent log if exists
+          if(Test-Path $agentLog){ Copy-Item $agentLog artifact/agent_runtime.log -Force }
+          Write-Host "X1 runtime finished (evidence collection best-effort)"
+      - name: Upload runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i94-runtime-x1
+          path: artifact
