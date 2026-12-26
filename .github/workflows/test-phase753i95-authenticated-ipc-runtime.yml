@@ -63,6 +63,7 @@ jobs:
           $rows = foreach($f in $files){ if(Test-Path $f){ $h=(Get-FileHash $f -Algorithm SHA256).Hash; $s=(Get-Item $f).Length; [pscustomobject]@{file=$f; sha256=$h; size=$s} } else { [pscustomobject]@{file=$f; sha256="MISSING"; size=0} } }
           $rows | ConvertTo-Json -Depth 4 | Set-Content build/i95_hashes.json
           $rows | Format-Table -AutoSize
+          if($rows | Where-Object { $_.sha256 -eq 'MISSING' }){ throw 'missing build artifact' }
       - uses: actions/upload-artifact@v4
         with:
           name: phase753i95-build
@@ -102,7 +103,45 @@ jobs:
           $timeline = Join-Path (Resolve-Path artifact) 'timeline.txt'; "start=$(Get-Date -Format o)" | Set-Content $timeline
           function Dump-IE($name){ Get-Process iexplore -ErrorAction SilentlyContinue | Select-Object Id,Path,StartTime,MainWindowHandle | Format-Table -AutoSize | Out-String | Set-Content "artifact/$name" }
           function Dump-ShellWindows($name){ try { $shell=New-Object -ComObject Shell.Application; @($shell.Windows()) | ForEach-Object { try { $_.FullName+'|'+$_.HWND+'|'+$_.LocationURL } catch {} } | Set-Content "artifact/$name" } catch { "ERROR=$_" | Set-Content "artifact/$name" } }
-          function Nav-ExistingIE($label,$url){ try { $shell=New-Object -ComObject Shell.Application; $ieWin=@($shell.Windows()) | Where-Object { try { $_.FullName -match 'iexplore\\.exe' } catch { $false } } | Select-Object -First 1; if($ieWin){ $ieWin.Navigate2($url); "$label=navigated url=$url" | Add-Content $timeline; return $true } else { "$label=no_ie_window" | Add-Content $timeline; return $false } } catch { "$label=error $_" | Add-Content $timeline; return $false } }
+          function Wait-AgentLog([string]$log,[string]$pattern,[int]$timeoutSec){
+            $deadline=(Get-Date).AddSeconds($timeoutSec)
+            while((Get-Date) -lt $deadline){
+              if(Test-Path $log){
+                $m = Select-String -Path $log -Pattern $pattern -SimpleMatch -ErrorAction SilentlyContinue | Select-Object -First 1
+                if($m){ return $m.Line }
+              }
+              Start-Sleep -Milliseconds 500
+            }
+            return $null
+          }
+          function Invoke-IENavigate([string]$label,[string]$url,[int]$timeoutSec=20){
+            $deadline=(Get-Date).AddSeconds($timeoutSec)
+            while((Get-Date) -lt $deadline){
+              try {
+                $shell=New-Object -ComObject Shell.Application
+                $wins=@($shell.Windows())
+                foreach($w in $wins){
+                  $fn=''; try { $fn=[string]$w.FullName } catch { continue }
+                  if($fn -match 'iexplore\.exe'){
+                    try {
+                      $w.Navigate2($url)
+                      "$label=navigated url=$url fullName=$fn hwnd=$($w.HWND)" | Add-Content $timeline
+                      return $true
+                    } catch { "$label=nav_error url=$url err=$($_.Exception.Message)" | Add-Content $timeline }
+                  }
+                }
+              } catch { "$label=enum_error err=$($_.Exception.Message)" | Add-Content $timeline }
+              Start-Sleep -Milliseconds 500
+            }
+            "$label=no_ie_window url=$url" | Add-Content $timeline
+            return $false
+          }
+
+          # local deterministic test page
+          $listener = [System.Net.HttpListener]::new(); $prefix='http://127.0.0.1:31337/'; $listener.Prefixes.Add($prefix); $listener.Start()
+          $served = Join-Path (Resolve-Path artifact) 'loopback_served.txt'
+          $listenerJob = Start-Job -ScriptBlock { param($l,$p) while($l.IsListening){ try { $ctx=$l.GetContext(); Add-Content $p (\"SERVED \"+$ctx.Request.Url.ToString()); $b=[Text.Encoding]::UTF8.GetBytes('<html><body>IE-REBORN-I95</body></html>'); $ctx.Response.ContentType='text/html'; $ctx.Response.ContentLength64=$b.Length; $ctx.Response.OutputStream.Write($b,0,$b.Length); $ctx.Response.Close() } catch { break } } } -ArgumentList $listener,$served
+          "loopback_started prefix=$prefix" | Add-Content $timeline
 
           # Start IPC host (x64) - writes bootstrap
           $bootstrap = Join-Path $env:LOCALAPPDATA 'IE-Reborn\ipc_bootstrap.json'
@@ -112,7 +151,7 @@ jobs:
           "host_started pid=$($hostProc.Id)" | Add-Content $timeline
           Start-Sleep 3
 
-          # Case A: agent before IE (x64)
+          # Case A: agent before IE (x64) + genuine navigation delivery
           $logA = Join-Path (Resolve-Path artifact) 'x64_case_a.log'
           $pA = Start-Process -FilePath $agentX64 -ArgumentList @('--bootstrap',$bootstrap,'--log',$logA,'--duration-ms','120000','--scan-ms','1000') -PassThru
           "x64_case_a_agent_started pid=$($pA.Id)" | Add-Content $timeline; Start-Sleep 3
@@ -120,13 +159,26 @@ jobs:
           $ie1 = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
           "x64_ie_started pid=$($ie1.Id)" | Add-Content $timeline; Start-Sleep 8
           Dump-ShellWindows 'x64_case_a_shellwindows.txt'; Dump-IE 'x64_case_a_iexplore.txt'
-          Nav-ExistingIE 'x64_case_a_blank' 'about:blank' | Out-Null; Start-Sleep 4
-          Nav-ExistingIE 'x64_case_a_example' 'https://example.com/' | Out-Null; Start-Sleep 6
+          $advA = Wait-AgentLog $logA 'EVENT_ADVISE_SUCCESS' 30
+          "x64_case_a_advise=$([bool]$advA)" | Add-Content $timeline
+          $navIdA = "caseA-$(Get-Date -Format yyyyMMddHHmmss)-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+          $urlA = "http://127.0.0.1:31337/nav?case=A&id=$navIdA"
+          Invoke-IENavigate 'x64_case_a_nav' $urlA 20 | Out-Null
+          Start-Sleep 6
+          $urlA2 = "http://127.0.0.1:31337/nav?case=A2&id=$navIdA-2"
+          Invoke-IENavigate 'x64_case_a_nav2' $urlA2 20 | Out-Null
+          Start-Sleep 6
+
+          # second IE window + navigate
           $ie2 = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
-          "x64_ie2_started pid=$($ie2.Id)" | Add-Content $timeline; Start-Sleep 6
+          "x64_ie2_started pid=$($ie2.Id)" | Add-Content $timeline; Start-Sleep 8
           Dump-ShellWindows 'x64_two_windows.txt'
-          try { $shell=New-Object -ComObject Shell.Application; $wins2=@($shell.Windows()) | Where-Object { try { $_.FullName -match 'iexplore\\.exe' } catch { $false } }; if($wins2.Count -ge 2){ $wins2[1].Navigate2('https://example.org/'); "x64_second_navigated" | Add-Content $timeline } } catch {}
-          Start-Sleep 5
+          $navIdA3 = "caseAwin2-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+          $urlA3 = "http://127.0.0.1:31337/nav?case=Awin2&id=$navIdA3"
+          # navigate a second window if present (best-effort)
+          try { $shell=New-Object -ComObject Shell.Application; $wins2=@($shell.Windows()) | Where-Object { try { $_.FullName -match 'iexplore\.exe' } catch { $false } }; if($wins2.Count -ge 2){ $wins2[$wins2.Count-1].Navigate2($urlA3); "x64_case_a_second_window_nav=url=$urlA3" | Add-Content $timeline } else { "x64_case_a_second_window_nav=only_one_window" | Add-Content $timeline } } catch { "x64_case_a_second_window_nav_error=$($_.Exception.Message)" | Add-Content $timeline }
+          Start-Sleep 6
+
           try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}
           "x64_ie_closed" | Add-Content $timeline; Start-Sleep 5
           try { if(-not $pA.HasExited){ $pA.WaitForExit(10000) } } catch {}; try { if(-not $pA.HasExited){ Stop-Process -Id $pA.Id -Force; "x64_case_a_killed=true"|Add-Content $timeline } } catch {}
@@ -137,25 +189,34 @@ jobs:
           $ieB = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
           "x64_case_b_ie_started pid=$($ieB.Id)" | Add-Content $timeline; Start-Sleep 8
           $logB = Join-Path (Resolve-Path artifact) 'x64_case_b.log'
-          $pB = Start-Process -FilePath $agentX64 -ArgumentList @('--bootstrap',$bootstrap,'--log',$logB,'--duration-ms','45000','--scan-ms','1000') -PassThru
+          $pB = Start-Process -FilePath $agentX64 -ArgumentList @('--bootstrap',$bootstrap,'--log',$logB,'--duration-ms','60000','--scan-ms','1000') -PassThru
           "x64_case_b_agent_started pid=$($pB.Id)" | Add-Content $timeline; Start-Sleep 5
           Dump-ShellWindows 'x64_case_b_shellwindows.txt'
-          Nav-ExistingIE 'x64_case_b_nav' 'https://example.com/?case=b' | Out-Null; Start-Sleep 5
+          $advB = Wait-AgentLog $logB 'EVENT_ADVISE_SUCCESS' 30
+          "x64_case_b_advise=$([bool]$advB)" | Add-Content $timeline
+          $navIdB = "caseB-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+          $urlB = "http://127.0.0.1:31337/nav?case=B&id=$navIdB"
+          Invoke-IENavigate 'x64_case_b_nav' $urlB 20 | Out-Null; Start-Sleep 6
           try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}; Start-Sleep 4
           try { if(-not $pB.HasExited){ $pB.WaitForExit(10000) } } catch {}; try { if(-not $pB.HasExited){ Stop-Process -Id $pB.Id -Force; "x64_case_b_killed=true"|Add-Content $timeline } } catch {}
+          try { $pB.Refresh(); "x64_case_b_exit=$($pB.ExitCode)"|Add-Content $timeline } catch {}
           if(Test-Path $logB){ Copy-Item $logB artifact/x64_case_b_runtime.log -Force }
 
-          # Host restart / reconnect
+          # Host restart / reconnect + navigation
           try { Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue } catch {}
           "host_stopped_for_restart" | Add-Content $timeline; Start-Sleep 2
           $hostProc2 = Start-Process -FilePath $hostX64 -ArgumentList @('--bootstrap',$bootstrap) -PassThru -RedirectStandardOutput (Join-Path (Resolve-Path artifact) 'host2.log') -RedirectStandardError (Join-Path (Resolve-Path artifact) 'host2.err.log')
           "host_restarted pid=$($hostProc2.Id)" | Add-Content $timeline; Start-Sleep 3
           $logR = Join-Path (Resolve-Path artifact) 'x64_reconnect.log'
-          $pR = Start-Process -FilePath $agentX64 -ArgumentList @('--bootstrap',$bootstrap,'--log',$logR,'--duration-ms','60000','--scan-ms','1000') -PassThru
+          $pR = Start-Process -FilePath $agentX64 -ArgumentList @('--bootstrap',$bootstrap,'--log',$logR,'--duration-ms','70000','--scan-ms','1000') -PassThru
           "reconnect_agent_started pid=$($pR.Id)" | Add-Content $timeline; Start-Sleep 3
           $ieR = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
           "reconnect_ie_started pid=$($ieR.Id)" | Add-Content $timeline; Start-Sleep 8
-          Nav-ExistingIE 'reconnect_nav' 'https://example.com/?reconnect=1' | Out-Null; Start-Sleep 6
+          $advR = Wait-AgentLog $logR 'EVENT_ADVISE_SUCCESS' 30
+          "reconnect_advise=$([bool]$advR)" | Add-Content $timeline
+          $navIdR = "reconnect-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+          $urlR = "http://127.0.0.1:31337/nav?case=reconnect&id=$navIdR"
+          Invoke-IENavigate 'reconnect_nav' $urlR 20 | Out-Null; Start-Sleep 6
           try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}; Start-Sleep 4
           try { if(-not $pR.HasExited){ $pR.WaitForExit(10000) } } catch {}; try { if(-not $pR.HasExited){ Stop-Process -Id $pR.Id -Force } } catch {}
           if(Test-Path $logR){ Copy-Item $logR artifact/x64_reconnect_runtime.log -Force }
@@ -165,16 +226,21 @@ jobs:
           $hostProc3 = Start-Process -FilePath $hostX64 -ArgumentList @('--bootstrap',$bootstrap) -PassThru -RedirectStandardOutput (Join-Path (Resolve-Path artifact) 'host3.log') -RedirectStandardError (Join-Path (Resolve-Path artifact) 'host3.err.log')
           "host3_started pid=$($hostProc3.Id)" | Add-Content $timeline; Start-Sleep 3
           $logX86 = Join-Path (Resolve-Path artifact) 'x86_case.log'
-          $pX86 = Start-Process -FilePath $agentX86 -ArgumentList @('--bootstrap',$bootstrap,'--log',$logX86,'--duration-ms','60000','--scan-ms','1000') -PassThru
+          $pX86 = Start-Process -FilePath $agentX86 -ArgumentList @('--bootstrap',$bootstrap,'--log',$logX86,'--duration-ms','70000','--scan-ms','1000') -PassThru
           "x86_agent_started pid=$($pX86.Id)" | Add-Content $timeline; Start-Sleep 3
           $ieX86 = Start-Process -FilePath $ie64 -ArgumentList 'about:blank' -PassThru
           "x86_ie_started pid=$($ieX86.Id)" | Add-Content $timeline; Start-Sleep 8
-          Nav-ExistingIE 'x86_nav' 'https://example.com/?x86=1' | Out-Null; Start-Sleep 6
+          $advX86 = Wait-AgentLog $logX86 'EVENT_ADVISE_SUCCESS' 30
+          "x86_advise=$([bool]$advX86)" | Add-Content $timeline
+          $navIdX86 = "x86-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+          $urlX86 = "http://127.0.0.1:31337/nav?case=x86&id=$navIdX86"
+          Invoke-IENavigate 'x86_nav' $urlX86 20 | Out-Null; Start-Sleep 6
           try { Stop-Process -Name iexplore -Force -ErrorAction SilentlyContinue } catch {}; Start-Sleep 4
           try { if(-not $pX86.HasExited){ $pX86.WaitForExit(10000) } } catch {}; try { if(-not $pX86.HasExited){ Stop-Process -Id $pX86.Id -Force } } catch {}
           if(Test-Path $logX86){ Copy-Item $logX86 artifact/x86_runtime.log -Force }
           try { Stop-Process -Id $hostProc3.Id -Force -ErrorAction SilentlyContinue } catch {}
 
+          try { $listener.Stop(); $listener.Close() } catch {}; try { Receive-Job $listenerJob -ErrorAction SilentlyContinue|Out-Null; Remove-Job $listenerJob -Force -ErrorAction SilentlyContinue } catch {}
           # collect bootstrap-host-side log if present
           $sideLog = $bootstrap + ".host.log"
           if(Test-Path $sideLog){ Copy-Item $sideLog artifact/ipc_host_side.log -Force }
@@ -187,4 +253,3 @@ jobs:
         with:
           name: phase753i95-runtime
           path: artifact
-
