@@ -918,3 +918,30 @@ Reports/scripts: `Development/Phase753I92/reports/HKCU_BHO_DISCOVERY_FEASIBILITY
 - **Next step (not executed):** separately authorized disposable-runner runtime smoke (Plan X1, no registry writes) to prove external agent receives real BeforeNavigate2 from genuine IE.
 
 Reports/scripts: `Development/Phase753I93/reports/ADMIN_FREE_IE_INTEGRATION_ALTERNATIVES.md`, `Development/Phase753I93/reports/I93_EVIDENCE_INDEX.md`, `Development/Phase753I93/scripts/AnalyzeI93Evidence.ps1` (`phase75-ie-integration`).
+
+## 60. Phase 7.5.3I.9.4 - External IE COM automation runtime verification (X1) (Stage 1 preparation, 2026-12-26)
+
+**Status: STAGE 1 PREPARATION COMPLETE. Runtime X1 NOT EXECUTED (no explicit authorization).**
+
+- Preserved: Sections 1-59 unchanged. No registry writes, no security changes, no workflow dispatch, no runtime test.
+
+### Authorization
+- Required exact separate authorization: `YES_AUTHORIZE_PHASE753I94_EXTERNAL_IE_COM_AUTOMATION_X1_DISPOSABLE`.
+- Not received (instruction text does not count). Runtime stopped after Stage 1.
+
+### Prepared prototype (not runtime-proven)
+- New separate per-user component: `Development/Phase753I94/src/IntegrationAgent` (ReB0rnIeIntegrationAgent). Uses documented COM automation only: `CLSID_ShellWindows`/`IShellWindows` -> `IWebBrowser2` -> `IConnectionPointContainer`/`DIID_DWebBrowserEvents2` -> `IDispatch` sink.
+- Observes BeforeNavigate2/NavigateComplete2/DocumentComplete/NewWindow3/NavigateError/OnQuit; logs HWND/PID/exe/arch/object identity/URL/frame/flags/timestamp/sequence. No cancel/redirect/content capture.
+- No BHO registration, no HKLM/HKCU writes, no injection/hooks, no service/driver, no security changes.
+- Workflow template prepared (`workflow_dispatch` only) with exact auth gate; runtime job blocked unless authorized. No dispatch.
+
+### Validation
+- `Development/Phase753I94/scripts/Stage1Validation.ps1`: PASS.
+- `Development/Phase753I9/scripts/I9InvariantTests.ps1`: PASS.
+- `Development/Phase753I6/scripts/HklmBhoExperiment.Tests.ps1`: 8/8 PASS.
+
+### Outcome
+- **Outcome E — Inconclusive (runtime not authorized/executed).** All runtime acceptance criteria remain unproven.
+- Next (only after explicit authorization + X1 success): Phase 7.5.3I.9.5 connect agent -> authenticated IPC -> Navigation Router -> CEF 156 (no automatic start).
+
+Reports: `Development/Phase753I94/reports/EXTERNAL_IE_COM_AUTOMATION_RUNTIME_REPORT.md`, `Development/Phase753I94/reports/I94_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
