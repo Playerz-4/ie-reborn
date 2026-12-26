@@ -1,0 +1,32 @@
+start=2026-12-26T16:16:53.9835980+00:00
+loopback_started prefix=http://127.0.0.1:31337/
+host_started pid=3128
+x64_case_a_agent_started pid=1676
+x64_case_a_alive_before_ie=True
+x64_ie_started pid=3000
+x64_case_a_advise=True
+x64_case_a_nav=navigated url=http://127.0.0.1:31337/nav?case=A&id=caseA-20261226161708-3e9b81be fullName=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE hwnd=197042
+x64_case_a_nav2=navigated url=http://127.0.0.1:31337/nav?case=A2&id=caseA-20261226161708-3e9b81be-2 fullName=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE hwnd=197042
+x64_ie2_started pid=2012
+x64_case_a_second_window_nav=url=http://127.0.0.1:31337/nav?case=Awin2&id=caseAwin2-ecaa8a96
+x64_ie_closed
+x64_case_a_killed=true
+x64_case_a_exit=-1
+x64_case_b_ie_started pid=7204
+x64_case_b_agent_started pid=3796
+x64_case_b_advise=True
+x64_case_b_nav=navigated url=http://127.0.0.1:31337/nav?case=B&id=caseB-b8d102f8 fullName=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE hwnd=197420
+x64_case_b_killed=true
+x64_case_b_exit=-1
+host_stopped_for_restart
+host_restarted pid=7952
+reconnect_agent_started pid=1368
+reconnect_ie_started pid=4456
+reconnect_advise=True
+reconnect_nav=navigated url=http://127.0.0.1:31337/nav?case=reconnect&id=reconnect-95bcacbe fullName=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE hwnd=262898
+host3_started pid=7492
+x86_agent_started pid=3060
+x86_ie_started pid=6476
+x86_advise=True
+x86_nav=navigated url=http://127.0.0.1:31337/nav?case=x86&id=x86-9d6ab15d fullName=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE hwnd=328522
+end=2026-12-26T16:19:32.9982024+00:00

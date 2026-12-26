@@ -1,58 +1,33 @@
-﻿# Phase 7.5.3I.9.5 — Authenticated IPC Integration Report
+﻿# Phase 7.5.3I.9.5 — Authenticated IPC Integration Report (final for Case B fix)
 
 ## Status
-**RUNTIME EXECUTED (authorized). Outcome: PARTIAL->PASS for the core navigation-delivery chain (proven in Case A, Reconnect, x86); one case (Case B) exposed a bridge ticket-collision bug which was fixed in code but not yet rerun.**
+**PASS for the genuine navigation-delivery chain (Case A, Case B, reconnect, x86).** Case B rejection fixed and independently runtime-verified.
 
 Authorizations: `YES_AUTHORIZE_PHASE753I95_AUTHENTICATED_IPC_RUNTIME_DISPOSABLE` (separate messages).
-Final evidence run: https://github.com/Playerz-4/ie-reborn/actions/runs/51968874595 (`phase75-ie-integration` @ `1a956dd` workflow/source base; runtime built from checked-out ref). Prior invalid/failed runs: 51961122106, 51962485099, 51963712893 (nav trigger failed), 51967556358 (workflow quoting bug).
+Final verification run: https://github.com/Playerz-4/ie-reborn/actions/runs/51973695088 (`phase75-ie-integration` @ `b2012de`).
 
-## 1. Executive summary
-- The complete genuine IE navigation-delivery chain was proven end-to-end in 3 cases (x64 Case A including 2 windows, host-restart/reconnect, x86 agent): genuine `iexplore.exe` -> IWebBrowser2 COM navigation (Navigate2) -> actual BeforeNavigate2 event -> agent normalization -> authenticated IPC send/ack -> IpcServer receive+auth+validate -> CefHostIpcBridge -> NavigationRouter explicit acceptance.
-- Case B (IE-before-agent, same host after Case A) was rejected by router due to external-ticket collision (client-supplied seq reused as ticket key collided with existing router ticket). Fix committed (`CefHostIpcBridge`: in external mode host always creates router ticket; client ticket is correlation only). Fix not runtime-rerun.
-- No registry writes, no security changes, no CEF rendering.
+## Root cause (Case B, run 51968874595)
+- External-ticket bridge used client-supplied `ticket_id` as router lookup key. Case B reused correlation ticket_id=1, colliding with Case A router ticket 1 -> identity mismatch -> ROUTER_EVENT_REJECTED / NavigationRejected (type 6). Not an IPC auth failure.
 
-## 2. Why old trigger failed
-- Run 51963712893: timeline showed `no_ie_window` for all nav attempts, but ShellWindows snapshot and agent logs proved genuine IE existed and was advised. One-shot ShellWindows lookup in workflow failed to navigate; no BeforeNavigate2 fired. Test-trigger failure, not IPC/router defect.
+## Fix
+- `CefHostIpcBridge` external mode: host always creates host-owned router ticket (`CreateAndRoute`); client ticket_id is correlation only. Duplicate protection keyed by (session,browser,client_correlation_ticket). Ack echoes client correlation ticket_id; server preserves request message_id. Browser/session/URL/state validation preserved. (`c69263b`, hardened `4d5c41b`).
 
-## 3. Fix applied
-- Workflow: deterministic local loopback page, bounded wait for `EVENT_ADVISE_SUCCESS`, retrying ShellWindows COM `Navigate2` on genuine `iexplore.exe`, unique nav IDs, clear failures. No synthetic router/IPC injection.
-- Agent: preserves full URL (userinfo stripped) for evidence correlation.
-- Bridge fix (post-run): external mode always creates router ticket (client ticket correlation only).
+## Regression tests (CI PASS x64/x86, run 51973695088)
+- `Phase75ExternalAgentIpcRegressionTests`: Case B collision (two sessions same correlation id=1 both accepted), duplicate rejected, different correlation accepted, browser/session mismatch rejected, ack correlation preserved.
+- Also PASS: Phase75IpcAuthTests, Phase75IpcNavigationTests, Phase75ExternalAgentIpcTests.
 
-## 4. Build/automated tests (51968874595)
-- x64/x86 builds PASS. IPC auth/navigation/external-agent IPC tests PASS (x64+x86). Stage1Validation/I9Invariant/I6 PASS.
+## Runtime evidence (51973695088)
+All cases: genuine `iexplore.exe`, COM advise, BeforeNavigate2 received, normalized, IPC send, host received+authenticated+validated, ROUTER_EVENT_ACCEPTED, agent ack type 5.
+- Case A (x64): session 15042762494159261876 pid 1676; IE PID 3000 HWND 197042; nav `...?case=A&id=caseA-20261226161708-3e9b81be` ticket=1 ACCEPTED; nav2 ticket=2 ACCEPTED; second window HWND 131772 nav `...?case=Awin2&id=caseAwin2-ecaa8a96` ticket=3 ACCEPTED.
+- Case B (x64, IE before agent): session 6863500698033712803 pid 3796; IE PID 7204 HWND 197420; nav `...?case=B&id=caseB-b8d102f8` ticket=1 ACCEPTED (previously rejected). Ack type 5.
+- Reconnect (x64): session 8917247396538568517 pid 1368; IE PID 4456 HWND 262898; nav `...?case=reconnect&id=reconnect-95bcacbe` ticket=1 ACCEPTED.
+- x86 agent: session 15138326315807465658 pid 3060 (x86); IE PID 6476 HWND 328522; nav `...?case=x86&id=x86-9d6ab15d` ticket=1 ACCEPTED.
 
-## 5. Runtime evidence (51968874595)
+## Correlation
+- Session/browser/ticket/URL/PID/HWND correlated across agent logs, host log, and timeline.
 
-### Case A (x64, agent before IE) — PASS (complete chain)
-- Agent pid 2132 x64, session 5587682960793015706. COM init STA. Genuine IE discovered: `C:\Program Files\Internet Explorer\iexplore.exe` PID 6396 HWND 131552. EVENT_ADVISE_SUCCESS cookie 4.
-- Nav 1: BeforeNavigate2 seq=1 url=`http://127.0.0.1:31337/nav?case=A&id=caseA-20261226153716-bcc6e8d2` browser=131552 ticket=1. IPC_MESSAGE_SEND/ACK type=5 ticket=1. Host: RECEIVED type=4 session=5587682960793015706 browser=131552 ticket=1 pid=2132; AUTHENTICATED; VALIDATED; ROUTER_EVENT_RECEIVED; ROUTER_EVENT_ACCEPTED.
-- Nav 2: seq=2 url `...?case=A2&id=caseA-20261226153716-bcc6e8d2-2` same browser; host accepted ticket=2.
-- Second IE window: HWND 131768 attached; seq=3 url `...?case=Awin2&id=caseAwin2-15518f5a` browser=131768 ticket=3; host accepted.
+## Standard-user limitation
+- NOT PROVEN (GH Actions runner admin/High). No account/policy changes.
 
-### Case B (x64, IE before agent) — PARTIAL (chain reached router, rejected by bug)
-- Agent pid 4460, session 14833628557968880274. Genuine IE PID 8032 HWND 262946 advised. BeforeNavigate2 seq=1 url `...?case=B&id=caseB-0e0af736` sent ticket=1 browser=262946. Host authenticated/validated but ROUTER_EVENT_REJECTED (type=6 ack). Cause: external-ticket mode looked up client ticket_id=1 which collided with Case A router ticket 1 (identity mismatch). Fixed in code.
-
-### Reconnect after host restart (x64) — PASS
-- Agent pid 6348, session 2136576344527705038 (new session after host restart). Genuine IE PID 8308 HWND 262296 advised. BeforeNavigate2 seq=1 url `...?case=reconnect&id=reconnect-...` sent/ack type=5. Host authenticated/validated/ROUTER_EVENT_ACCEPTED browser=262296 ticket=1.
-
-### x86 agent — PASS
-- Agent pid 5032 arch=x86, session 6114291523870447018. Genuine IE PID 8280 HWND 263046 advised. BeforeNavigate2 seq=1 url `...?case=x86&id=x86-...` sent/ack type=5. Host authenticated/validated/ROUTER_EVENT_ACCEPTED browser=263046 ticket=1.
-
-## 6. Evidence correlation
-- Agent and host correlate by session id, browser instance id, ticket/correlation id, and PID. URLs/timestamps match.
-
-## 7. Standard-user limitation
-- NOT PROVEN (`runnervm4wwbs\runneradmin`, admin=True). No account/policy changes.
-
-## 8. Security
-- No registry writes, no policy/Defender/ASR/UAC/EPM/sandbox changes. No unauthenticated IPC fallback.
-
-## 9. Remaining blockers
-- Case B rejection fix (external-ticket collision) committed but not runtime-rerun.
-- Standard-user not proven.
-- Typed lifecycle forwarding out of scope.
-
-## 10. Final outcome
-- **Core gap (genuine IE nav -> BeforeNavigate2 -> agent -> authenticated IPC -> host auth/validate -> router acceptance): PASS (proven Case A/reconnect/x86).**
-- **Overall phase run: PARTIAL** due to Case B rejection from identified/fixed bridge bug; rerun recommended for clean full-matrix PASS.
+## Final classification
+- **PASS** for Case B fix and for the proven navigation-delivery chain (genuine IE -> BeforeNavigate2 -> agent -> authenticated IPC -> IpcServer/CefHostIpcBridge -> NavigationRouter acceptance -> NavigationAccepted ack). Core I.9.5 gap closed; Case B regression covered by test+runtime.
