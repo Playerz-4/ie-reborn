@@ -1,4 +1,4 @@
-#include <windows.h>
+﻿#include <windows.h>
 #include <objbase.h>
 #include <oleauto.h>
 #include <exdisp.h>
@@ -116,23 +116,24 @@ static void Log(const std::string& component, const std::string& milestone, cons
 }
 
 static std::string SanitizeUrlForLog(const std::string& url) {
-  // keep scheme+host+path only (no query/fragment/userinfo) for diagnostics.
+  // Strip userinfo; keep query for controlled-test correlation (no credentials).
   try {
     std::string s = url;
-    auto hash = s.find('#'); if (hash != std::string::npos) s.resize(hash);
-    auto q = s.find('?');
-    std::string base = (q == std::string::npos) ? s : s.substr(0, q);
     // strip userinfo if present
-    auto scheme = base.find("://");
+    auto scheme = s.find("://");
     if (scheme != std::string::npos) {
-      auto at = base.find('@', scheme + 3);
-      auto slash = base.find('/', scheme + 3);
-      if (at != std::string::npos && (slash == std::string::npos || at < slash)) {
-        base = base.substr(0, scheme + 3) + base.substr(at + 1);
+      auto at = s.find('@', scheme + 3);
+      auto slash = s.find('/', scheme + 3);
+      auto q = s.find('?', scheme + 3);
+      auto bound = std::string::npos;
+      if (slash != std::string::npos) bound = slash;
+      if (q != std::string::npos && (bound == std::string::npos || q < bound)) bound = q;
+      if (at != std::string::npos && (bound == std::string::npos || at < bound)) {
+        s = s.substr(0, scheme + 3) + s.substr(at + 1);
       }
     }
-    if (q != std::string::npos) base += "?<redacted>";
-    return base;
+    if (s.size() > 2048) s = s.substr(0, 2048) + "...<truncated>";
+    return s;
   } catch (...) { return "<url>"; }
 }
 
@@ -457,6 +458,7 @@ done:
   CoUninitialize();
   return 0;
 }
+
 
 
 
