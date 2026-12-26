@@ -1,0 +1,45 @@
+{
+  "CreatedKeys": [
+    "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+    "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+    "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32",
+    "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32",
+    "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+    "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}"
+  ],
+  "CreatedValues": [
+    {
+      "Name": "",
+      "Key": "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}"
+    },
+    {
+      "Name": "",
+      "Key": "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32"
+    },
+    {
+      "Name": "ThreadingModel",
+      "Key": "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32"
+    },
+    {
+      "Name": "NoExplorer",
+      "Key": "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}"
+    },
+    {
+      "Name": "",
+      "Key": "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}"
+    },
+    {
+      "Name": "",
+      "Key": "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32"
+    },
+    {
+      "Name": "ThreadingModel",
+      "Key": "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32"
+    },
+    {
+      "Name": "NoExplorer",
+      "Key": "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}"
+    }
+  ],
+  "ChangedValues": []
+}

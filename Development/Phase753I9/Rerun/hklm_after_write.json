@@ -1,0 +1,70 @@
+[
+  {
+    "Path": "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+    "Exists": true,
+    "Values": {
+      "(Default)": {
+        "Kind": "String",
+        "Data": "IE Reborn BHO (Phase 7.5 ATL)"
+      }
+    }
+  },
+  {
+    "Path": "HKLM:\\Software\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32",
+    "Exists": true,
+    "Values": {
+      "(Default)": {
+        "Kind": "String",
+        "Data": "D:\\a\\ie-reborn\\ie-reborn\\build\\phase753i9-x64\\Release\\Phase75AtlIeIntegration.dll"
+      },
+      "ThreadingModel": {
+        "Kind": "String",
+        "Data": "Apartment"
+      }
+    }
+  },
+  {
+    "Path": "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+    "Exists": true,
+    "Values": {
+      "NoExplorer": {
+        "Kind": "DWord",
+        "Data": "1"
+      }
+    }
+  },
+  {
+    "Path": "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+    "Exists": true,
+    "Values": {
+      "(Default)": {
+        "Kind": "String",
+        "Data": "IE Reborn BHO (Phase 7.5 ATL)"
+      }
+    }
+  },
+  {
+    "Path": "HKLM:\\Software\\WOW6432Node\\Classes\\CLSID\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}\\InprocServer32",
+    "Exists": true,
+    "Values": {
+      "(Default)": {
+        "Kind": "String",
+        "Data": "D:\\a\\ie-reborn\\ie-reborn\\build\\phase753i9-x86\\Release\\Phase75AtlIeIntegration.dll"
+      },
+      "ThreadingModel": {
+        "Kind": "String",
+        "Data": "Apartment"
+      }
+    }
+  },
+  {
+    "Path": "HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Browser Helper Objects\\{D7A4B8C1-6D31-4F2A-9E55-100000000001}",
+    "Exists": true,
+    "Values": {
+      "NoExplorer": {
+        "Kind": "DWord",
+        "Data": "1"
+      }
+    }
+  }
+]

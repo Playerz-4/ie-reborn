@@ -1,0 +1,183 @@
+===logman query providers===
+
+Microsoft-Windows-Kernel-Process         {22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716}
+Microsoft-Windows-Kernel-Processor-Power {0F67E49F-FE51-4E9F-B490-6F2948CC6027}
+
+===wevtutil gp Microsoft-Windows-Kernel-Process===
+name: Microsoft-Windows-Kernel-Process
+guid: 22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716
+helpLink: https://go.microsoft.com/fwlink/events.asp?CoName=Microsoft%20Corporation&ProdName=Microsoft%c2%ae%20Windows%c2%ae%20Operating%20System&ProdVer=10.0.20348.5020&FileName=Microsoft-Windows-System-Events.dll&FileVer=10.0.20348.5020
+resourceFileName: C:\Windows\system32\Microsoft-Windows-System-Events.dll
+messageFileName: C:\Windows\system32\Microsoft-Windows-System-Events.dll
+message: 2449473537
+channels:
+  channel:
+    name: Microsoft-Windows-Kernel-Process/Analytic
+    id: 16
+    flags: 0
+    message: 
+levels:
+  level:
+    name: win:Informational
+    value: 4
+    message: 1342177284
+opcodes:
+  opcode:
+    name: win:Info
+    value: 0
+      task: 0
+      opcode: 0
+    message: 822083584
+  opcode:
+    name: win:Start
+    value: 65536
+      task: 0
+      opcode: 1
+    message: 838860801
+  opcode:
+    name: win:Stop
+    value: 131072
+      task: 0
+      opcode: 2
+    message: 838860802
+tasks:
+  task:
+    name: ProcessStart
+    value: 1
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ProcessStop
+    value: 2
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ThreadStart
+    value: 3
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ThreadStop
+    value: 4
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ImageLoad
+    value: 5
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ImageUnload
+    value: 6
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: CpuBasePriorityChange
+    value: 7
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: CpuPriorityChange
+    value: 8
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: PagePriorityChange
+    value: 9
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: IoPriorityChange
+    value: 10
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ProcessFreeze
+    value: 11
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: JobStart
+    value: 13
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: JobTerminate
+    value: 14
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ProcessRundown
+    value: 15
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: PsDiskIoAttribution
+    value: 16
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: PsIoRateControl
+    value: 17
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ThreadWorkOnBehalfUpdate
+    value: 18
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: JobServerSiloStart
+    value: 19
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+  task:
+    name: ProcessInPrivateSet
+    value: 20
+    eventGUID: 00000000-0000-0000-0000-000000000000
+    message: 
+keywords:
+  keyword:
+    name: WINEVENT_KEYWORD_PROCESS
+    mask: 10
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_THREAD
+    mask: 20
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_IMAGE
+    mask: 40
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_CPU_PRIORITY
+    mask: 80
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_OTHER_PRIORITY
+    mask: 100
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_PROCESS_FREEZE
+    mask: 200
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_JOB
+    mask: 400
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_ENABLE_PROCESS_TRACING_CALLBACKS
+    mask: 800
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_JOB_IO
+    mask: 1000
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_WORK_ON_BEHALF
+    mask: 2000
+    message: 
+  keyword:
+    name: WINEVENT_KEYWORD_JOB_SILO
+    mask: 4000
+    message: 

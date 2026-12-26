@@ -1,0 +1,84 @@
+===START===
+ETW_PROVIDER=Microsoft-Windows-Kernel-Process
+ETW_KEYWORD=0x40(WINEVENT_KEYWORD_IMAGE) LEVEL=0x4(win:Informational)
+ETW_START_RC=0
+ETW_START_OUT=The command completed successfully.
+
+===SNAPSHOT before-launch===
+PROC_COUNT=0
+IE_COM_OBJECT=OK
+===SNAPSHOT after-launch===
+PROC_COUNT=2
+PROC pid=3716 ppid=992 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:48:52.0824753+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=86 BHO_MODULE_LOADED=False
+PROC pid=5668 ppid=3716 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:48:52.7334264+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:3716 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=78 BHO_MODULE_LOADED=False
+NAVIGATED=about:blank
+===SNAPSHOT after-about-blank===
+PROC_COUNT=2
+PROC pid=3716 ppid=992 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:48:52.0824753+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=102 BHO_MODULE_LOADED=False
+PROC pid=5668 ppid=3716 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:48:52.7334264+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:3716 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=93 BHO_MODULE_LOADED=False
+LOCAL_LISTENER_PORT=54972
+LOCAL_REQUEST_SERVED=YES
+NAVIGATED=loopback port=54972
+===SNAPSHOT after-loopback===
+PROC_COUNT=2
+PROC pid=3716 ppid=992 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:48:52.0824753+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=102 BHO_MODULE_LOADED=False
+PROC pid=5668 ppid=3716 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:48:52.7334264+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:3716 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=94 BHO_MODULE_LOADED=False
+NAVIGATED=https://example.com
+===SNAPSHOT after-navigation===
+PROC_COUNT=2
+PROC pid=3716 ppid=992 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:48:52.0824753+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=107 BHO_MODULE_LOADED=False
+PROC pid=5668 ppid=3716 path=C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE arch=x86 session=2 start=2026-12-26T08:48:52.7334264+00:00 cmd="C:\Program Files (x86)\Internet Explorer\IEXPLORE.EXE" SCODEF:3716 CREDAT:17410 /prefetch:2
+  MODULE_COUNT=115 BHO_MODULE_LOADED=False
+===SNAPSHOT after-quit===
+PROC_COUNT=1
+PROC pid=3716 ppid=992 path=C:\Program Files\Internet Explorer\iexplore.exe arch=x64 session=2 start=2026-12-26T08:48:52.0824753+00:00 cmd="C:\Program Files\Internet Explorer\iexplore.exe" -Embedding
+  MODULE_COUNT=106 BHO_MODULE_LOADED=False
+ETW_STOP_RC=0
+ETW_STOP_OUT=The command completed successfully.
+
+===BHO ATL LOG===
+BHO_ATL_LOG_MISSING
+===ETW FILE===
+ETL_PRESENT=YES size=131072
+
+Input
+----------------
+File(s):
+     build/phase753i9-evidence/imageload.etl
+
+0.00%94.12%100.00%
+
+Output
+----------------
+DumpFile:           build/phase753i9-evidence/imageload_tracerpt.txt
+Summary:            build/phase753i9-evidence/imageload_summary.txt
+
+The command completed successfully.
+
+
+
+
+
+Input
+----------------
+File(s):
+     build/phase753i9-evidence/imageload.etl
+
+0.00%94.12%100.00%
+
+Output
+----------------
+DumpFile:           build/phase753i9-evidence/imageload_tracerpt.csv
+
+The command completed successfully.
+
+
+
+

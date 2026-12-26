@@ -1,0 +1,23 @@
+Files Processed:
+	build/phase753i9-evidence/imageload.etl
+Total Buffers Processed 16
+Total Events  Processed 457
+Total Events  Lost      0
+Start Time              Saturday, December 26, 2026
+End Time                Saturday, December 26, 2026
+Elapsed Time            23 sec
++-------------------------------------------------------------------------------------------------------------------------+
+|Event Count   Event Name           Task            Opcode          Version         Guid                                  |
++-------------------------------------------------------------------------------------------------------------------------+
+|          1   EventTrace           0               PartitionInfoExtension 2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|          1   EventTrace           0               Header          2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|        382   Microsoft-Windows-Kernel-Process  5               Info            0               {22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716}|
+|         73   Microsoft-Windows-Kernel-Process  6               Info            0               {22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716}|
++-------------------------------------------------------------------------------------------------------------------------+
++---------------------------------------------------------------------------------------------------------+
+|Event Count   Event Name           Event ID        Version         Guid                                  |
++---------------------------------------------------------------------------------------------------------+
+|          2   EventTrace           0               2               {68fdd900-4a3e-11d1-84f4-0000f80464e3}|
+|        382   Microsoft-Windows-Kernel-Process  5               0               {22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716}|
+|         73   Microsoft-Windows-Kernel-Process  6               0               {22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716}|
++---------------------------------------------------------------------------------------------------------+
