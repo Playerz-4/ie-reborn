@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "include/cef_sandbox_win.h"
+#include "include/cef_app.h"
 #include "cef/CefRuntime.h"
 #include "ipc/IpcClient.h"
 #include "ipc/IpcIdentity.h"
@@ -381,6 +382,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
   if (argv) LocalFree(argv);
   return rc;
 }
+
 
 
 

@@ -74,3 +74,25 @@
 - Run/inspect CI x86+x64 for the hardening commit: confirm configure/build/bridge tests/runtime regression/smoke exit codes and artifact manifests/logs present.
 - Obtain fresh explicit authorization for genuine-IE -> CEF host runtime verification (Level 2 only).
 - After Level 2 is proven, design separate Level 3 experiment (CEF content inside genuine IE content area) with explicit authorization and evidence criteria.
+
+## 12. Compile-fix rerun (post-6b962a9)
+
+### Original compiler failure (CI run 51984476865)
+- Workflow: `Build Phase 7.5.3C CEF Host Runtime` (x86+x64)
+- CEF download/SHA256/configure: PASS (both arches)
+- Phase75CHost build: PASS
+- Phase75CNavigationBridgeTests build: PASS
+- Phase75CIpcHostSmokeTests build: **FAIL** (both arches)
+- Error:
+  - `Development/Phase75C/tests/ipc_host_smoke_tests.cpp(129,31): error C3861: 'CefDoMessageLoopWork': identifier not found`
+  - `Development/Phase75C/tests/ipc_host_smoke_tests.cpp(215,35): error C3861: 'CefDoMessageLoopWork': identifier not found`
+- Runtime regression and authenticated IPC smoke steps skipped because smoke-test target did not compile.
+- Classification of that run: compile-time failure (not CEF runtime failure).
+
+### Exact source correction
+- File: `Development/Phase75C/tests/ipc_host_smoke_tests.cpp`
+- Added missing CEF header: `#include "include/cef_app.h"` (declaration source for `CefDoMessageLoopWork()`, consistent with existing Phase73E/Phase75C usage).
+- No test logic weakened; no message-loop pumping removed; no sandbox changes.
+
+### Rerun evidence
+- Pending (see commit/CI run recorded below).
