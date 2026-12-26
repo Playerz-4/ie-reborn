@@ -89,28 +89,52 @@ jobs:
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "Navigation bridge tests failed with exit code $LASTEXITCODE" }
 
-      - name: Run real CEF host + authenticated IPC smoke test (sandbox ON)
-        id: smoke
+      - name: Run runtime regression tests (sandbox ON, real CEF UI thread)
+        id: runtime_regression
         shell: pwsh
-        continue-on-error: true
         timeout-minutes: 5
         run: |
           $ErrorActionPreference = 'Continue'
           $PSNativeCommandUseErrorActionPreference = $false
           $out = "build\phase75c-${{ matrix.arch }}\Release"
           $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
-          if (-not (Test-Path $exe)) { throw "Missing Phase75CIpcHostSmokeTests.exe" }
+          if (-not (Test-Path $exe)) { "RUNTIME_REGRESSION_EXIT_CODE=PRECHECK_MISSING_EXE" | Tee-Object -FilePath build\runtime-regression-${{ matrix.arch }}.log; "RUNTIME_REGRESSION_EXIT_CODE=PRECHECK_MISSING_EXE" | Tee-Object -FilePath build\runtime-regression-outcome-${{ matrix.arch }}.txt; throw "Missing Phase75CIpcHostSmokeTests.exe" }
+          & $exe --runtime-regression 2>&1 | Tee-Object -FilePath build\runtime-regression-${{ matrix.arch }}.log
+          $code = $LASTEXITCODE
+          "RUNTIME_REGRESSION_EXIT_CODE=$code" | Tee-Object -FilePath build\runtime-regression-${{ matrix.arch }}.log -Append
+          "RUNTIME_REGRESSION_EXIT_CODE=$code" | Tee-Object -FilePath build\runtime-regression-outcome-${{ matrix.arch }}.txt
+          if ($code -ne 0) { throw "Runtime regression failed with exit code $code (reported honestly; sandbox not disabled)" }
+
+      - name: Run real CEF host + authenticated IPC smoke test (sandbox ON)
+        id: smoke
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "build\phase75c-${{ matrix.arch }}\Release"
+          $hostExe = Join-Path $out 'Phase75CHost.exe'
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          $manifest = "build\artifact-manifest-${{ matrix.arch }}.txt"
+          "HOST_EXE=$hostExe exists=$(Test-Path $hostExe)" | Tee-Object -FilePath $manifest
+          "SMOKE_EXE=$exe exists=$(Test-Path $exe)" | Tee-Object -FilePath $manifest -Append
+          "BRIDGE_TEST_EXE=$(Join-Path $out 'Phase75CNavigationBridgeTests.exe') exists=$(Test-Path (Join-Path $out 'Phase75CNavigationBridgeTests.exe'))" | Tee-Object -FilePath $manifest -Append
+          if (-not (Test-Path $hostExe)) { "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_HOST_EXE" | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log; "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_HOST_EXE" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt; throw "Missing Phase75CHost.exe" }
+          if (-not (Test-Path $exe)) { "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_SMOKE_EXE" | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log; "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_SMOKE_EXE" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt; throw "Missing Phase75CIpcHostSmokeTests.exe" }
           & $exe --ipc-host-smoke 2>&1 | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log
           $code = $LASTEXITCODE
           "RUNTIME_SMOKE_EXIT_CODE=$code" | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log -Append
-          if ($code -ne 0) { Write-Host "Runtime smoke failed with exit code $code (reported honestly; sandbox not disabled)"; exit $code }
+          "RUNTIME_SMOKE_EXIT_CODE=$code" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt
+          if ($code -ne 0) { throw "Runtime smoke failed with exit code $code (reported honestly; sandbox not disabled)" }
 
       - name: Record smoke outcome
         if: always()
         shell: pwsh
         run: |
           $outcome = '${{ steps.smoke.outcome }}'
-          "RUNTIME_SMOKE_OUTCOME=$outcome" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt
+          "RUNTIME_SMOKE_STEP_OUTCOME=$outcome" | Tee-Object -FilePath build\smoke-step-outcome-${{ matrix.arch }}.txt
+          if (Test-Path "build\smoke-${{ matrix.arch }}.log") { "smoke_log=present" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append } else { "smoke_log=missing" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append }
+          if (Test-Path "build\smoke-outcome-${{ matrix.arch }}.txt") { "smoke_outcome=present" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append } else { "smoke_outcome=missing" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append }
 
       - name: Upload artifacts
         if: always()
@@ -119,7 +143,11 @@ jobs:
           name: phase75c-${{ matrix.arch }}
           path: |
             build/phase75c-${{ matrix.arch }}/Release/Phase75CHost.exe
+            build/phase75c-${{ matrix.arch }}/Release/Phase75CHost.dll
             build/phase75c-${{ matrix.arch }}/Release/Phase75CNavigationBridgeTests.exe
             build/phase75c-${{ matrix.arch }}/Release/Phase75CIpcHostSmokeTests.exe
+            build/phase75c-${{ matrix.arch }}/Release/Phase75CIpcHostSmokeTests.dll
             build/*.log
+            build/*.txt
           if-no-files-found: warn
+

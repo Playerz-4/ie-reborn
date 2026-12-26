@@ -89,6 +89,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   MSG msg;
   while (window.IsOpen()) {
     CefDoMessageLoopWork();
+    runtime.PumpUiThreadWork();
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       if (msg.message == WM_QUIT) { window.RequestClose(); break; }
       TranslateMessage(&msg);
@@ -102,5 +103,6 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   if (argv) LocalFree(argv);
   return 0;
 }
+
 
 

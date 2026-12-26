@@ -1,6 +1,7 @@
 ﻿#include "runtime/RebornCefHostRuntime.h"
 #include <utility>
 #include "include/cef_app.h"
+#include "include/cef_task.h"
 #include "ipc/IpcIdentity.h"
 #include "ipc/IpcProtocol.h"
 #include "router/NavigationIpcContract.h"
@@ -8,6 +9,23 @@
 namespace phase75c {
 using namespace phase75;
 using namespace phase75::ipc;
+
+namespace {
+class OnceClosureTask : public CefTask {
+ public:
+  explicit OnceClosureTask(std::function<void()> fn) : fn_(std::move(fn)) {}
+  void Execute() override {
+    if (fn_) {
+      auto fn = std::move(fn_);
+      fn();
+    }
+  }
+ private:
+  std::function<void()> fn_;
+  IMPLEMENT_REFCOUNTING(OnceClosureTask);
+  DISALLOW_COPY_AND_ASSIGN(OnceClosureTask);
+};
+} // namespace
 
 RebornCefHostRuntime::RebornCefHostRuntime()
     : router_(std::make_shared<NavigationRouter>(
@@ -20,6 +38,7 @@ RebornCefHostRuntime::~RebornCefHostRuntime() { Shutdown(); }
 
 RuntimeStatus RebornCefHostRuntime::Configure(const RuntimeConfig& cfg) {
   config_ = cfg;
+  if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
   auto lc = phase73e::MakeDefaultLifecycleConfig(cfg.exe_dir);
   std::string err;
   if (!cef_runtime_.Configure(lc, &err)) return {false, "CEF configure failed: " + err};
@@ -27,6 +46,7 @@ RuntimeStatus RebornCefHostRuntime::Configure(const RuntimeConfig& cfg) {
 }
 
 RuntimeStatus RebornCefHostRuntime::Initialize(void* sandbox_info) {
+  if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
   auto r = cef_runtime_.Initialize(sandbox_info);
   if (!r.ok) return {false, r.message};
   manager_.SetCefInitialized(true);
@@ -35,6 +55,7 @@ RuntimeStatus RebornCefHostRuntime::Initialize(void* sandbox_info) {
 }
 
 RuntimeStatus RebornCefHostRuntime::StartIpc() {
+  if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
   if (!config_.enable_ipc) return {true, "ipc disabled"};
   if (config_.pipe_name.empty() || config_.session_key.size() != kSessionKeySize) {
     return {false, "invalid ipc config"};
@@ -58,22 +79,35 @@ RuntimeStatus RebornCefHostRuntime::StartIpc() {
 }
 
 RuntimeStatus RebornCefHostRuntime::CreateInitialBrowser(HWND parent, const RECT& bounds) {
-  phase73e::BrowserCreateRequest req;
-  req.url = config_.initial_url.empty() ? "about:blank" : config_.initial_url;
-  req.parent_hwnd = parent;
-  req.bounds = bounds;
-  auto r = manager_.CreateBrowser(req);
-  if (!r.ok) return {false, r.message};
-  initial_browser_id_ = r.instance_id;
-  initial_parent_ = parent;
-  initial_bounds_ = bounds;
-  return {true, r.message};
+  if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
+  // Must run on UI thread (CEF windowed browser creation requirement).
+  RuntimeStatus result{false, "not run"};
+  std::string dispatch_err;
+  auto work = [&]() {
+    phase73e::BrowserCreateRequest req;
+    req.url = config_.initial_url.empty() ? "about:blank" : config_.initial_url;
+    req.parent_hwnd = parent;
+    req.bounds = bounds;
+    auto r = manager_.CreateBrowser(req);
+    if (!r.ok) { result = {false, r.message}; return; }
+    initial_browser_id_ = r.instance_id;
+    initial_parent_ = parent;
+    initial_bounds_ = bounds;
+    result = {true, r.message};
+  };
+  if (IsUiThread()) { work(); }
+  else if (!RunOnUiThreadSync(work, config_.ui_dispatch_timeout_ms, &dispatch_err)) {
+    return {false, "UI dispatch failed: " + dispatch_err};
+  }
+  return result;
 }
 
 void RebornCefHostRuntime::RunMessageLoopFor(uint32_t ms) {
+  if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
   const uint64_t end = GetTickCount64() + ms;
   while (GetTickCount64() < end) {
     CefDoMessageLoopWork();
+    DrainPendingNavigationsOnUiThread();
     MSG msg;
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       TranslateMessage(&msg);
@@ -81,6 +115,15 @@ void RebornCefHostRuntime::RunMessageLoopFor(uint32_t ms) {
     }
     Sleep(10);
   }
+  // One last drain after pumping.
+  CefDoMessageLoopWork();
+  DrainPendingNavigationsOnUiThread();
+}
+
+void RebornCefHostRuntime::PumpUiThreadWork() {
+  if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
+  if (!IsUiThread()) return;
+  DrainPendingNavigationsOnUiThread();
 }
 
 IpcMessage RebornCefHostRuntime::MakeReply(const IpcMessage& req, MessageType type,
@@ -104,10 +147,275 @@ IpcMessage RebornCefHostRuntime::MakeReply(const IpcMessage& req, MessageType ty
   return out;
 }
 
-RuntimeStatus RebornCefHostRuntime::HandleNavigationRequest(const IpcMessage& msg, uint64_t session_id,
-                                                            std::optional<IpcMessage>* response) {
+bool RebornCefHostRuntime::IsUiThread() const {
+  return ui_thread_id_ != 0 && GetCurrentThreadId() == ui_thread_id_;
+}
+
+bool RebornCefHostRuntime::PostToUiThread(std::function<void()> fn) {
+  if (!fn) return false;
+  if (!initialized_) return false;
+  return CefPostTask(TID_UI, new OnceClosureTask(std::move(fn)));
+}
+
+bool RebornCefHostRuntime::RunOnUiThreadSync(std::function<void()> fn, uint32_t timeout_ms, std::string* error) {
+  if (IsUiThread()) { fn(); return true; }
+  if (!initialized_) {
+    if (error) *error = "CEF not initialized";
+    return false;
+  }
+  auto done = std::make_shared<std::atomic<bool>>(false);
+  auto ev = std::shared_ptr<void>(CreateEventW(nullptr, TRUE, FALSE, nullptr), [](void* h) { if (h) CloseHandle((HANDLE)h); });
+  if (!ev || ev.get() == nullptr) {
+    if (error) *error = "event creation failed";
+    return false;
+  }
+  const bool posted = CefPostTask(TID_UI, new OnceClosureTask([fn = std::move(fn), done, ev]() mutable {
+    fn();
+    done->store(true);
+    SetEvent((HANDLE)ev.get());
+  }));
+  if (!posted) {
+    if (error) *error = "CefPostTask failed";
+    return false;
+  }
+  const DWORD wait = WaitForSingleObject((HANDLE)ev.get(), timeout_ms);
+  if (wait != WAIT_OBJECT_0) {
+    if (error) *error = (wait == WAIT_TIMEOUT) ? "UI dispatch timeout" : "UI dispatch wait failed";
+    return false;
+  }
+  return true;
+}
+
+void RebornCefHostRuntime::CleanupSessionLocked(uint64_t session_id) {
+  for (auto it = browser_sessions_.begin(); it != browser_sessions_.end();) {
+    it = (it->second == session_id) ? browser_sessions_.erase(it) : std::next(it);
+  }
+  for (auto it = ticket_sessions_.begin(); it != ticket_sessions_.end();) {
+    if (it->second == session_id) { seen_tickets_.erase(it->first); it = ticket_sessions_.erase(it); }
+    else ++it;
+  }
+  const std::string prefix = std::to_string(session_id) + ":";
+  for (auto it = seen_client_requests_.begin(); it != seen_client_requests_.end();) {
+    if (it->rfind(prefix, 0) == 0) it = seen_client_requests_.erase(it);
+    else ++it;
+  }
+  for (auto it = reserved_client_requests_.begin(); it != reserved_client_requests_.end();) {
+    if (it->rfind(prefix, 0) == 0) it = reserved_client_requests_.erase(it);
+    else ++it;
+  }
+  for (auto it = external_to_cef_browser_.begin(); it != external_to_cef_browser_.end();) {
+    if (it->second.session_id == session_id) it = external_to_cef_browser_.erase(it);
+    else ++it;
+  }
+  // Drop pending navs owned by this session.
+  for (auto it = pending_nav_by_cef_browser_.begin(); it != pending_nav_by_cef_browser_.end();) {
+    auto& q = it->second;
+    for (auto qit = q.begin(); qit != q.end();) {
+      if (qit->session_id == session_id) {
+        if (pending_nav_total_ > 0) --pending_nav_total_;
+        qit = q.erase(qit);
+      } else {
+        ++qit;
+      }
+    }
+    if (q.empty()) it = pending_nav_by_cef_browser_.erase(it);
+    else ++it;
+  }
+  session_identities_.erase(session_id);
+}
+void RebornCefHostRuntime::FailPendingForBrowserOnUiThread(int cef_browser_id, const std::string& reason) {
+  std::deque<PendingNavigation> pending;
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    auto it = pending_nav_by_cef_browser_.find(cef_browser_id);
+    if (it == pending_nav_by_cef_browser_.end()) return;
+    pending.swap(it->second);
+    if (pending_nav_total_ >= pending.size()) pending_nav_total_ -= pending.size();
+    else pending_nav_total_ = 0;
+    pending_nav_by_cef_browser_.erase(it);
+  }
+  for (const auto& p : pending) {
+    if (router_) (void)router_->Fail(p.effective_ticket, reason);
+    std::lock_guard<std::mutex> l(mu_);
+    ticket_sessions_.erase(p.effective_ticket);
+    seen_tickets_.erase(p.effective_ticket);
+    // keep seen_client_requests_ so duplicate is not replayed as new work after failure? no: remove so caller can retry if desired?
+    // Better keep client corr key as seen to avoid replay storms; failure is terminal for that request.
+    (void)p;
+  }
+}
+
+void RebornCefHostRuntime::DrainPendingNavigationsOnUiThread() {
+  if (!IsUiThread()) return;
+  // Snapshot ready browsers with pending navs.
+  std::vector<int> ready_ids;
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    for (auto& kv : pending_nav_by_cef_browser_) {
+      if (kv.second.empty()) continue;
+      auto inst = manager_.GetInstance(kv.first);
+      if (inst && inst->browser()) ready_ids.push_back(kv.first);
+      else if (inst) {
+        auto snap = inst->Snapshot();
+        if (snap.state == phase73e::BrowserInstanceState::kClosed ||
+            snap.state == phase73e::BrowserInstanceState::kError) {
+          // will be failed below
+          ready_ids.push_back(kv.first);
+        }
+      } else {
+        ready_ids.push_back(kv.first);
+      }
+    }
+  }
+  for (int cef_id : ready_ids) {
+    auto inst = manager_.GetInstance(cef_id);
+    if (!inst) { FailPendingForBrowserOnUiThread(cef_id, "browser instance missing"); continue; }
+    auto snap = inst->Snapshot();
+    if (snap.state == phase73e::BrowserInstanceState::kClosed ||
+        snap.state == phase73e::BrowserInstanceState::kError) {
+      FailPendingForBrowserOnUiThread(cef_id, snap.last_error.empty() ? "browser creation failed" : snap.last_error);
+      continue;
+    }
+    if (!inst->browser()) continue; // still creating
+
+    std::deque<PendingNavigation> pending;
+    {
+      std::lock_guard<std::mutex> l(mu_);
+      auto it = pending_nav_by_cef_browser_.find(cef_id);
+      if (it == pending_nav_by_cef_browser_.end()) continue;
+      pending.swap(it->second);
+      if (pending_nav_total_ >= pending.size()) pending_nav_total_ -= pending.size();
+      else pending_nav_total_ = 0;
+      pending_nav_by_cef_browser_.erase(it);
+    }
+    for (const auto& p : pending) {
+      std::string nav_err;
+      // Existing ticket was already validated/owned; execute CEF navigation now.
+      if (!bridge_->NavigateExistingTicket(p.effective_ticket, p.cef_browser_id, p.url, &nav_err)) {
+        if (router_) (void)router_->Fail(p.effective_ticket, nav_err.empty() ? "CEF navigation failed" : nav_err);
+        std::lock_guard<std::mutex> l(mu_);
+        ticket_sessions_.erase(p.effective_ticket);
+        seen_tickets_.erase(p.effective_ticket);
+      }
+      // On success, ticket remains routed/active; completion comes from host/browser events.
+    }
+  }
+}
+bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_browser_id, uint64_t session_id,
+                                                          uint32_t* cef_browser_id_out, bool* created_new,
+                                                          std::string* error) {
+  if (created_new) *created_new = false;
+  if (!cef_browser_id_out) { if (error) *error = "null output"; return false; }
+  // Existing mapping?
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    auto mapIt = external_to_cef_browser_.find(external_browser_id);
+    if (mapIt != external_to_cef_browser_.end()) {
+      if (mapIt->second.session_id != session_id) {
+        if (error) *error = "browser mapping owned by another session";
+        return false;
+      }
+      *cef_browser_id_out = static_cast<uint32_t>(mapIt->second.cef_browser_id);
+      return true;
+    }
+    // Direct match (standalone/smoke) - only if not mapped to another external id and session matches.
+    if (manager_.GetInstance(static_cast<int>(external_browser_id))) {
+      auto bit = browser_sessions_.find(external_browser_id);
+      if (bit != browser_sessions_.end() && bit->second != session_id) {
+        if (error) *error = "browser owned by another session";
+        return false;
+      }
+      *cef_browser_id_out = external_browser_id;
+      // Record mapping identity for session cleanup consistency.
+      BrowserMapping bm;
+      bm.cef_browser_id = static_cast<int>(external_browser_id);
+      bm.session_id = session_id;
+      bm.ready = !!(manager_.GetInstance(static_cast<int>(external_browser_id)) &&
+                    manager_.GetInstance(static_cast<int>(external_browser_id))->browser());
+      external_to_cef_browser_[external_browser_id] = bm;
+      browser_sessions_[external_browser_id] = session_id;
+      return true;
+    }
+    // First external browser can map to initial browser if it is unowned/unmapped.
+    if (initial_browser_id_ > 0) {
+      bool initial_mapped = false;
+      for (const auto& kv : external_to_cef_browser_) {
+        if (kv.second.cef_browser_id == initial_browser_id_) { initial_mapped = true; break; }
+      }
+      if (!initial_mapped) {
+        auto bit = browser_sessions_.find(static_cast<uint32_t>(initial_browser_id_));
+        if (bit == browser_sessions_.end() || bit->second == session_id) {
+          BrowserMapping bm;
+          bm.cef_browser_id = initial_browser_id_;
+          bm.session_id = session_id;
+          auto inst = manager_.GetInstance(initial_browser_id_);
+          bm.ready = !!(inst && inst->browser());
+          external_to_cef_browser_[external_browser_id] = bm;
+          browser_sessions_[external_browser_id] = session_id;
+          browser_sessions_[static_cast<uint32_t>(initial_browser_id_)] = session_id;
+          *cef_browser_id_out = static_cast<uint32_t>(initial_browser_id_);
+          return true;
+        }
+      }
+    }
+  }
+
+  // Need new CEF browser. Validate parent.
+  if (initial_parent_ == nullptr) {
+    if (error) *error = "no browser host window";
+    return false;
+  }
+  phase73e::BrowserCreateRequest breq;
+  breq.url = "about:blank";
+  breq.parent_hwnd = initial_parent_;
+  breq.bounds = initial_bounds_;
+  auto created = manager_.CreateBrowser(breq);
+  if (!created.ok) {
+    if (error) *error = "CEF browser create failed: " + created.message;
+    return false;
+  }
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    // Re-check under lock to avoid duplicate mapping (concurrent UI dispatches serialized but be safe).
+    auto mapIt2 = external_to_cef_browser_.find(external_browser_id);
+    if (mapIt2 != external_to_cef_browser_.end()) {
+      if (mapIt2->second.session_id != session_id) {
+        (void)manager_.CloseBrowser(created.instance_id);
+        if (error) *error = "browser mapping owned by another session";
+        return false;
+      }
+      *cef_browser_id_out = static_cast<uint32_t>(mapIt2->second.cef_browser_id);
+      (void)manager_.CloseBrowser(created.instance_id);
+      return true;
+    }
+    BrowserMapping bm;
+    bm.cef_browser_id = created.instance_id;
+    bm.session_id = session_id;
+    auto inst = manager_.GetInstance(created.instance_id);
+    bm.ready = !!(inst && inst->browser());
+    external_to_cef_browser_[external_browser_id] = bm;
+    browser_sessions_[external_browser_id] = session_id;
+    *cef_browser_id_out = static_cast<uint32_t>(created.instance_id);
+    if (created_new) *created_new = true;
+  }
+  return true;
+}
+
+bool RebornCefHostRuntime::ExecuteNavigationOnUiThread(uint32_t cef_browser_id, const std::string& url,
+                                                       uint64_t effective_ticket, bool existing_ticket,
+                                                       std::string* error) {
+  if (existing_ticket) {
+    return bridge_->NavigateExistingTicket(effective_ticket, cef_browser_id, url, error);
+  }
+  // New ticket path not used directly here; caller uses bridge.
+  (void)cef_browser_id; (void)url; (void)effective_ticket; (void)error;
+  return false;
+}
+RuntimeStatus RebornCefHostRuntime::HandleNavigationRequestOnUiThread(const IpcMessage& msg, uint64_t session_id,
+                                                                      std::optional<IpcMessage>* response) {
   if (!response) return {false, "null response"};
   *response = std::nullopt;
+
   if (msg.type == MessageType::kBrowserInstance) {
     std::lock_guard<std::mutex> l(mu_);
     auto it = browser_sessions_.find(msg.browser_instance_id);
@@ -128,86 +436,108 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequest(const IpcMessage& ms
   const std::string client_corr_key = std::to_string(session_id) + ":" +
       std::to_string(msg.browser_instance_id) + ":" + std::to_string(msg.ticket_id);
 
-  // Session ownership / duplicate correlation checks.
+  // Resolve/validate ownership and provenance under lock.
+  uint32_t cef_browser_id = msg.browser_instance_id;
+  bool map_ready = false;
+  bool need_queue = false;
+  uint64_t effective_ticket = 0;
+  bool existing_ticket_path = false;
+
   {
     std::lock_guard<std::mutex> l(mu_);
-    auto it = browser_sessions_.find(msg.browser_instance_id);
-    if (it != browser_sessions_.end() && it->second != session_id) {
+    auto bit = browser_sessions_.find(msg.browser_instance_id);
+    if (bit != browser_sessions_.end() && bit->second != session_id) {
       *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "browser owned by another session");
       return {true, "rejected"};
     }
+    // Duplicate check (seen or reserved) - reservation should already exist for normal path.
     if (seen_client_requests_.count(client_corr_key) != 0) {
       *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "duplicate navigation request");
       return {true, "duplicate"};
     }
   }
 
-  // Resolve external browser id to a CEF browser instance id.
-  uint32_t cef_browser_id = msg.browser_instance_id;
-  bool need_create = false;
-  HWND create_parent = nullptr;
-  RECT create_bounds = {0,0,800,600};
-  {
+  // Ensure CEF browser mapping on UI thread.
+  bool created_new = false;
+  std::string map_err;
+  if (!EnsureBrowserMappingOnUiThread(msg.browser_instance_id, session_id, &cef_browser_id, &created_new, &map_err)) {
     std::lock_guard<std::mutex> l(mu_);
-    auto mapIt = external_to_cef_browser_.find(msg.browser_instance_id);
-    if (mapIt != external_to_cef_browser_.end()) {
-      cef_browser_id = static_cast<uint32_t>(mapIt->second);
-    } else if (manager_.GetInstance(static_cast<int>(msg.browser_instance_id))) {
-      cef_browser_id = msg.browser_instance_id; // direct match (standalone/smoke)
-    } else if (initial_browser_id_ > 0 && external_to_cef_browser_.empty()) {
-      // Backward-compat / first external browser: map to initial CEF browser.
-      external_to_cef_browser_[msg.browser_instance_id] = initial_browser_id_;
-      cef_browser_id = static_cast<uint32_t>(initial_browser_id_);
-    } else {
-      if (initial_parent_ == nullptr) {
-        *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "no browser host window");
+    reserved_client_requests_.erase(client_corr_key);
+    *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", map_err.empty() ? "browser mapping failed" : map_err);
+    return {true, "rejected"};
+  }
+
+  // Determine if target browser is ready now.
+  {
+    auto inst = manager_.GetInstance(static_cast<int>(cef_browser_id));
+    map_ready = !!(inst && inst->browser());
+  }
+
+  // Provenance decision.
+  if (config_.ticket_provenance == TicketProvenanceMode::kExternalAgentCorrelation) {
+    // External-agent mode: client ticket_id is correlation only. Host owns router ticket.
+    existing_ticket_path = false;
+  } else {
+    // Internal/BHO mode: accept existing router ticket only with authenticated session ownership.
+    auto existing = router_->Get(msg.ticket_id);
+    if (msg.ticket_id != 0 && existing.has_value()) {
+      std::lock_guard<std::mutex> l(mu_);
+      auto tsit = ticket_sessions_.find(msg.ticket_id);
+      if (tsit != ticket_sessions_.end() && tsit->second != session_id) {
+        reserved_client_requests_.erase(client_corr_key);
+        *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "ticket owned by another session");
         return {true, "rejected"};
       }
-      need_create = true;
-      create_parent = initial_parent_;
-      create_bounds = initial_bounds_;
-    }
-  }
-  if (need_create) {
-    phase73e::BrowserCreateRequest breq;
-    breq.url = "about:blank";
-    breq.parent_hwnd = create_parent;
-    breq.bounds = create_bounds;
-    auto created = manager_.CreateBrowser(breq);
-    if (!created.ok) {
-      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "CEF browser create failed: " + created.message);
-      return {true, "rejected"};
-    }
-    std::lock_guard<std::mutex> l(mu_);
-    // Re-check in case another thread mapped it.
-    auto mapIt2 = external_to_cef_browser_.find(msg.browser_instance_id);
-    if (mapIt2 != external_to_cef_browser_.end()) {
-      cef_browser_id = static_cast<uint32_t>(mapIt2->second);
-      // extra browser created; close it best-effort
-      (void)manager_.CloseBrowser(created.instance_id);
+      // Ownership gate satisfied (unbound ticket may be bound to this authenticated session at commit).
+      existing_ticket_path = true;
+      effective_ticket = msg.ticket_id;
     } else {
-      external_to_cef_browser_[msg.browser_instance_id] = created.instance_id;
-      cef_browser_id = static_cast<uint32_t>(created.instance_id);
+      existing_ticket_path = false;
     }
   }
 
   std::string nav_error;
   bool ok = false;
-  uint64_t effective_ticket = msg.ticket_id;
-  auto existing = router_->Get(msg.ticket_id);
-  if (msg.ticket_id != 0 && existing.has_value()) {
-    // Existing router ticket (internal/BHO path).
-    ok = bridge_->NavigateExistingTicket(msg.ticket_id, cef_browser_id, msg.payload, &nav_error);
-    effective_ticket = msg.ticket_id;
+  if (existing_ticket_path) {
+    // Validate and execute existing router-owned ticket on UI thread.
+    // If browser is not ready yet, queue the navigation.
+    if (!map_ready) {
+      need_queue = true;
+      ok = true; // accepted/queued
+    } else {
+      ok = bridge_->NavigateExistingTicket(effective_ticket, cef_browser_id, msg.payload, &nav_error);
+    }
   } else {
-    // External-agent correlation ticket (or standalone ticket_id==0): host creates router ticket.
-    effective_ticket = bridge_->NavigateNewTicket(cef_browser_id, msg.payload, &nav_error);
-    ok = (effective_ticket != 0);
+    // Host creates router ticket. Do this on UI thread as part of the serialized dispatch.
+    // If browser not ready, create ticket now and queue CEF nav for when ready.
+    // We create the ticket via router+bridge path but need to avoid ExecuteOnCef when not ready.
+    if (!map_ready) {
+      // Create ticket only (router ownership) then queue CEF execution.
+      phase75::NavigationEvent ev;
+      ev.browser_instance = cef_browser_id;
+      ev.url = msg.payload;
+      ev.is_top_level = true;
+      ev.tick_ms = GetTickCount64();
+      const auto decision = router_->HandleBeforeNavigate2(ev);
+      if (decision.decision != phase75::RouteDecision::kCancelAndRouteToCef || decision.ticket_id == 0) {
+        std::lock_guard<std::mutex> l(mu_);
+        reserved_client_requests_.erase(client_corr_key);
+        *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected",
+                              decision.message.empty() ? "router rejected navigation" : decision.message);
+        return {true, "rejected"};
+      }
+      effective_ticket = decision.ticket_id;
+      need_queue = true;
+      ok = true;
+    } else {
+      effective_ticket = bridge_->NavigateNewTicket(cef_browser_id, msg.payload, &nav_error);
+      ok = (effective_ticket != 0);
+    }
   }
-  IpcMessage req = msg;
-  req.ticket_id = effective_ticket; // host-owned router ticket for internal tracking
 
   if (!ok) {
+    std::lock_guard<std::mutex> l(mu_);
+    reserved_client_requests_.erase(client_corr_key);
     IpcMessage rej = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", nav_error.empty() ? "navigation failed" : nav_error);
     rej.ticket_id = msg.ticket_id; // preserve client correlation
     *response = rej;
@@ -216,56 +546,184 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequest(const IpcMessage& ms
 
   {
     std::lock_guard<std::mutex> l(mu_);
+    // Re-check duplicate/ownership under lock (atomic finalization).
     if (seen_client_requests_.count(client_corr_key) != 0) {
+      reserved_client_requests_.erase(client_corr_key);
+      // We may have created a ticket; fail it to avoid leak.
+      if (!existing_ticket_path && effective_ticket != 0 && router_) (void)router_->Fail(effective_ticket, "duplicate navigation request");
       *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "duplicate navigation request");
       return {true, "duplicate"};
     }
+    auto bit = browser_sessions_.find(msg.browser_instance_id);
+    if (bit != browser_sessions_.end() && bit->second != session_id) {
+      reserved_client_requests_.erase(client_corr_key);
+      if (!existing_ticket_path && effective_ticket != 0 && router_) (void)router_->Fail(effective_ticket, "browser owned by another session");
+      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "browser owned by another session");
+      return {true, "rejected"};
+    }
+    // Ensure browser mapping is still owned by this session.
+    auto mapIt = external_to_cef_browser_.find(msg.browser_instance_id);
+    if (mapIt != external_to_cef_browser_.end() && mapIt->second.session_id != session_id) {
+      reserved_client_requests_.erase(client_corr_key);
+      if (!existing_ticket_path && effective_ticket != 0 && router_) (void)router_->Fail(effective_ticket, "browser mapping owned by another session");
+      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "browser mapping owned by another session");
+      return {true, "rejected"};
+    }
+
+    if (need_queue) {
+      // Bound the pending queue.
+      if (pending_nav_total_ >= config_.max_pending_navigations_total) {
+        reserved_client_requests_.erase(client_corr_key);
+        if (!existing_ticket_path && effective_ticket != 0 && router_) (void)router_->Fail(effective_ticket, "pending navigation queue full");
+        *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "pending navigation queue full");
+        return {true, "rejected"};
+      }
+      auto& q = pending_nav_by_cef_browser_[static_cast<int>(cef_browser_id)];
+      if (q.size() >= config_.max_pending_navigations_per_browser) {
+        reserved_client_requests_.erase(client_corr_key);
+        if (!existing_ticket_path && effective_ticket != 0 && router_) (void)router_->Fail(effective_ticket, "pending navigation queue full");
+        *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "pending navigation queue full");
+        return {true, "rejected"};
+      }
+      PendingNavigation pn;
+      pn.effective_ticket = effective_ticket;
+      pn.client_correlation_ticket = msg.ticket_id;
+      pn.external_browser_id = msg.browser_instance_id;
+      pn.cef_browser_id = cef_browser_id;
+      pn.session_id = session_id;
+      pn.url = msg.payload;
+      pn.client_corr_key = client_corr_key;
+      q.push_back(std::move(pn));
+      pending_nav_total_++;
+    }
+
+    // Commit acceptance.
+    reserved_client_requests_.erase(client_corr_key);
     seen_client_requests_.insert(client_corr_key);
     seen_tickets_.insert(effective_ticket);
     ticket_sessions_[effective_ticket] = session_id;
     browser_sessions_[msg.browser_instance_id] = session_id;
     processed_requests_++;
   }
+
   IpcMessage accepted = MakeReply(msg, MessageType::kNavigationAccepted, session_id, "accepted", "");
   accepted.ticket_id = msg.ticket_id; // preserve client correlation in ack
   *response = accepted;
-  return {true, "accepted"};
+  return {true, need_queue ? "accepted_queued" : "accepted"};
+}
+RuntimeStatus RebornCefHostRuntime::HandleNavigationRequest(const IpcMessage& msg, uint64_t session_id,
+                                                            std::optional<IpcMessage>* response) {
+  if (!response) return {false, "null response"};
+  *response = std::nullopt;
+  if (shutting_down_.load()) {
+    *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "runtime shutting down");
+    return {true, "rejected"};
+  }
+
+  // Fast validation and atomic duplicate reservation on IPC thread.
+  const std::string client_corr_key = std::to_string(session_id) + ":" +
+      std::to_string(msg.browser_instance_id) + ":" + std::to_string(msg.ticket_id);
+  if (msg.type == MessageType::kNavigationRequest) {
+    if (!IsValidNavigationUrl(msg.payload)) {
+      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "invalid navigation url");
+      return {true, "invalid"};
+    }
+    std::lock_guard<std::mutex> l(mu_);
+    auto bit = browser_sessions_.find(msg.browser_instance_id);
+    if (bit != browser_sessions_.end() && bit->second != session_id) {
+      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "browser owned by another session");
+      return {true, "rejected"};
+    }
+    if (seen_client_requests_.count(client_corr_key) != 0 || reserved_client_requests_.count(client_corr_key) != 0) {
+      *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "duplicate navigation request");
+      return {true, "duplicate"};
+    }
+    reserved_client_requests_.insert(client_corr_key);
+  } else if (msg.type == MessageType::kBrowserInstance) {
+    // no reservation needed
+  } else {
+    return {true, "ignored"};
+  }
+
+  // Marshal CEF/router work to UI thread (no IPC-thread CEF calls).
+  RuntimeStatus status{false, "not run"};
+  std::optional<IpcMessage> local_response;
+  std::string dispatch_err;
+  auto work = [&]() {
+    status = HandleNavigationRequestOnUiThread(msg, session_id, &local_response);
+  };
+
+  bool dispatched = false;
+  if (IsUiThread()) {
+    work();
+    dispatched = true;
+  } else {
+    dispatched = RunOnUiThreadSync(work, config_.ui_dispatch_timeout_ms, &dispatch_err);
+  }
+
+  if (!dispatched) {
+    std::lock_guard<std::mutex> l(mu_);
+    if (msg.type == MessageType::kNavigationRequest) reserved_client_requests_.erase(client_corr_key);
+    *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected",
+                          dispatch_err.empty() ? "UI dispatch failed" : dispatch_err);
+    return {true, "dispatch_failed"};
+  }
+
+  *response = std::move(local_response);
+  return status;
 }
 
 std::optional<IpcMessage> RebornCefHostRuntime::OnMessage(const IpcMessage& msg,
-                                                          const ProcessIdentity& /*client*/,
+                                                          const ProcessIdentity& client,
                                                           uint64_t session_id) {
+  // Record authenticated identity (session ownership evidence).
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    session_identities_[session_id] = client;
+  }
+
   std::optional<IpcMessage> response;
   (void)HandleNavigationRequest(msg, session_id, &response);
-  if (response.has_value()) {
-    // Correlation is set by server; keep message_id 0 here.
-  }
-  // Complete/fail messages update router state.
-  if (msg.type == MessageType::kNavigationCompleted) {
-    bridge_->CompleteTicket(msg.ticket_id);
-  } else if (msg.type == MessageType::kNavigationFailed) {
-    NavigationIpcMessage c;
-    std::string reason = DecodeNavigationPayload(msg.payload, &c) && !c.error.empty() ? c.error : msg.payload;
-    bridge_->FailTicket(msg.ticket_id, reason);
+
+  // Complete/fail messages update router state. Marshal to UI thread if needed.
+  if (msg.type == MessageType::kNavigationCompleted || msg.type == MessageType::kNavigationFailed) {
+    // Only allow completion/failure for tickets owned by this session.
+    bool owned = false;
+    {
+      std::lock_guard<std::mutex> l(mu_);
+      auto it = ticket_sessions_.find(msg.ticket_id);
+      owned = (it != ticket_sessions_.end() && it->second == session_id);
+    }
+    if (owned) {
+      auto apply = [&]() {
+        if (msg.type == MessageType::kNavigationCompleted) {
+          bridge_->CompleteTicket(msg.ticket_id);
+        } else {
+          NavigationIpcMessage c;
+          std::string reason = DecodeNavigationPayload(msg.payload, &c) && !c.error.empty() ? c.error : msg.payload;
+          bridge_->FailTicket(msg.ticket_id, reason);
+        }
+      };
+      if (IsUiThread()) apply();
+      else {
+        std::string derr;
+        (void)RunOnUiThreadSync(apply, config_.ui_dispatch_timeout_ms, &derr);
+      }
+    } else {
+      // Ignore unowned completion/failure (no mutation).
+    }
   }
   return response;
 }
 
-void RebornCefHostRuntime::OnSessionOpened(uint64_t, const ProcessIdentity&) {}
+void RebornCefHostRuntime::OnSessionOpened(uint64_t session_id, const ProcessIdentity& client) {
+  std::lock_guard<std::mutex> l(mu_);
+  session_identities_[session_id] = client;
+}
+
 void RebornCefHostRuntime::OnSessionClosed(uint64_t session_id, const ProcessIdentity&) {
   std::lock_guard<std::mutex> l(mu_);
-  for (auto it = browser_sessions_.begin(); it != browser_sessions_.end();) {
-    it = (it->second == session_id) ? browser_sessions_.erase(it) : std::next(it);
-  }
-  for (auto it = ticket_sessions_.begin(); it != ticket_sessions_.end();) {
-    if (it->second == session_id) { seen_tickets_.erase(it->first); it = ticket_sessions_.erase(it); }
-    else ++it;
-  }
-  const std::string prefix = std::to_string(session_id) + ":";
-  for (auto it = seen_client_requests_.begin(); it != seen_client_requests_.end();) {
-    if (it->rfind(prefix, 0) == 0) it = seen_client_requests_.erase(it);
-    else ++it;
-  }
+  CleanupSessionLocked(session_id);
 }
 
 std::string RebornCefHostRuntime::PipeName() const {
@@ -273,26 +731,60 @@ std::string RebornCefHostRuntime::PipeName() const {
 }
 
 void RebornCefHostRuntime::Shutdown() {
+  shutting_down_.store(true);
   if (server_) { server_->Stop(); server_.reset(); }
   if (!bootstrap_path_.empty()) { phase75::ipc::DeleteBootstrapFile(bootstrap_path_); bootstrap_path_.clear(); }
+
+  // Clear pending navs/tickets (no CEF calls after shutdown starts except close/drain below).
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    pending_nav_by_cef_browser_.clear();
+    pending_nav_total_ = 0;
+    reserved_client_requests_.clear();
+  }
+
   if (initialized_) {
-    manager_.SetCefShuttingDown(true);
-    (void)manager_.CloseAllBrowsers();
-    // Allow close callbacks to process.
-    for (int i = 0; i < 50 && !manager_.AllClosed(); ++i) {
-      CefDoMessageLoopWork();
-      Sleep(10);
+    auto do_close = [&]() {
+      manager_.SetCefShuttingDown(true);
+      (void)manager_.CloseAllBrowsers();
+    };
+    if (IsUiThread()) do_close();
+    else {
+      std::string derr;
+      // Best effort; if UI thread is gone, proceed to avoid deadlock.
+      (void)RunOnUiThreadSync(do_close, 2000, &derr);
     }
-    (void)cef_runtime_.Shutdown();
+    // Allow close callbacks to process on UI thread.
+    for (int i = 0; i < 50 && !manager_.AllClosed(); ++i) {
+      if (IsUiThread()) {
+        CefDoMessageLoopWork();
+        Sleep(10);
+      } else {
+        // Can't pump CEF from non-UI thread; just wait briefly.
+        Sleep(20);
+      }
+    }
+    if (IsUiThread()) {
+      (void)cef_runtime_.Shutdown();
+    } else {
+      std::string derr;
+      (void)RunOnUiThreadSync([&]() { (void)cef_runtime_.Shutdown(); }, 5000, &derr);
+      // If dispatch failed, still mark not initialized to avoid reuse.
+    }
     initialized_ = false;
+  }
+
+  {
+    std::lock_guard<std::mutex> l(mu_);
+    browser_sessions_.clear();
+    ticket_sessions_.clear();
+    seen_tickets_.clear();
+    seen_client_requests_.clear();
+    external_to_cef_browser_.clear();
+    session_identities_.clear();
   }
 }
 
 } // namespace phase75c
-
-
-
-
-
 
 
