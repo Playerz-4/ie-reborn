@@ -45,14 +45,11 @@ std::optional<IpcMessage> CefHostIpcBridge::OnMessage(const IpcMessage& msg,
     if (!IsValidNavigationUrl(msg.payload)) {
       return reply(MessageType::kNavigationRejected, "rejected", "invalid navigation url");
     }
-    auto ticket = router_->Get(msg.ticket_id);
+    std::optional<NavigationTicket> ticket;
     uint64_t effective_ticket = msg.ticket_id;
-    if (!ticket.has_value()) {
-      if (!allow_external_ticket_creation_) {
-        return reply(MessageType::kNavigationRejected, "rejected", "ticket not found");
-      }
-      // External agent mode: host owns ticket creation. The authenticated agent
-      // supplies browser identity + URL; router creates/accepts a ticket.
+    if (allow_external_ticket_creation_) {
+      // External agent mode: host owns ticket creation. Client ticket_id is a
+      // correlation id only; never reuse it as a router ticket key.
       RouterResult created = router_->CreateAndRoute(msg.browser_instance_id, msg.payload);
       if (!created.ok && created.ticket_id == 0) {
         return reply(MessageType::kNavigationRejected, "rejected", created.message.empty() ? "router rejected" : created.message);
@@ -61,6 +58,11 @@ std::optional<IpcMessage> CefHostIpcBridge::OnMessage(const IpcMessage& msg,
       ticket = router_->Get(effective_ticket);
       if (!ticket.has_value()) {
         return reply(MessageType::kNavigationRejected, "rejected", "created ticket missing");
+      }
+    } else {
+      ticket = router_->Get(msg.ticket_id);
+      if (!ticket.has_value()) {
+        return reply(MessageType::kNavigationRejected, "rejected", "ticket not found");
       }
     }
     if (ticket->browser_instance != msg.browser_instance_id || ticket->url != msg.payload) {
@@ -148,4 +150,5 @@ size_t CefHostIpcBridge::ProcessedRequestsForTest() const {
 }
 
 } // namespace phase75::ipc
+
 
