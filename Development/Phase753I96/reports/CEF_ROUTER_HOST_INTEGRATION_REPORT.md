@@ -96,3 +96,10 @@
 
 ### Rerun evidence
 - Pending (see commit/CI run recorded below).
+
+### Rerun result (CI run 51985729107, commit 4c313c9)
+- x86: configure PASS, build PASS, `Phase75CNavigationBridgeTests` PASS. Runtime regression step **FAIL (PRECHECK_MISSING_EXE)** because `Phase75CIpcHostSmokeTests.exe` not found. Smoke skipped.
+- x64: configure PASS, build PASS, `Phase75CNavigationBridgeTests` PASS. Runtime regression step **FAIL (PRECHECK_MISSING_EXE)** because `Phase75CIpcHostSmokeTests.exe` not found. Smoke skipped.
+- Artifacts showed `Phase75CHost.dll`, `Phase75CIpcHostSmokeTests.dll`, `Phase75CNavigationBridgeTests.exe` present; **missing bootstrap-copied `.exe`** for host/smoke on both arches.
+- Root cause: CMake post-build bootstrap copy was guarded by `if(EXISTS "${CEF_BINARY_DIR}/bootstrap.exe")` at configure time; `CEF_BINARY_DIR` was not a literal existing path in this context, so the copy command was never added. (Same latent packaging issue existed before; prior workflow masked it with `continue-on-error`.)
+- Correction: guard/copy from `${CEF_ROOT}/Release/bootstrap.exe` (validated CEF root layout) and fail configure if missing (`Development/Phase75C/CMakeLists.txt`).

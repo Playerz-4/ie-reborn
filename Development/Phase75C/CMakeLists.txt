@@ -114,10 +114,12 @@ add_dependencies(Phase75CHost libcef_dll_wrapper)
 target_link_libraries(Phase75CHost PRIVATE Phase75CRuntimeCore libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 COPY_FILES("Phase75CHost" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES("Phase75CHost" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
-if(EXISTS "${CEF_BINARY_DIR}/bootstrap.exe")
+if(EXISTS "${CEF_ROOT}/Release/bootstrap.exe")
   add_custom_command(TARGET Phase75CHost POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CEF_BINARY_DIR}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/Phase75CHost.exe"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CEF_ROOT}/Release/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/Phase75CHost.exe"
     COMMENT "Phase75C: replacing Phase75CHost.exe with CEF bootstrap.exe (sandbox ON)")
+else()
+  message(FATAL_ERROR "Phase75C: missing CEF bootstrap.exe at ${CEF_ROOT}/Release/bootstrap.exe (required for sandbox ON)")
 endif()
 if(USE_SANDBOX)
   SET_LPAC_ACLS("Phase75CHost")
@@ -143,10 +145,12 @@ add_dependencies(Phase75CIpcHostSmokeTests libcef_dll_wrapper Phase75CHost)
 target_link_libraries(Phase75CIpcHostSmokeTests PRIVATE Phase75CRuntimeCore libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
 COPY_FILES("Phase75CIpcHostSmokeTests" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES("Phase75CIpcHostSmokeTests" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
-if(EXISTS "${CEF_BINARY_DIR}/bootstrap.exe")
+if(EXISTS "${CEF_ROOT}/Release/bootstrap.exe")
   add_custom_command(TARGET Phase75CIpcHostSmokeTests POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CEF_BINARY_DIR}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/Phase75CIpcHostSmokeTests.exe"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CEF_ROOT}/Release/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/Phase75CIpcHostSmokeTests.exe"
     COMMENT "Phase75C: replacing Phase75CIpcHostSmokeTests.exe with CEF bootstrap.exe (sandbox ON)")
+else()
+  message(FATAL_ERROR "Phase75C: missing CEF bootstrap.exe at ${CEF_ROOT}/Release/bootstrap.exe (required for sandbox ON)")
 endif()
 if(USE_SANDBOX)
   SET_LPAC_ACLS("Phase75CIpcHostSmokeTests")
