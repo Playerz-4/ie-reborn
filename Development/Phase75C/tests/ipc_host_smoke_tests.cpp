@@ -93,7 +93,7 @@ void CompleteAllRouterTickets(phase75::NavigationRouter& router) {
   for (uint64_t id = 1; id < 200000; ++id) {
     auto t = router.Get(id);
     if (!t.has_value()) continue;
-    if (t->state == phase75::TicketState::kRouted || t->state == phase75::TicketState::kStarted) {
+    if (t->state == phase75::TicketState::kRouted || t->state == phase75::TicketState::kCreated) {
       (void)router.Complete(id);
     }
   }
