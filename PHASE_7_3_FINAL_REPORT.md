@@ -991,3 +991,33 @@ Reports/evidence: `Development/Phase753I94/reports/EXTERNAL_IE_COM_AUTOMATION_RU
 - `Development/Phase753I6/scripts/HklmBhoExperiment.Tests.ps1`: 8/8 PASS
 
 Reports: `Development/Phase753I941/reports/X1_AGENT_RELIABILITY_FIX_REPORT.md`, `Development/Phase753I941/reports/I941_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
+
+## 63. Phase 7.5.3I.9.4.1 - X1 debug rerun result (authorized, 2026-12-26)
+
+**Status: RERUN EXECUTED (disposable windows-2022). Outcome C — Partial event capture (core external COM integration proven; gaps remain).**
+
+- Preserved: Sections 1-62 unchanged. No registry/security/account changes.
+
+### Run
+- https://github.com/Playerz-4/ie-reborn/actions/runs/51947392482 (`phase75-ie-integration`).
+- x64 agent SHA256 `6CECEE6B70A1A92E74F19810B4EE7301FF0136122C334247A0CF8F994CCB0FFE`; x86 `F80F34FA2A4233467F27040D5C920CE8E145CC302A7F415109FA9C48A6FA8BF8`.
+
+### Proven
+- Agent stayed alive with zero IE windows (Case A alive-before-IE=True; periodic scans/heartbeats).
+- Genuine IE discovered post-launch: x64 `iexplore.exe` PID 8112 HWND 393348 (Case A).
+- `IWebBrowser2` obtained, connection point found, `EVENT_ADVISE_SUCCESS` (cookie 4).
+- Real DWebBrowserEvents2 events received from genuine IE: BeforeNavigate2, NavigateComplete2 `https://example.com/`, DocumentComplete `https://example.com/`.
+- Case B (IE before agent): first scan count=2, discovered existing IE PID 7572, Advise success (cookie 5), real BeforeNavigate2 received.
+- Agent-before-IE and IE-before-agent both worked.
+
+### Gaps / not proven
+- BeforeNavigate2 URL field misparsed in executed build (logged nav flag `256`; source parsing fix committed after rerun — needs rerun to confirm URL text in logs).
+- Standard-user/admin-free NOT proven (runner `runnervm4wwbs\runneradmin`, admin=True, High Mandatory Level; no account-permission changes allowed).
+- x86 agent runtime not tested.
+- Full multi-window/lifecycle/OnQuit/restart matrix incomplete.
+- No IPC/CEF integration (by design).
+
+### Classification
+- **Outcome C — Partial event capture.** Core milestone (external per-user agent discovers genuine IE and receives real DWebBrowserEvents2 navigation events) is evidenced; full acceptance (standard-user proof, x86 runtime, complete lifecycle, clean BeforeNavigate2 URL logging in rerun) not yet met.
+
+Reports/evidence: `Development/Phase753I941/reports/X1_AGENT_RELIABILITY_FIX_REPORT.md`, `Development/Phase753I941/reports/I941_EVIDENCE_INDEX.md`, `Development/Phase753I941/Rerun/51947392482/*` (`phase75-ie-integration`).
