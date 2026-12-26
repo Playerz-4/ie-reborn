@@ -166,12 +166,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $diag = "build\\phase75c-runtime-diag-${{ matrix.arch }}.txt"
+          $probeLog = "build\\subprocess-dispatch-probe-${{ matrix.arch }}.log"
+          $regLog = "build\\runtime-regression-${{ matrix.arch }}.log"
           $out = "build\\subprocess-dispatch-${{ matrix.arch }}.txt"
-          if (-not (Test-Path $diag)) {
+          $content = ''
+          foreach ($p in @($diag, $probeLog, $regLog)) { if (Test-Path $p) { $content += (Get-Content $p -Raw) + "`n" } }
+          if ([string]::IsNullOrWhiteSpace($content)) {
             "SUBPROCESS_DISPATCH_EVIDENCE=NO_DIAG" | Tee-Object -FilePath $out
             exit 0
           }
-          $content = Get-Content $diag -Raw
           $browserOk = $content -match 'CefExecuteProcess_DONE exit_code=-1 has_type_arg=0'
           $noEarlyFail = $content -notmatch 'SUBPROCESS_EARLY_FAIL'
           $noForkStorm = $content -notmatch 'refusing to continue to prevent subprocess fork storm'

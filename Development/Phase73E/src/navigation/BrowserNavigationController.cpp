@@ -26,6 +26,7 @@ bool BrowserNavigationController::IsSupportedUrl(const std::string& url) {
     if (c <= 0x20 || c == 0x7f) return false;
   }
   const std::string lower = ToLowerAscii(url);
+  if (lower == "about:blank") return true;
   if (!(StartsWith(lower, "http://") || StartsWith(lower, "https://") || StartsWith(lower, "file://"))) {
     return false;
   }

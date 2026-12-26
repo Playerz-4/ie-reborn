@@ -430,8 +430,10 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
     Diag("RUN_RUNTIME_REGRESSION_BEGIN");
     rc = RunRuntimeRegression(runtime);
     Diag(std::string("RUN_RUNTIME_REGRESSION_DONE rc=") + std::to_string(rc));
+    // Shutdown runtime (closes CEF browsers and calls CefShutdown). Do not
+    // DestroyWindow(host) after CEF owns child browser windows; process exit
+    // will release the hidden host window.
     runtime.Shutdown();
-    DestroyWindow(host);
   } else {
     rc = RunIpcHostSmoke(runtime);
     runtime.Shutdown();
