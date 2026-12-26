@@ -40,6 +40,11 @@ RuntimeStatus RebornCefHostRuntime::Configure(const RuntimeConfig& cfg) {
   config_ = cfg;
   if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
   auto lc = phase73e::MakeDefaultLifecycleConfig(cfg.exe_dir);
+  if (!cfg.cache_root_override.empty()) {
+    lc.root_cache_path = cfg.cache_root_override;
+    lc.cache_path = cfg.cache_root_override + L"\\cache";
+    lc.log_file = cfg.cache_root_override + L"\\phase73e_cef.log";
+  }
   std::string err;
   if (!cef_runtime_.Configure(lc, &err)) return {false, "CEF configure failed: " + err};
   return {true, "configured"};

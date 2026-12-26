@@ -1,6 +1,9 @@
 ﻿#include <windows.h>
 #include <shellapi.h>
 #include <atomic>
+#include <cstdio>
+#include <exception>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -17,6 +20,20 @@
 #include "router/NavigationIpcContract.h"
 
 namespace {
+
+std::ofstream g_diag;
+void Diag(const std::string& msg) {
+  std::cerr << "[PHASE75C_DIAG] " << msg << std::endl;
+  std::cout << "[PHASE75C_DIAG] " << msg << std::endl;
+  if (g_diag.is_open()) { g_diag << msg << std::endl; g_diag.flush(); }
+}
+LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
+  DWORD code = info && info->ExceptionRecord ? info->ExceptionRecord->ExceptionCode : 0;
+  char buf[128] = {};
+  std::snprintf(buf, sizeof(buf), "CRASH_EXCEPTION_CODE=0x%08lX", static_cast<unsigned long>(code));
+  Diag(buf);
+  return EXCEPTION_EXECUTE_HANDLER;
+}
 
 std::wstring ModuleDir() {
   wchar_t buf[MAX_PATH] = {};
@@ -307,10 +324,16 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
                                                int /*nCmdShow*/,
                                                void* sandbox_info,
                                                cef_version_info_t* /*version_info*/) {
+  SetUnhandledExceptionFilter(CrashFilter);
   int argc = 0;
   LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  std::wstring diag_path = ModuleDir() + L"\\phase75c-runtime-diag.txt";
+  g_diag.open(diag_path, std::ios::out | std::ios::app);
+  Diag("RUNWINMAIN_START arch=" + std::string(sizeof(void*) == 8 ? "x64" : "x86"));
+  Diag(std::string("sandbox_info=") + (sandbox_info ? "present" : "null"));
   if (!sandbox_info) {
     std::cerr << "ERROR: sandbox_info is null (sandbox required)\n";
+    Diag("FATAL sandbox_info null");
     if (argv) LocalFree(argv);
     return 2;
   }
@@ -331,43 +354,60 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
   cfg.session_key = phase75::ipc::GenerateRandomString(phase75::ipc::kSessionKeySize);
   cfg.create_initial_browser = true;
   cfg.initial_url = "about:blank";
+  wchar_t tmp[MAX_PATH] = {};
+  GetTempPathW(MAX_PATH, tmp);
+  cfg.cache_root_override = std::wstring(tmp) + L"IEReborn-Phase75C-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+  Diag(std::string("cache_root_override=") + std::string(cfg.cache_root_override.begin(), cfg.cache_root_override.end()));
 
+  Diag("CONFIGURE_BEGIN");
   auto configured = runtime.Configure(cfg);
+  Diag(std::string("CONFIGURE_DONE ok=") + (configured.ok ? "1" : "0") + " msg=" + configured.message);
   if (!configured.ok) {
     std::cerr << "CONFIG_FAIL: " << configured.message << "\n";
     if (argv) LocalFree(argv);
     return 3;
   }
 
+  Diag("SUBPROCESS_CHECK_BEGIN");
   phase73e::LifecycleResult sub = runtime.ExecuteSubprocessIfNeeded(sandbox_info);
+  Diag(std::string("SUBPROCESS_CHECK_DONE ok=") + (sub.ok ? "1" : "0") + " exit_code=" + std::to_string(sub.cef_exit_code) + " msg=" + sub.message);
   if (!sub.ok) {
     std::cerr << "SUBPROCESS_FAIL: " << sub.message << "\n";
     if (argv) LocalFree(argv);
     return 4;
   }
   if (sub.cef_exit_code >= 0) {
+    Diag("SUBPROCESS_EXIT");
     if (argv) LocalFree(argv);
     return sub.cef_exit_code;
   }
 
+  Diag("INITIALIZE_BEGIN");
   auto init = runtime.Initialize(sandbox_info);
+  Diag(std::string("INITIALIZE_DONE ok=") + (init.ok ? "1" : "0") + " msg=" + init.message);
   std::cout << "init_ok=" << (init.ok ? "1" : "0") << " msg=" << init.message << "\n";
   if (!init.ok) { std::cout << (smoke ? "IPC_HOST_SMOKE_RESULT=FAIL\n" : "RUNTIME_REGRESSION_RESULT=FAIL\n"); if (argv) LocalFree(argv); return 10; }
 
+  Diag("IPC_START_BEGIN");
   auto ipc = runtime.StartIpc();
+  Diag(std::string("IPC_START_DONE ok=") + (ipc.ok ? "1" : "0") + " msg=" + ipc.message);
   std::cout << "ipc_ok=" << (ipc.ok ? "1" : "0") << " msg=" << ipc.message << "\n";
   if (!ipc.ok) { runtime.Shutdown(); std::cout << (smoke ? "IPC_HOST_SMOKE_RESULT=FAIL\n" : "RUNTIME_REGRESSION_RESULT=FAIL\n"); if (argv) LocalFree(argv); return 11; }
 
   int rc = 0;
   if (regress) {
-    // Create host window/browser for regression tests.
+    Diag("REGRESSION_MODE_BEGIN");
     HWND host = CreateWindowExW(0, L"STATIC", L"IERebornRegHost", WS_OVERLAPPEDWINDOW, 0,0,800,600, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!host) { std::cout << "RUNTIME_REGRESSION_RESULT=FAIL\n"; runtime.Shutdown(); if (argv) LocalFree(argv); return 12; }
     ShowWindow(host, SW_HIDE);
+    Diag("CREATE_INITIAL_BROWSER_BEGIN");
     auto browser = runtime.CreateInitialBrowser(host, RECT{0,0,800,600});
+    Diag(std::string("CREATE_INITIAL_BROWSER_DONE ok=") + (browser.ok ? "1" : "0") + " msg=" + browser.message);
     std::cout << "browser_ok=" << (browser.ok ? "1" : "0") << " msg=" << browser.message << "\n";
     if (!browser.ok) { DestroyWindow(host); runtime.Shutdown(); std::cout << "RUNTIME_REGRESSION_RESULT=FAIL\n"; if (argv) LocalFree(argv); return 12; }
+    Diag("RUN_RUNTIME_REGRESSION_BEGIN");
     rc = RunRuntimeRegression(runtime);
+    Diag(std::string("RUN_RUNTIME_REGRESSION_DONE rc=") + std::to_string(rc));
     runtime.Shutdown();
     DestroyWindow(host);
   } else {
@@ -375,6 +415,8 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
     runtime.Shutdown();
   }
 
+  Diag(std::string("RUNWINMAIN_END rc=") + std::to_string(rc));
+  if (g_diag.is_open()) g_diag.close();
   if (argv) LocalFree(argv);
   return rc;
 }

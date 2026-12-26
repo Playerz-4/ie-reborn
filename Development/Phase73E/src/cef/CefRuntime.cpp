@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <filesystem>
+#include <iostream>
 #include <sstream>
 
 #include "include/cef_app.h"
@@ -223,7 +224,9 @@ LifecycleResult CefRuntime::Initialize(void* sandbox_info) {
   CefMainArgs main_args(GetModuleHandleW(nullptr));
   CefRefPtr<CefApp> app(new Phase73EApp());
 
+  std::cerr << "[PHASE75C_DIAG] CefInitialize_BEGIN" << std::endl;
   const bool ok = CefInitialize(main_args, settings, app, sandbox_info);
+  std::cerr << "[PHASE75C_DIAG] CefInitialize_DONE ok=" << (ok ? "1" : "0") << std::endl;
   if (!ok) {
     const int code = CefGetExitCode();
     std::ostringstream oss;

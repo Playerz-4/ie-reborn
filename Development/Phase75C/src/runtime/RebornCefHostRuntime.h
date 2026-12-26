@@ -39,6 +39,7 @@ struct RuntimeConfig {
   uint32_t ui_dispatch_timeout_ms = 5000;
   size_t max_pending_navigations_per_browser = 16;
   size_t max_pending_navigations_total = 128;
+  std::wstring cache_root_override; // optional: isolate CEF cache/log per run
 };
 
 struct RuntimeStatus {

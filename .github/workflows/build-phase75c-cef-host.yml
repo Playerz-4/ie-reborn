@@ -81,6 +81,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 
       - name: Run navigation bridge unit tests
+        id: bridge_tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -107,6 +108,7 @@ jobs:
 
       - name: Run real CEF host + authenticated IPC smoke test (sandbox ON)
         id: smoke
+        if: always()
         shell: pwsh
         timeout-minutes: 5
         run: |
@@ -127,14 +129,74 @@ jobs:
           "RUNTIME_SMOKE_EXIT_CODE=$code" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt
           if ($code -ne 0) { throw "Runtime smoke failed with exit code $code (reported honestly; sandbox not disabled)" }
 
-      - name: Record smoke outcome
+      - name: Collect diagnostics
         if: always()
         shell: pwsh
         run: |
-          $outcome = '${{ steps.smoke.outcome }}'
-          "RUNTIME_SMOKE_STEP_OUTCOME=$outcome" | Tee-Object -FilePath build\smoke-step-outcome-${{ matrix.arch }}.txt
-          if (Test-Path "build\smoke-${{ matrix.arch }}.log") { "smoke_log=present" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append } else { "smoke_log=missing" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append }
-          if (Test-Path "build\smoke-outcome-${{ matrix.arch }}.txt") { "smoke_outcome=present" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append } else { "smoke_outcome=missing" | Tee-Object -FilePath build\artifact-manifest-${{ matrix.arch }}.txt -Append }
+          $ErrorActionPreference = 'Continue'
+          $out = "build\phase75c-${{ matrix.arch }}\Release"
+          $diag = Join-Path $out 'phase75c-runtime-diag.txt'
+          if (Test-Path $diag) { Copy-Item $diag "build\phase75c-runtime-diag-${{ matrix.arch }}.txt" -Force }
+          $cefLog = Join-Path $env:LOCALAPPDATA 'IE-Reborn\Phase73E\phase73e_cef.log'
+          if (Test-Path $cefLog) { Copy-Item $cefLog "build\phase73e-cef-${{ matrix.arch }}.log" -Force }
+          if (-not (Test-Path "build\phase73e-cef-${{ matrix.arch }}.log")) {
+            $tmpLog = Get-ChildItem $env:TEMP -Filter 'phase73e_cef.log' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($tmpLog) { Copy-Item $tmpLog.FullName "build\phase73e-cef-${{ matrix.arch }}.log" -Force }
+          }
+
+      - name: Record outcomes and manifest
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $manifest = "build\artifact-manifest-${{ matrix.arch }}.txt"
+          $bridge = '${{ steps.bridge_tests.outcome }}'
+          $reg = '${{ steps.runtime_regression.outcome }}'
+          $smoke = '${{ steps.smoke.outcome }}'
+          "NAV_BRIDGE_STEP_OUTCOME=$bridge" | Tee-Object -FilePath build\bridge-step-outcome-${{ matrix.arch }}.txt
+          "RUNTIME_REGRESSION_STEP_OUTCOME=$reg" | Tee-Object -FilePath build\runtime-regression-step-outcome-${{ matrix.arch }}.txt
+          "RUNTIME_SMOKE_STEP_OUTCOME=$smoke" | Tee-Object -FilePath build\smoke-step-outcome-${{ matrix.arch }}.txt
+          foreach ($name in @(
+            "configure-${{ matrix.arch }}.log",
+            "build-${{ matrix.arch }}.log",
+            "bridge-step-outcome-${{ matrix.arch }}.txt",
+            "runtime-regression-${{ matrix.arch }}.log",
+            "runtime-regression-outcome-${{ matrix.arch }}.txt",
+            "runtime-regression-step-outcome-${{ matrix.arch }}.txt",
+            "smoke-${{ matrix.arch }}.log",
+            "smoke-outcome-${{ matrix.arch }}.txt",
+            "smoke-step-outcome-${{ matrix.arch }}.txt",
+            "phase75c-runtime-diag-${{ matrix.arch }}.txt",
+            "phase73e-cef-${{ matrix.arch }}.log"
+          )) {
+            $p = Join-Path 'build' $name
+            $status = if (Test-Path $p) { 'present' } else { 'missing' }
+            "$name=$status" | Tee-Object -FilePath $manifest -Append
+          }
+          foreach ($bin in @(
+            "build\phase75c-${{ matrix.arch }}\Release\Phase75CHost.exe",
+            "build\phase75c-${{ matrix.arch }}\Release\Phase75CHost.dll",
+            "build\phase75c-${{ matrix.arch }}\Release\Phase75CNavigationBridgeTests.exe",
+            "build\phase75c-${{ matrix.arch }}\Release\Phase75CIpcHostSmokeTests.exe",
+            "build\phase75c-${{ matrix.arch }}\Release\Phase75CIpcHostSmokeTests.dll"
+          )) {
+            $status = if (Test-Path $bin) { 'present' } else { 'missing' }
+            "$bin=$status" | Tee-Object -FilePath $manifest -Append
+          }
+
+      - name: Fail job if required tests failed
+        if: always()
+        shell: pwsh
+        run: |
+          $bridge = '${{ steps.bridge_tests.outcome }}'
+          $reg = '${{ steps.runtime_regression.outcome }}'
+          $smoke = '${{ steps.smoke.outcome }}'
+          "FINAL_BRIDGE=$bridge" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt
+          "FINAL_RUNTIME_REGRESSION=$reg" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
+          "FINAL_SMOKE=$smoke" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
+          if ($bridge -ne 'success' -or $reg -ne 'success' -or $smoke -ne 'success') {
+            throw "One or more required checks failed: bridge=$bridge regression=$reg smoke=$smoke"
+          }
 
       - name: Upload artifacts
         if: always()
