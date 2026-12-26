@@ -1021,3 +1021,27 @@ Reports: `Development/Phase753I941/reports/X1_AGENT_RELIABILITY_FIX_REPORT.md`, 
 - **Outcome C — Partial event capture.** Core milestone (external per-user agent discovers genuine IE and receives real DWebBrowserEvents2 navigation events) is evidenced; full acceptance (standard-user proof, x86 runtime, complete lifecycle, clean BeforeNavigate2 URL logging in rerun) not yet met.
 
 Reports/evidence: `Development/Phase753I941/reports/X1_AGENT_RELIABILITY_FIX_REPORT.md`, `Development/Phase753I941/reports/I941_EVIDENCE_INDEX.md`, `Development/Phase753I941/Rerun/51947392482/*` (`phase75-ie-integration`).
+
+## 64. Phase 7.5.3I.9.4.2 - X1 final acceptance verification (Stage 1 prepared, 2026-12-26)
+
+**Status: STAGE 1 PREPARED. Runtime NOT EXECUTED (no separate authorization).**
+
+- Preserved: Sections 1-63 unchanged. No registry/security/account changes.
+
+### Stage 1 verification
+- Source verified: timer dispatch uses returned timer ID (`msg.wParam==timer`); heartbeat/message loop/continuous scan present; BeforeNavigate2 parsing corrected (`URL=rgvarg[5]`, `Flags=rgvarg[4]`, `TargetFrameName=rgvarg[3]`, `cArgs>=7`). No injection/registry-write APIs.
+- Prior runtime (51947392482) evidenced core COM integration (alive-before-IE, genuine IE discovery, IWebBrowser2, Advise, real DWebBrowserEvents2 BeforeNavigate2/NavigateComplete2/DocumentComplete, IE-before-agent). Gaps: executed build had BeforeNavigate2 URL misparse (fixed in source), x86 runtime not tested, lifecycle incomplete, standard-user NOT proven (admin/High runner).
+
+### Prepared (not dispatched)
+- Workflow: `Development/Phase753I942/workflows/phase753i942-x1-final-acceptance.yml` (gate `YES_AUTHORIZE_PHASE753I942_X1_FINAL_ACCEPTANCE_DISPOSABLE`; build x86/x64+hash; x64 Case A/B + multi-window/close/restart; x86 Case A/B; read-only EPM/identity evidence; workspace cleanup).
+- Standard-user: will be `STANDARD_USER_VERIFICATION_NOT_AVAILABLE` on GH Actions admin runner; no account creation/policy changes allowed. External standard-user disposable VM needed for real proof.
+
+### Tests
+- `Development/Phase753I942/scripts/Stage1Validation.ps1`: PASS
+- `Development/Phase753I9/scripts/I9InvariantTests.ps1`: PASS
+- `Development/Phase753I6/scripts/HklmBhoExperiment.Tests.ps1`: 8/8 PASS
+
+### Outcome
+- **Outcome E — Inconclusive (Stage 1 only).** Final acceptance not met. Do not start I.9.5.
+
+Reports: `Development/Phase753I942/reports/X1_FINAL_ACCEPTANCE_REPORT.md`, `Development/Phase753I942/reports/I942_EVIDENCE_INDEX.md` (`phase75-ie-integration`).
