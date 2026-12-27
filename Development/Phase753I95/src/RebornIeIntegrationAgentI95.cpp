@@ -224,7 +224,7 @@ static std::wstring Sha256FileHex(const std::wstring& path) {
   std::wstring out;
   if (ok) {
     std::vector<BYTE> digest(hashLen);
-    if (BCRYPT_SUCCESS(BCryptFinalizeHash(hash, digest.data(), (DWORD)digest.size(), 0))) {
+    if (BCRYPT_SUCCESS(BCryptFinishHash(hash, digest.data(), (DWORD)digest.size(), 0))) {
       wchar_t hex[3] = {};
       for (BYTE b : digest) { swprintf_s(hex, L"%02X", b); out += hex; }
     }
@@ -653,6 +653,7 @@ done:
   CoUninitialize();
   return 0;
 }
+
 
 
 
