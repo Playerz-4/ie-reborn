@@ -200,13 +200,13 @@ static bool VerifyMicrosoftAuthenticode(const std::wstring& path, std::wstring* 
 static std::wstring Sha256FileHex(const std::wstring& path) {
   BCRYPT_ALG_HANDLE alg = nullptr;
   BCRYPT_HASH_HANDLE hash = nullptr;
-  if (BCRYPT_FAILED(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0))) return {};
+  if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0))) return {};
   DWORD hashLen = 0;
-  if (BCRYPT_FAILED(BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, (PUCHAR)&hashLen, sizeof(hashLen), nullptr, 0))) {
+  if (!BCRYPT_SUCCESS(BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, (PUCHAR)&hashLen, sizeof(hashLen), nullptr, 0))) {
     BCryptCloseAlgorithmProvider(alg, 0);
     return {};
   }
-  if (BCRYPT_FAILED(BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0))) {
+  if (!BCRYPT_SUCCESS(BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0))) {
     BCryptCloseAlgorithmProvider(alg, 0);
     return {};
   }
@@ -217,14 +217,14 @@ static std::wstring Sha256FileHex(const std::wstring& path) {
     std::vector<BYTE> buf(64 * 1024);
     DWORD read = 0;
     while (ReadFile(h, buf.data(), (DWORD)buf.size(), &read, nullptr) && read > 0) {
-      if (BCRYPT_FAILED(BCryptHashData(hash, buf.data(), read, 0))) { ok = false; break; }
+      if (!BCRYPT_SUCCESS(BCryptHashData(hash, buf.data(), read, 0))) { ok = false; break; }
     }
     CloseHandle(h);
   }
   std::wstring out;
   if (ok) {
     std::vector<BYTE> digest(hashLen);
-    if (BCRYPT_SUCCEEDS(BCryptFinalizeHash(hash, digest.data(), (DWORD)digest.size(), 0))) {
+    if (BCRYPT_SUCCESS(BCryptFinalizeHash(hash, digest.data(), (DWORD)digest.size(), 0))) {
       wchar_t hex[3] = {};
       for (BYTE b : digest) { swprintf_s(hex, L"%02X", b); out += hex; }
     }
@@ -653,6 +653,7 @@ done:
   CoUninitialize();
   return 0;
 }
+
 
 
 
