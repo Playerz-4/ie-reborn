@@ -212,7 +212,7 @@ jobs:
           "no_subprocess_early_fail=$noEarlyFail" | Tee-Object -FilePath $out -Append
           "no_fork_storm_guard_trip=$noForkStorm" | Tee-Object -FilePath $out -Append
           "observed_type_arg_subprocess_marker=$hasType1" | Tee-Object -FilePath $out -Append
-          if ($browserOk -and $noEarlyFail -and $noForkStorm) { "SUBPROCESS_DISPATCH_EVIDENCE=PASS" | Tee-Object -FilePath $out -Append } else { "SUBPROCESS_DISPATCH_EVIDENCE=FAIL" | Tee-Object -FilePath $out -Append }
+          if ($browserOk -and $noEarlyFail -and $noForkStorm -and $hasType1) { "SUBPROCESS_DISPATCH_EVIDENCE=PASS" | Tee-Object -FilePath $out -Append } else { "SUBPROCESS_DISPATCH_EVIDENCE=FAIL" | Tee-Object -FilePath $out -Append }
 
       - name: Record outcomes and manifest
         if: always()
