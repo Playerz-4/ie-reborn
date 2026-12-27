@@ -178,3 +178,11 @@
 - **Authorized runtime attempts (no experiment executed):** 52109847585 (canceled/superseded), 52110912892 (canceled, CEF download hung), 52132827467 (failed, CEF download timeout 15m), 52137831929 (failed, CEF download timeout 30m), 52146679027 (failed, CEF download timeout 20m, head c35e708). All blocked before runtime job start by CEF 156 x64 archive download timeout on windows-2022; no IE PID/HWND/session/ticket/CEF callback/HTTP evidence produced.
 - **Classification unchanged:** PARTIAL. No genuine IE→actual CEF runtime navigation proven. Level 3 / standard-user not claimed. No security invariants weakened; IE-Reborn/Original/ untouched.
 - **Evidence:** Development/Phase753I96/reports/LEVEL2_GENUINE_IE_CEF_RUNTIME_REPORT.md (preflight preserved + experiment-blocked section).
+
+---
+
+## Factual cross-reference (Level 2 runtime experiment, 2026-12-27)
+
+- Authorized run 52161478199 (phase75-ie-integration, 37a884d42a96f1b6c086609d948b46d047d37d0a, windows-2022) produced direct runtime evidence for: genuine x64 Microsoft-signed IE attach + BeforeNavigate2(seq=1) -> authenticated IPC session (3787081877207132394) + client_corr_ticket=1 -> host-owned router_ticket=1 (provenance=external_agent_correlation) -> external_browser_id=66130 mapped to manager_instance_id=1/cef_browser_id=1 -> CEF_DISPATCH + real OnBeforeBrowse for exact test URL -> loopback server logged HTTP 200 served (request_count=1). CEF reported OnLoadError ERR_CONNECTION_REFUSED/-102 and OnLoadEnd http_status=0 (no OnLoadStart/OnLoadEnd HTTP 200 callback). Host/agent shutdown clean (exit 0).
+- Evidence artifact: level2-genuine-ie-to-cef-evidence on run 52161478199. Detailed acceptance matrix: Development/Phase753I96/reports/LEVEL2_GENUINE_IE_CEF_RUNTIME_REPORT.md section 11.
+- Verdict: **LEVEL 2 PARTIAL** (chain proven through real CEF OnBeforeBrowse + loopback 200 served; strict CEF load-success callback criterion not met).
