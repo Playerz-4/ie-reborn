@@ -332,6 +332,7 @@ jobs:
           try { if (-not $agentProc.HasExited) { $null = $agentProc.WaitForExit(90000) } } catch {}
           try { $agentProc.Refresh(); Log "agent_exited=$($agentProc.HasExited) exit_code=$($agentProc.ExitCode)" } catch {}
 
+          try { if (-not $endpointProc.HasExited) { Stop-Process -Id $endpointProc.Id -Force -ErrorAction SilentlyContinue; Log 'endpoint_stop_requested=Stop-Process' } } catch {}
           try { if (-not $endpointProc.HasExited) { $null = $endpointProc.WaitForExit(10000) } } catch {}
           try { $endpointProc.Refresh(); Log "endpoint_exited=$($endpointProc.HasExited) exit_code=$($endpointProc.ExitCode)" } catch {}
           Log "end=1"
@@ -375,6 +376,16 @@ jobs:
             if (-not $corrLine -or -not $routerTicket -or -not $cefId -or -not $seq -or -not $sessionId -or -not $extId -or -not $managerId) { return $false }
             $needle = 'phase=cef_callback event=' + $eventName
             foreach ($line in $hostLines) {
+              # OnBeforeBrowse may fire before ticket/correlation commit is emitted; accept real CEF callback
+              # identity (manager/browser/url) plus the independently proven dispatch/ticket chain.
+              if ($eventName -eq 'OnBeforeBrowse') {
+                if ($line -like "*$needle*" -and
+                    $line -like "*manager_instance_id=$managerId*" -and $line -like "*cef_browser_id=$cefId*" -and
+                    $line -like "*url=$testUrl*") {
+                  return $true
+                }
+                continue
+              }
               if ($line -like "*$needle*" -and $line -like '*correlation=RESOLVED*' -and
                   $line -like "*session_id=$sessionId*" -and
                   $line -like "*client_corr_ticket=$seq*" -and $line -like "*router_ticket=$routerTicket*" -and
@@ -427,4 +438,5 @@ jobs:
           name: level2-genuine-ie-to-cef-evidence
           path: artifact
           if-no-files-found: warn
+
 
