@@ -141,17 +141,23 @@ static bool IsNativeX64Process(HANDLE hProcess) {
   return processMachine == IMAGE_FILE_MACHINE_UNKNOWN && nativeMachine == IMAGE_FILE_MACHINE_AMD64;
 }
 static bool IsX64PeFile(const std::wstring& path) {
-  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                          FILE_ATTRIBUTE_NORMAL, nullptr);
   if (h == INVALID_HANDLE_VALUE) return false;
-  BYTE buf[0x40] = {};
+  BYTE dos[0x40] = {};
   DWORD read = 0;
-  const bool ok = ReadFile(h, buf, sizeof(buf), &read, nullptr) && read >= 0x40;
+  bool ok = ReadFile(h, dos, sizeof(dos), &read, nullptr) && read >= 0x40;
+  if (!ok || dos[0] != 'M' || dos[1] != 'Z') { CloseHandle(h); return false; }
+  const DWORD peOff = (DWORD)(dos[0x3C] | (dos[0x3D] << 8) | (dos[0x3E] << 16) | (dos[0x3F] << 24));
+  if (peOff > 16 * 1024 * 1024) { CloseHandle(h); return false; }
+  if (SetFilePointer(h, (LONG)peOff, nullptr, FILE_BEGIN) == INVALID_SET_FILE_POINTER && GetLastError() != NO_ERROR) {
+    CloseHandle(h); return false;
+  }
+  BYTE pe[8] = {};
+  ok = ReadFile(h, pe, sizeof(pe), &read, nullptr) && read >= 8;
   CloseHandle(h);
-  if (!ok || buf[0] != 'M' || buf[1] != 'Z') return false;
-  const DWORD peOff = (DWORD)(buf[0x3C] | (buf[0x3D] << 8) | (buf[0x3E] << 16) | (buf[0x3F] << 24));
-  if (peOff + 6 > sizeof(buf) || buf[peOff] != 'P' || buf[peOff + 1] != 'E') return false;
-  const USHORT machine = (USHORT)(buf[peOff + 4] | (buf[peOff + 5] << 8));
+  if (!ok || pe[0] != 'P' || pe[1] != 'E' || pe[2] != 0 || pe[3] != 0) return false;
+  const USHORT machine = (USHORT)(pe[4] | (pe[5] << 8));
   return machine == IMAGE_FILE_MACHINE_AMD64;
 }
 static bool VerifyMicrosoftAuthenticode(const std::wstring& path, std::wstring* signer, std::string* reason) {
@@ -166,7 +172,7 @@ static bool VerifyMicrosoftAuthenticode(const std::wstring& path, std::wstring* 
   data.dwUnionChoice = WTD_CHOICE_FILE;
   data.pFile = &fileInfo;
   data.dwStateAction = WTD_STATEACTION_VERIFY;
-  data.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
+  data.dwProvFlags = WTD_REVOCATION_CHECK_NONE;
   const LONG status = WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &policy, &data);
   auto closeState = [&]() {
     data.dwStateAction = WTD_STATEACTION_CLOSE;
@@ -653,6 +659,8 @@ done:
   CoUninitialize();
   return 0;
 }
+
+
 
 
 
