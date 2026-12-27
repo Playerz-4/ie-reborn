@@ -94,11 +94,11 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   window.Show(nCmdShow);
 
   std::cerr << "[PHASE75C_DIAG] HOST_READY pid=" << GetCurrentProcessId()
-            << " initial_manager_instance_id=" << browser.instance_id
+            << " initial_manager_instance_id=" << runtime.InitialBrowserId()
             << " sandbox=1 ipc=1" << std::endl;
   {
     phase75c::level2_evidence::Level2Correlation c;
-    c.manager_instance_id = browser.instance_id;
+    c.manager_instance_id = runtime.InitialBrowserId();
     phase75c::level2_evidence::EmitHostEvent("HOST_READY", c, "sandbox=1 ipc=1");
   }
 
