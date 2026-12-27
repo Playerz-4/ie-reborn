@@ -6,6 +6,7 @@
 #include "ipc/IpcIdentity.h"
 #include "ipc/IpcProtocol.h"
 #include "router/NavigationIpcContract.h"
+#include "runtime/Level2Evidence.h"
 
 namespace phase75c {
 using namespace phase75;
@@ -35,6 +36,18 @@ std::string BrowserStatesForDiag(const phase73e::CefBrowserManager& manager) {
   }
   return out.empty() ? "<none>" : out;
 }
+void EmitLevel2BrowserMapping(uint32_t external_browser_id, uint64_t session_id,
+                              int manager_instance_id, bool created_new) {
+  level2_evidence::Level2Correlation c;
+  c.session_id = session_id;
+  c.external_browser_id = external_browser_id;
+  c.manager_instance_id = manager_instance_id;
+  c.cef_browser_id = -1;
+  c.created_tick_ms = GetTickCount64();
+  level2_evidence::UpdateBrowserMapping(manager_instance_id, external_browser_id, session_id, -1);
+  level2_evidence::EmitHostEvent("BROWSER_MAPPING", c,
+                                 std::string("created_new=") + (created_new ? "1" : "0"));
+}
 } // namespace
 
 RebornCefHostRuntime::RebornCefHostRuntime()
@@ -49,6 +62,7 @@ RebornCefHostRuntime::~RebornCefHostRuntime() { (void)Shutdown(); }
 RuntimeStatus RebornCefHostRuntime::Configure(const RuntimeConfig& cfg) {
   config_ = cfg;
   if (ui_thread_id_ == 0) ui_thread_id_ = GetCurrentThreadId();
+  level2_evidence::InstallCallbackObserver();
   auto lc = phase73e::MakeDefaultLifecycleConfig(cfg.exe_dir);
   if (!cfg.cache_root_override.empty()) {
     lc.root_cache_path = cfg.cache_root_override;
@@ -308,6 +322,19 @@ void RebornCefHostRuntime::DrainPendingNavigationsOnUiThread() {
       pending_nav_by_cef_browser_.erase(it);
     }
     for (const auto& p : pending) {
+      level2_evidence::Level2Correlation corr;
+      corr.session_id = p.session_id;
+      corr.client_correlation_ticket = p.client_correlation_ticket;
+      corr.router_ticket = p.effective_ticket;
+      corr.external_browser_id = p.external_browser_id;
+      corr.manager_instance_id = static_cast<int>(p.cef_browser_id);
+      corr.cef_browser_id = snap.browser_id;
+      corr.url = p.url;
+      corr.created_tick_ms = GetTickCount64();
+      level2_evidence::UpdateBrowserMapping(corr.manager_instance_id, corr.external_browser_id,
+                                            corr.session_id, corr.cef_browser_id);
+      level2_evidence::RegisterNavigation(corr);
+      level2_evidence::EmitHostEvent("CEF_DISPATCH", corr, "path=queued_after_async_create");
       std::string nav_err;
       // Existing ticket was already validated/owned; execute CEF navigation now.
       if (!bridge_->NavigateExistingTicket(p.effective_ticket, p.cef_browser_id, p.url, &nav_err)) {
@@ -335,6 +362,7 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
         return false;
       }
       *cef_browser_id_out = static_cast<uint32_t>(mapIt->second.cef_browser_id);
+      EmitLevel2BrowserMapping(external_browser_id, session_id, mapIt->second.cef_browser_id, false);
       return true;
     }
     // Direct match (standalone/smoke) - only if not mapped to another external id and session matches.
@@ -353,6 +381,7 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
                     manager_.GetInstance(static_cast<int>(external_browser_id))->browser());
       external_to_cef_browser_[external_browser_id] = bm;
       browser_sessions_[external_browser_id] = session_id;
+      EmitLevel2BrowserMapping(external_browser_id, session_id, bm.cef_browser_id, false);
       return true;
     }
     // First external browser can map to initial browser if it is unowned/unmapped.
@@ -373,6 +402,7 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
           browser_sessions_[external_browser_id] = session_id;
           browser_sessions_[static_cast<uint32_t>(initial_browser_id_)] = session_id;
           *cef_browser_id_out = static_cast<uint32_t>(initial_browser_id_);
+          EmitLevel2BrowserMapping(external_browser_id, session_id, initial_browser_id_, false);
           return true;
         }
       }
@@ -405,6 +435,7 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
       }
       *cef_browser_id_out = static_cast<uint32_t>(mapIt2->second.cef_browser_id);
       (void)manager_.CloseBrowser(created.instance_id);
+      EmitLevel2BrowserMapping(external_browser_id, session_id, mapIt2->second.cef_browser_id, false);
       return true;
     }
     BrowserMapping bm;
@@ -417,6 +448,7 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
     *cef_browser_id_out = static_cast<uint32_t>(created.instance_id);
     if (created_new) *created_new = true;
   }
+  EmitLevel2BrowserMapping(external_browser_id, session_id, created.instance_id, true);
   return true;
 }
 
@@ -474,6 +506,16 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequestOnUiThread(const IpcM
       *response = MakeReply(msg, MessageType::kNavigationRejected, session_id, "rejected", "duplicate navigation request");
       return {true, "duplicate"};
     }
+  }
+
+  {
+    level2_evidence::Level2Correlation c;
+    c.session_id = session_id;
+    c.client_correlation_ticket = msg.ticket_id;
+    c.external_browser_id = msg.browser_instance_id;
+    c.url = msg.payload;
+    level2_evidence::EmitHostEvent("REQUEST_VALIDATION", c,
+        std::string("type=NavigationRequest url_valid=1 session_ownership=verified duplicate=0"));
   }
 
   // Ensure CEF browser mapping on UI thread.
@@ -625,6 +667,30 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequestOnUiThread(const IpcM
     processed_requests_++;
   }
 
+  {
+    level2_evidence::Level2Correlation corr;
+    corr.session_id = session_id;
+    corr.client_correlation_ticket = msg.ticket_id;
+    corr.router_ticket = effective_ticket;
+    corr.external_browser_id = msg.browser_instance_id;
+    corr.manager_instance_id = static_cast<int>(cef_browser_id);
+    auto inst = manager_.GetInstance(static_cast<int>(cef_browser_id));
+    corr.cef_browser_id = inst ? inst->Snapshot().browser_id : -1;
+    corr.url = msg.payload;
+    corr.created_tick_ms = GetTickCount64();
+    level2_evidence::RegisterNavigation(corr);
+    level2_evidence::EmitHostEvent("TICKET_OWNERSHIP_COMMIT", corr,
+        std::string("host_owned_router_ticket=1 ticket_provenance=external_agent_correlation") +
+        " need_queue=" + (need_queue ? "1" : "0"));
+    level2_evidence::EmitHostEvent("NAVIGATION_ACCEPTED", corr,
+        std::string("need_queue=") + (need_queue ? "1" : "0") +
+        " created_new=" + (created_new ? "1" : "0") +
+        " provenance=external_agent_correlation");
+    if (!need_queue) {
+      level2_evidence::EmitHostEvent("CEF_DISPATCH", corr, "path=immediate_ui_dispatch");
+    }
+  }
+
   IpcMessage accepted = MakeReply(msg, MessageType::kNavigationAccepted, session_id, "accepted", "");
   accepted.ticket_id = msg.ticket_id; // preserve client correlation in ack
   *response = accepted;
@@ -738,6 +804,13 @@ std::optional<IpcMessage> RebornCefHostRuntime::OnMessage(const IpcMessage& msg,
 void RebornCefHostRuntime::OnSessionOpened(uint64_t session_id, const ProcessIdentity& client) {
   std::lock_guard<std::mutex> l(mu_);
   session_identities_[session_id] = client;
+  level2_evidence::Level2Correlation c;
+  c.session_id = session_id;
+  c.created_tick_ms = GetTickCount64();
+  level2_evidence::EmitHostEvent("SESSION_OPENED", c,
+      "client_pid=" + std::to_string(client.pid) +
+      " client_session=" + std::to_string(client.session_id) +
+      " client_image=" + client.image_path);
 }
 
 void RebornCefHostRuntime::OnSessionClosed(uint64_t session_id, const ProcessIdentity&) {
@@ -834,6 +907,7 @@ bool RebornCefHostRuntime::Shutdown() {
     external_to_cef_browser_.clear();
     session_identities_.clear();
   }
+  level2_evidence::Reset();
   std::cerr << "[PHASE75C_DIAG] SHUTDOWN_END clean=" << (clean ? 1 : 0) << std::endl;
   return clean;
 }

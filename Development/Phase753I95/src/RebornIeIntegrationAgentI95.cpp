@@ -17,6 +17,10 @@
 #endif
 #include <ocidl.h>
 #include <shlwapi.h>
+#include <wincrypt.h>
+#include <wintrust.h>
+#include <softpub.h>
+#include <bcrypt.h>
 #include <string>
 #include <thread>
 #include <atomic>
@@ -31,6 +35,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <deque>
+#include <iterator>
 
 #include "ipc/IpcBootstrap.h"
 #include "ipc/IpcClient.h"
@@ -45,6 +50,7 @@
 #pragma comment(lib, "crypt32.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "uuid.lib")
+#pragma comment(lib, "wintrust.lib")
 
 // I.9.5: external agent captures genuine IE DWebBrowserEvents2 and forwards
 // normalized navigation events over existing authenticated named-pipe IPC.
@@ -102,6 +108,177 @@ static std::wstring GetProcessArchString(HANDLE hProcess) {
 static std::wstring CurrentArch() {
   return GetProcessArchString(GetCurrentProcess());
 }
+
+// --- Genuine IE identity verification (canonical path + native x64 + Authenticode) ---
+static std::wstring StripExtendedPrefix(std::wstring p) {
+  if (p.size() >= 4 && p[0] == L'\\' && p[1] == L'\\' && p[2] == L'?' && p[3] == L'\\') {
+    return p.substr(4);
+  }
+  return p;
+}
+static std::wstring CanonicalFilePath(const std::wstring& path) {
+  HANDLE h = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return {};
+  wchar_t buf[MAX_PATH * 2] = {};
+  DWORD n = GetFinalPathNameByHandleW(h, buf, (DWORD)std::size(buf), FILE_NAME_NORMALIZED);
+  CloseHandle(h);
+  if (n == 0 || n >= std::size(buf)) return {};
+  return StripExtendedPrefix(std::wstring(buf, n));
+}
+static std::wstring ExpectedGenuineIePath(bool wow64_alias = false) {
+  wchar_t winDir[MAX_PATH] = {};
+  if (!GetSystemWindowsDirectoryW(winDir, MAX_PATH) || winDir[1] != L':') return {};
+  return std::wstring(1, winDir[0]) +
+         (wow64_alias ? L":\\Program Files (x86)\\Internet Explorer\\iexplore.exe"
+                      : L":\\Program Files\\Internet Explorer\\iexplore.exe");
+}
+static bool IsNativeX64Process(HANDLE hProcess) {
+  USHORT processMachine = 0, nativeMachine = 0;
+  auto fn = (decltype(&IsWow64Process2))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2");
+  if (!fn || !fn(hProcess, &processMachine, &nativeMachine)) return false;
+  return processMachine == IMAGE_FILE_MACHINE_UNKNOWN && nativeMachine == IMAGE_FILE_MACHINE_AMD64;
+}
+static bool IsX64PeFile(const std::wstring& path) {
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  BYTE buf[0x40] = {};
+  DWORD read = 0;
+  const bool ok = ReadFile(h, buf, sizeof(buf), &read, nullptr) && read >= 0x40;
+  CloseHandle(h);
+  if (!ok || buf[0] != 'M' || buf[1] != 'Z') return false;
+  const DWORD peOff = (DWORD)(buf[0x3C] | (buf[0x3D] << 8) | (buf[0x3E] << 16) | (buf[0x3F] << 24));
+  if (peOff + 6 > sizeof(buf) || buf[peOff] != 'P' || buf[peOff + 1] != 'E') return false;
+  const USHORT machine = (USHORT)(buf[peOff + 4] | (buf[peOff + 5] << 8));
+  return machine == IMAGE_FILE_MACHINE_AMD64;
+}
+static bool VerifyMicrosoftAuthenticode(const std::wstring& path, std::wstring* signer, std::string* reason) {
+  WINTRUST_FILE_INFO fileInfo{};
+  fileInfo.cbStruct = sizeof(fileInfo);
+  fileInfo.pcwszFilePath = path.c_str();
+  GUID policy = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+  WINTRUST_DATA data{};
+  data.cbStruct = sizeof(data);
+  data.dwUIChoice = WTD_UI_NONE;
+  data.fdwRevocationChecks = WTD_REVOKE_NONE; // offline signature/chain verification; no network calls
+  data.dwUnionChoice = WTD_CHOICE_FILE;
+  data.pFile = &fileInfo;
+  data.dwStateAction = WTD_STATEACTION_VERIFY;
+  data.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
+  const LONG status = WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &policy, &data);
+  auto closeState = [&]() {
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    (void)WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &policy, &data);
+  };
+  if (status != NO_ERROR) {
+    std::ostringstream os; os << "WinVerifyTrust_failed_status=0x" << std::hex << (unsigned long)status;
+    if (reason) *reason = os.str();
+    closeState();
+    return false;
+  }
+  CRYPT_PROVIDER_DATA* prov = WTHelperProvDataFromStateData(data.hWVTStateData);
+  CRYPT_PROVIDER_SGNR* sig = prov ? WTHelperGetProvSignerFromChain(prov, 0, FALSE, 0) : nullptr;
+  CRYPT_PROVIDER_CERT* cert = sig ? WTHelperGetProvCertFromChain(sig, 0) : nullptr;
+  if (!prov || prov->dwError != 0 || !sig || !cert || !cert->pCert) {
+    if (reason) *reason = "authenticode_provider_error";
+    closeState();
+    return false;
+  }
+  wchar_t subject[512] = {};
+  const DWORD n = CertGetNameStringW(cert->pCert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, subject, (DWORD)std::size(subject));
+  if (n <= 1 || !StrStrIW(subject, L"Microsoft")) {
+    if (reason) *reason = "signer_not_microsoft";
+    closeState();
+    return false;
+  }
+  if (signer) *signer = subject;
+  closeState();
+  return true;
+}
+static std::wstring Sha256FileHex(const std::wstring& path) {
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_HASH_HANDLE hash = nullptr;
+  if (BCRYPT_FAILED(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0))) return {};
+  DWORD hashLen = 0;
+  if (BCRYPT_FAILED(BCryptGetProperty(alg, BCRYPT_HASH_LENGTH, (PUCHAR)&hashLen, sizeof(hashLen), nullptr, 0))) {
+    BCryptCloseAlgorithmProvider(alg, 0);
+    return {};
+  }
+  if (BCRYPT_FAILED(BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0))) {
+    BCryptCloseAlgorithmProvider(alg, 0);
+    return {};
+  }
+  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
+  bool ok = (h != INVALID_HANDLE_VALUE);
+  if (ok) {
+    std::vector<BYTE> buf(64 * 1024);
+    DWORD read = 0;
+    while (ReadFile(h, buf.data(), (DWORD)buf.size(), &read, nullptr) && read > 0) {
+      if (BCRYPT_FAILED(BCryptHashData(hash, buf.data(), read, 0))) { ok = false; break; }
+    }
+    CloseHandle(h);
+  }
+  std::wstring out;
+  if (ok) {
+    std::vector<BYTE> digest(hashLen);
+    if (BCRYPT_SUCCEEDS(BCryptFinalizeHash(hash, digest.data(), (DWORD)digest.size(), 0))) {
+      wchar_t hex[3] = {};
+      for (BYTE b : digest) { swprintf_s(hex, L"%02X", b); out += hex; }
+    }
+  }
+  BCryptDestroyHash(hash);
+  BCryptCloseAlgorithmProvider(alg, 0);
+  return out;
+}
+static bool VerifyGenuineIeTarget(HWND hwnd, DWORD pid, const std::wstring& exeFromCom,
+                                  std::wstring* signerOut, std::wstring* sha256Out,
+                                  std::string* reasonOut) {
+  auto reject = [&](const std::string& reason) { if (reasonOut) *reasonOut = reason; return false; };
+  if (!hwnd || pid == 0) return reject("missing_hwnd_or_pid");
+  const std::wstring expected = ExpectedGenuineIePath();
+  if (expected.empty()) return reject("system_windows_directory_unavailable");
+  const std::wstring canonicalExpected = CanonicalFilePath(expected);
+  if (canonicalExpected.empty()) return reject("expected_ie_path_not_found");
+  const std::wstring canonicalCom = CanonicalFilePath(exeFromCom);
+  if (canonicalCom.empty()) return reject("com_exe_path_unreadable");
+  // ShellWindows may report the WOW64 alias path; the PID's actual image must
+  // still be the exact native x64 canonical executable below.
+  const std::wstring canonicalExpectedAlias = CanonicalFilePath(ExpectedGenuineIePath(true));
+  const bool comPathOk = _wcsicmp(canonicalCom.c_str(), canonicalExpected.c_str()) == 0 ||
+                         (!canonicalExpectedAlias.empty() &&
+                          _wcsicmp(canonicalCom.c_str(), canonicalExpectedAlias.c_str()) == 0);
+  if (!comPathOk) {
+    return reject("unexpected_executable_path:" + WideToUtf8(canonicalCom));
+  }
+  HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!hp) return reject("process_query_denied");
+  wchar_t procBuf[MAX_PATH * 2] = {};
+  DWORD sz = (DWORD)std::size(procBuf);
+  const bool hasPath = QueryFullProcessImageNameW(hp, 0, procBuf, &sz) != 0;
+  const bool nativeX64 = IsNativeX64Process(hp);
+  CloseHandle(hp);
+  if (!hasPath) return reject("query_full_process_image_name_failed");
+  const std::wstring canonicalProc = CanonicalFilePath(std::wstring(procBuf, sz));
+  if (_wcsicmp(canonicalProc.c_str(), canonicalExpected.c_str()) != 0) {
+    return reject("process_image_mismatch:" + WideToUtf8(canonicalProc));
+  }
+  if (!nativeX64) return reject("not_native_x64_process");
+  if (!IsX64PeFile(canonicalProc)) return reject("not_x64_pe_file");
+  HWND root = GetAncestor(hwnd, GA_ROOT);
+  DWORD rootPid = 0;
+  if (root) (void)GetWindowThreadProcessId(root, &rootPid);
+  if (rootPid != 0 && rootPid != pid) return reject("hwnd_root_pid_mismatch");
+  std::wstring signer;
+  std::string authReason;
+  if (!VerifyMicrosoftAuthenticode(canonicalProc, &signer, &authReason)) return reject("authenticode_" + authReason);
+  if (signerOut) *signerOut = signer;
+  if (sha256Out) *sha256Out = Sha256FileHex(canonicalProc);
+  return true;
+}
+
 static void Log(const std::string& component, const std::string& milestone, const std::string& detail = {}) {
   std::lock_guard<std::mutex> lock(g_logMu);
   std::ofstream out(g_logPath, std::ios::app);
@@ -339,8 +516,26 @@ static void TryAttachBrowser(IUnknown* punk) {
   std::wstring arch = L"unknown";
   if (pid) { HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (hp) { arch = GetProcessArchString(hp); CloseHandle(hp);} }
   std::string key = MakeBrowserKey(punk, hwnd, pid);
-  bool isIe = (exe.find(L"iexplore.exe") != std::wstring::npos || exe.find(L"IEXPLORE.EXE") != std::wstring::npos);
-  Log("discovery", "IE_WINDOW_DISCOVERED", "hwnd=" + std::to_string((uint64_t)(uintptr_t)hwnd) + " pid=" + std::to_string(pid) + " arch=" + WideToUtf8(arch) + " exe=\"" + WideToUtf8(exe) + "\" isIexplore=" + (isIe?"true":"false") + " key=\"" + key + "\"");
+  std::wstring signer, sha256;
+  std::string identityReason;
+  const bool identityOk = VerifyGenuineIeTarget(hwnd, pid, exe, &signer, &sha256, &identityReason);
+  Log("discovery", "IE_WINDOW_DISCOVERED",
+      "hwnd=" + std::to_string((uint64_t)(uintptr_t)hwnd) + " pid=" + std::to_string(pid) +
+      " arch=" + WideToUtf8(arch) + " exe=\"" + WideToUtf8(exe) + "\"" +
+      " genuine_ie_verified=" + (identityOk ? "true" : "false") +
+      " refusal_reason=" + (identityOk ? "none" : identityReason) + " key=\"" + key + "\"");
+  if (!identityOk) {
+    Log("identity", "GENUINE_IE_REJECTED",
+        "hwnd=" + std::to_string((uint64_t)(uintptr_t)hwnd) + " pid=" + std::to_string(pid) +
+        " reason=" + identityReason + " action=refuse_no_advise");
+    wb->Release();
+    return;
+  }
+  Log("identity", "GENUINE_IE_VERIFIED",
+      "hwnd=" + std::to_string((uint64_t)(uintptr_t)hwnd) + " pid=" + std::to_string(pid) +
+      " arch=" + WideToUtf8(arch) + " exe=\"" + WideToUtf8(exe) + "\"" +
+      " signer=\"" + WideToUtf8(signer) + "\" sha256=" + WideToUtf8(sha256) +
+      " checks=canonical_path,native_x64,pe_x64,authenticode_microsoft,hwnd_pid");
   if (g_attached.count(key)) { wb->Release(); return; }
   Log("attach", "BROWSER_INTERFACE_ACQUIRED", "key=\"" + key + "\"");
   IConnectionPointContainer* cpc = nullptr;

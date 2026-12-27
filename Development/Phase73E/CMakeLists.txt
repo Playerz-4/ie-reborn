@@ -136,6 +136,7 @@ add_library(Phase73EHost SHARED
   src/cef/CefRuntime.cpp
   src/browser/CefBrowserInstance.cpp
   src/browser/CefBrowserClient.cpp
+  src/browser/CefBrowserDiagnostics.cpp
   src/browser/CefBrowserManager.cpp
   src/navigation/BrowserNavigationController.cpp
   src/bookmarks/BookmarkNavigator.cpp
@@ -174,6 +175,7 @@ add_executable(Phase73EBrowserManagerTests
   src/browser/CefBrowserInstance.cpp
   src/browser/CefBrowserManager.cpp
   src/browser/CefBrowserClient.cpp
+  src/browser/CefBrowserDiagnostics.cpp
 )
 target_include_directories(Phase73EBrowserManagerTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
 target_compile_definitions(Phase73EBrowserManagerTests PRIVATE ${PHASE73E_COMMON_DEFS})
@@ -187,6 +189,7 @@ add_executable(Phase73ENavigationTests
   src/browser/CefBrowserInstance.cpp
   src/browser/CefBrowserManager.cpp
   src/browser/CefBrowserClient.cpp
+  src/browser/CefBrowserDiagnostics.cpp
   src/navigation/BrowserNavigationController.cpp
 )
 target_include_directories(Phase73ENavigationTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CEF_ROOT})
@@ -201,6 +204,7 @@ add_executable(Phase73EBookmarkTests
   src/browser/CefBrowserInstance.cpp
   src/browser/CefBrowserManager.cpp
   src/browser/CefBrowserClient.cpp
+  src/browser/CefBrowserDiagnostics.cpp
   src/navigation/BrowserNavigationController.cpp
   src/bookmarks/BookmarkNavigator.cpp
 )

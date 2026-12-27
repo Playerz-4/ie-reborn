@@ -75,6 +75,7 @@ add_library(Phase75CRuntimeCore STATIC
   ${PHASE73E_SRC}/cef/CefLifecycleManager.cpp
   ${PHASE73E_SRC}/cef/CefRuntime.cpp
   ${PHASE73E_SRC}/browser/CefBrowserClient.cpp
+  ${PHASE73E_SRC}/browser/CefBrowserDiagnostics.cpp
   ${PHASE73E_SRC}/browser/CefBrowserInstance.cpp
   ${PHASE73E_SRC}/browser/CefBrowserManager.cpp
   ${PHASE73E_SRC}/navigation/BrowserNavigationController.cpp
@@ -91,6 +92,7 @@ add_library(Phase75CRuntimeCore STATIC
   ${PHASE75_SRC}/ipc/IpcClient.cpp
   src/runtime/RebornNavigationBridge.cpp
   src/runtime/RebornCefHostRuntime.cpp
+  src/runtime/Level2Evidence.cpp
 )
 target_include_directories(Phase75CRuntimeCore PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/src

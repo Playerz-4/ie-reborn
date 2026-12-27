@@ -9,6 +9,7 @@
 #include "ipc/IpcIdentity.h"
 #include "ipc/IpcCrypto.h"
 #include "host/StandaloneBrowserWindow.h"
+#include "runtime/Level2Evidence.h"
 
 namespace {
 std::wstring ModuleDir() {
@@ -91,6 +92,15 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
 
   window.SetBrowserManager(&runtime.Manager(), runtime.InitialBrowserId());
   window.Show(nCmdShow);
+
+  std::cerr << "[PHASE75C_DIAG] HOST_READY pid=" << GetCurrentProcessId()
+            << " initial_manager_instance_id=" << browser.instance_id
+            << " sandbox=1 ipc=1" << std::endl;
+  {
+    phase75c::level2_evidence::Level2Correlation c;
+    c.manager_instance_id = browser.instance_id;
+    phase75c::level2_evidence::EmitHostEvent("HOST_READY", c, "sandbox=1 ipc=1");
+  }
 
   // Message loop: pump CEF work + Win32 messages.
   MSG msg;
