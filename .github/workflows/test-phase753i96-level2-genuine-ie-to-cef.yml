@@ -237,10 +237,10 @@ jobs:
             throw 'Genuine IE Authenticode verification failed'
           }
 
-          # 1. Loopback endpoint (single request expected, 200 OK).
+          # 1. Loopback endpoint (serves exact test URL 200; stays alive for full CEF load lifecycle; harness controls shutdown).
           $endpointScript = (Resolve-Path 'Development\Phase753I96\scripts\Start-Level2LoopbackEndpoint.ps1').Path
           $endpointProc = Start-Process -FilePath 'powershell.exe' `
-            -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$endpointScript,'-TestId',$testId,'-Port','31337','-EvidenceFile',$servedLog,'-MaxRequests','1') `
+            -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$endpointScript,'-TestId',$testId,'-Port','31337','-EvidenceFile',$servedLog,'-MaxRequests','100') `
             -PassThru -RedirectStandardOutput (Join-Path $artifact 'endpoint.log') -RedirectStandardError (Join-Path $artifact 'endpoint.err.log')
           $ready = Wait-FilePattern (Join-Path $artifact 'endpoint.log') 'LEVEL2_LOOPBACK_READY' 20
           $listening = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 31337 -State Listen -ErrorAction SilentlyContinue).Count -gt 0
@@ -427,3 +427,4 @@ jobs:
           name: level2-genuine-ie-to-cef-evidence
           path: artifact
           if-no-files-found: warn
+

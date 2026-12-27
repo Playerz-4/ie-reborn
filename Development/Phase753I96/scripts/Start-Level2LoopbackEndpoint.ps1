@@ -1,4 +1,4 @@
-# Phase 7.5.3I.9.6 Level 2 - controlled loopback-only HTTP test endpoint.
+﻿# Phase 7.5.3I.9.6 Level 2 - controlled loopback-only HTTP test endpoint.
 # Preflight preparation only: this script does NOT launch Internet Explorer or
 # send any navigation. It is intended to be started only after the separate
 # explicit authorization for the scoped Level 2 runtime experiment.
@@ -20,8 +20,11 @@ param(
 
   [string]$EvidenceFile = (Join-Path $PSScriptRoot '..\artifacts\level2-loopback-served.log'),
 
-  [ValidateRange(1, 100)]
-  [int]$MaxRequests = 1
+  # Safety cap only. The harness controls normal shutdown; this must NOT stop
+  # the listener after the first successful target navigation because CEF may
+  # issue incidental follow-up requests (for example favicon) on the same origin.
+  [ValidateRange(1, 1000)]
+  [int]$MaxRequests = 100
 )
 
 Set-StrictMode -Version Latest
@@ -39,16 +42,19 @@ $listener.Start()
 Write-Host "LEVEL2_LOOPBACK_READY prefix=$prefix expected_path=$expectedPath max_requests=$MaxRequests evidence=$EvidenceFile"
 
 $served = 0
+$handled = 0
 try {
-  while ($listener.IsListening -and $served -lt $MaxRequests) {
+  while ($listener.IsListening -and $handled -lt $MaxRequests) {
     $ctx = $listener.GetContext()
     $req = $ctx.Request
+    $method = [string]$req.HttpMethod
     $url = $req.Url.ToString()
     $path = $req.Url.AbsolutePath
     $remote = if ($req.RemoteEndPoint) { $req.RemoteEndPoint.ToString() } else { '(unknown)' }
     $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    $isExpected = [string]::Equals($path, $expectedPath, [StringComparison]::Ordinal)
 
-    if ([string]::Equals($path, $expectedPath, [StringComparison]::Ordinal)) {
+    if ($isExpected) {
       $body = '<!doctype html><html><head><title>IE Reborn Level 2 Test</title></head><body>IE-REBORN-LEVEL2 OK id=' + $TestId + '</body></html>'
       $bytes = [Text.Encoding]::UTF8.GetBytes($body)
       $ctx.Response.StatusCode = 200
@@ -57,19 +63,20 @@ try {
       $ctx.Response.ContentLength64 = $bytes.Length
       $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
       $ctx.Response.Close()
-      $line = "SERVED ts=$now method=$($req.HttpMethod) url=$url status=200 test_id=$TestId request_count=$($served + 1) remote=$remote"
+      $served++
+      $line = "SERVED ts=$now method=$method url=$url status=200 test_id=$TestId request_count=$served handled_count=$($handled + 1) remote=$remote"
     } else {
       $ctx.Response.StatusCode = 404
       $ctx.Response.StatusDescription = 'Not Found'
       $ctx.Response.Close()
-      $line = "UNEXPECTED ts=$now method=$($req.HttpMethod) url=$url status=404 test_id=$TestId remote=$remote"
+      $line = "UNEXPECTED ts=$now method=$method url=$url status=404 test_id=$TestId handled_count=$($handled + 1) remote=$remote"
     }
-    if ([string]::Equals($path, $expectedPath, [StringComparison]::Ordinal)) { $served++ }
+    $handled++
     Add-Content -LiteralPath $EvidenceFile -Value $line -Encoding UTF8
     Write-Host $line
   }
 } finally {
-  $listener.Stop()
-  $listener.Close()
-  Write-Host "LEVEL2_LOOPBACK_STOPPED served=$served"
+  try { $listener.Stop() } catch {}
+  try { $listener.Close() } catch {}
+  Write-Host "LEVEL2_LOOPBACK_STOPPED served=$served handled=$handled"
 }
