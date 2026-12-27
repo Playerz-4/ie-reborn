@@ -27,18 +27,20 @@ jobs:
 
       - name: Download and verify approved CEF 156 x64 binary distribution
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $ErrorActionPreference = 'Stop'
           $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_windows64.tar.xz'
           $archive = Join-Path $env:RUNNER_TEMP 'cef-windows64.tar.xz'
           $downloaded = $false
           for ($attempt = 1; $attempt -le 5 -and -not $downloaded; $attempt++) {
-            & curl.exe --fail --location --silent --show-error `
-              --connect-timeout 30 --max-time 300 --speed-limit 100000 --speed-time 60 `
-              --continue-at - --output $archive $url
-            if ($LASTEXITCODE -eq 0) { $downloaded = $true; break }
+            if (Test-Path $archive) { Remove-Item -Force $archive -ErrorAction SilentlyContinue }
+            & curl.exe --fail --location --silent --show-error --no-progress-meter `
+              --connect-timeout 20 --max-time 240 --speed-limit 50000 --speed-time 30 `
+              --output $archive $url
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $archive)) { $downloaded = $true; break }
             Write-Host "CEF download attempt $attempt failed with curl exit code $LASTEXITCODE"
-            Start-Sleep -Seconds 2
+            Start-Sleep -Seconds 5
           }
           if (-not $downloaded) { throw 'CEF 156 download failed after 5 attempts' }
           $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
