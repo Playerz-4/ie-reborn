@@ -31,7 +31,17 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_windows64.tar.xz'
           $archive = Join-Path $env:RUNNER_TEMP 'cef-windows64.tar.xz'
-          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 900
+          $downloaded = $false
+          for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 300
+              $downloaded = $true
+            } catch {
+              Write-Host "CEF download attempt $attempt failed: $($_.Exception.Message)"
+              Start-Sleep -Seconds 3
+            }
+          }
+          if (-not $downloaded) { throw 'CEF 156 download failed after 3 attempts' }
           $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
           if ($hash -ne 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE') {
             throw "CEF archive SHA256 mismatch: expected F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE, got $hash"
