@@ -13,7 +13,7 @@ struct CefCallbackDiagnostic {
   std::string event;
   int manager_instance_id = 0;
   int cef_browser_id = -1;
-  int64_t frame_id = -1;
+  std::string frame_id;
   std::string url;
   bool has_http_status = false;
   int http_status = 0;

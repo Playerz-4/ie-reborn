@@ -53,7 +53,7 @@ bool CefBrowserClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
                                       bool /*user_gesture*/,
                                       bool /*is_redirect*/) {
   auto d = MakeDiagnostic("OnBeforeBrowse", instance_, browser);
-  if (frame) d.frame_id = frame->GetIdentifier();
+  if (frame) d.frame_id = frame->GetIdentifier().ToString();
   if (request) d.url = request->GetURL().ToString();
   else if (frame) d.url = frame->GetURL().ToString();
   Emit(d);
@@ -78,7 +78,7 @@ void CefBrowserClient::OnLoadStart(CefRefPtr<CefBrowser> browser,
   if (!instance_ || !frame || !frame->IsMain()) return;
   instance_->OnLoadStart(frame->GetURL().ToString());
   auto d = MakeDiagnostic("OnLoadStart", instance_, browser);
-  d.frame_id = frame->GetIdentifier();
+  d.frame_id = frame->GetIdentifier().ToString();
   d.url = frame->GetURL().ToString();
   Emit(d);
 }
@@ -89,7 +89,7 @@ void CefBrowserClient::OnLoadEnd(CefRefPtr<CefBrowser> browser,
   if (!instance_ || !frame || !frame->IsMain()) return;
   instance_->OnLoadEnd(frame->GetURL().ToString(), httpStatusCode);
   auto d = MakeDiagnostic("OnLoadEnd", instance_, browser);
-  d.frame_id = frame->GetIdentifier();
+  d.frame_id = frame->GetIdentifier().ToString();
   d.url = frame->GetURL().ToString();
   d.has_http_status = true;
   d.http_status = httpStatusCode;
@@ -106,7 +106,7 @@ void CefBrowserClient::OnLoadError(CefRefPtr<CefBrowser> browser,
   if (errorCode == ERR_ABORTED) {
     instance_->OnLoadEnd(failedUrl.ToString(), 0);
     auto d = MakeDiagnostic("OnLoadEnd", instance_, browser);
-    d.frame_id = frame->GetIdentifier();
+    d.frame_id = frame->GetIdentifier().ToString();
     d.url = failedUrl.ToString();
     d.has_http_status = true;
     d.http_status = 0;
@@ -115,7 +115,7 @@ void CefBrowserClient::OnLoadError(CefRefPtr<CefBrowser> browser,
   }
   instance_->OnLoadError(failedUrl.ToString(), errorText.ToString());
   auto d = MakeDiagnostic("OnLoadError", instance_, browser);
-  d.frame_id = frame->GetIdentifier();
+  d.frame_id = frame->GetIdentifier().ToString();
   d.url = failedUrl.ToString();
   d.has_error_code = true;
   d.error_code = static_cast<int>(errorCode);

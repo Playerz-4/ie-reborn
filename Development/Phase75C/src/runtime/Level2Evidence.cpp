@@ -1,5 +1,7 @@
 #include "runtime/Level2Evidence.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -137,7 +139,7 @@ void EmitCefCallback(const phase73e::CefCallbackDiagnostic& diagnostic) {
   os << "ts=" << NowIsoUtc() << " phase=cef_callback event=" << diagnostic.event
      << " manager_instance_id=" << diagnostic.manager_instance_id
      << " cef_browser_id=" << diagnostic.cef_browser_id
-     << " frame_id=" << diagnostic.frame_id
+     << " frame_id=" << SanitizeUrl(diagnostic.frame_id)
      << " correlation=" << (resolved ? "RESOLVED" : "UNRESOLVED")
      << ' ' << CommonFields(c)
      << " url=" << SanitizeUrl(diagnostic.url.empty() ? c.url : diagnostic.url);
