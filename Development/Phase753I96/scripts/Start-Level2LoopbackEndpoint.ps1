@@ -57,14 +57,14 @@ try {
       $ctx.Response.ContentLength64 = $bytes.Length
       $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
       $ctx.Response.Close()
-      $served++
-      $line = "SERVED ts=$now method=$($req.HttpMethod) url=$url status=200 test_id=$TestId request_count=$served remote=$remote"
+      $line = "SERVED ts=$now method=$($req.HttpMethod) url=$url status=200 test_id=$TestId request_count=$($served + 1) remote=$remote"
     } else {
       $ctx.Response.StatusCode = 404
       $ctx.Response.StatusDescription = 'Not Found'
       $ctx.Response.Close()
       $line = "UNEXPECTED ts=$now method=$($req.HttpMethod) url=$url status=404 test_id=$TestId remote=$remote"
     }
+    if ([string]::Equals($path, $expectedPath, [StringComparison]::Ordinal)) { $served++ }
     Add-Content -LiteralPath $EvidenceFile -Value $line -Encoding UTF8
     Write-Host $line
   }

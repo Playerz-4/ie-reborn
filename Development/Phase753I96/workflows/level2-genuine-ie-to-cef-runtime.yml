@@ -32,16 +32,16 @@ jobs:
           $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_windows64.tar.xz'
           $archive = Join-Path $env:RUNNER_TEMP 'cef-windows64.tar.xz'
           $downloaded = $false
-          for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
+          for ($attempt = 1; $attempt -le 4 -and -not $downloaded; $attempt++) {
             try {
-              Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 300
+              Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 120
               $downloaded = $true
             } catch {
               Write-Host "CEF download attempt $attempt failed: $($_.Exception.Message)"
               Start-Sleep -Seconds 3
             }
           }
-          if (-not $downloaded) { throw 'CEF 156 download failed after 3 attempts' }
+          if (-not $downloaded) { throw 'CEF 156 download failed after 4 attempts' }
           $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
           if ($hash -ne 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE') {
             throw "CEF archive SHA256 mismatch: expected F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE, got $hash"
@@ -175,7 +175,7 @@ jobs:
           $hostExe = (Resolve-Path 'build\phase75c-x64\Release\Phase75CHost.exe').Path
           $agentExe = (Resolve-Path 'build\i95-x64\Release\RebornIeIntegrationAgentI95.exe').Path
           $ie64 = Join-Path $env:ProgramFiles 'Internet Explorer\iexplore.exe'
-          $bootstrap = Join-Path $env:LOCALAPPDATA 'IE-Reborn\ipc_bootstrap.json'
+          $bootstrap = Join-Path $env:LOCALAPPDATA 'IE-Reborn\ipc_bootstrap_v1.bin'
           $servedLog = Join-Path $artifact 'level2-loopback-served.log'
           $hostOut = Join-Path $artifact 'host.log'
           $hostErr = Join-Path $artifact 'host.err.log'
@@ -211,7 +211,7 @@ jobs:
 
           # 2. Real Phase75CHost.exe (CEF 156, sandbox ON, IPC enabled).
           Remove-Item -LiteralPath $bootstrap -Force -ErrorAction SilentlyContinue
-          $hostProc = Start-Process -FilePath $hostExe -ArgumentList @('--bootstrap',$bootstrap) `
+          $hostProc = Start-Process -FilePath $hostExe `
             -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
           Log "host_pid=$($hostProc.Id)"
           $hostReady = Wait-FilePattern $hostErr '[PHASE75C_DIAG] HOST_READY' 60
@@ -321,21 +321,28 @@ jobs:
           $navEvent = [regex]::Match($a, 'NAVIGATION_EVENT_RECEIVED seq=(\d+) type=BeforeNavigate2 url="' + [regex]::Escape($testUrl) + '"')
           $seq = if ($navEvent.Success) { $navEvent.Groups[1].Value } else { '' }
           $ipcSend = $seq -ne '' -and $a -match ('IPC_MESSAGE_SEND type=NavigationRequest browser=\d+ ticket=' + [regex]::Escape($seq))
-          $ipcAck  = $seq -ne '' -and $a -match ('IPC_MESSAGE_ACKNOWLEDGED type=.* ticket=' + [regex]::Escape($seq))
+          $ipcAck  = $seq -ne '' -and $a -match ('IPC_MESSAGE_ACKNOWLEDGED type=5 ticket=' + [regex]::Escape($seq))
           $sessionLine = [regex]::Match($h, 'phase=host event=SESSION_OPENED[^\r\n]*')
           $sessionId = if ($sessionLine.Success -and $sessionLine.Value -match 'session_id=(\d+)') { $Matches[1] } else { '' }
           $hostLines = @($h -split "`n" | Where-Object { $_ -like '*[LEVEL2_EVIDENCE]*' })
-          $corrLine = $hostLines | Where-Object { $_ -match 'event=NAVIGATION_ACCEPTED' -and $_ -match [regex]::Escape($testUrl) } | Select-Object -First 1
-          $routerTicket = if ($corrLine -and $corrLine -match 'router_ticket=(\d+)') { $Matches[1] } else { '' }
-          $cefId = if ($corrLine -and $corrLine -match 'cef_browser_id=(\d+)') { $Matches[1] } else { '' }
-          $extId = if ($corrLine -and $corrLine -match 'external_browser_id=(\d+)') { $Matches[1] } else { '' }
+          $corrLine = ($hostLines | Where-Object { $_ -like '*event=NAVIGATION_ACCEPTED*' -and $_ -like "*url=$testUrl*" } | Select-Object -First 1)
+          $routerTicket = if ($corrLine -match 'router_ticket=(\d+)') { $Matches[1] } else { '' }
+          $managerId = if ($corrLine -match 'manager_instance_id=(\d+)') { $Matches[1] } else { '' }
+          $extId = if ($corrLine -match 'external_browser_id=(\d+)') { $Matches[1] } else { '' }
+          $dispatchLine = ($hostLines | Where-Object { $_ -like '*event=CEF_DISPATCH*' -and $_ -like "*router_ticket=$routerTicket*" -and $_ -match 'cef_browser_id=([1-9]\d*)' } | Select-Object -First 1)
+          $cefId = if ($dispatchLine -match 'cef_browser_id=([1-9]\d*)') { $Matches[1] } else { '' }
+          $corrSession = if ($corrLine -match 'session_id=(\d+)') { $Matches[1] } else { '' }
 
           function HasCorrelated([string]$eventName) {
-            if (-not $corrLine -or -not $routerTicket) { return $false }
+            if (-not $corrLine -or -not $routerTicket -or -not $cefId -or -not $seq -or -not $sessionId -or -not $extId -or -not $managerId) { return $false }
             $needle = 'phase=cef_callback event=' + $eventName
             foreach ($line in $hostLines) {
-              if ($line -like "*$needle*" -and $line -like "*router_ticket=$routerTicket*" -and
-                  $line -like "*client_corr_ticket=$seq*" -and $line -like "*cef_browser_id=$cefId*" -and
+              if ($line -like "*$needle*" -and $line -like '*correlation=RESOLVED*' -and
+                  $line -like "*session_id=$sessionId*" -and
+                  $line -like "*client_corr_ticket=$seq*" -and $line -like "*router_ticket=$routerTicket*" -and
+                  $line -like "*external_browser_id=$extId*" -and
+                  $line -like "*manager_instance_id=$managerId*" -and $line -like "*cef_browser_id=$cefId*" -and
+                  $line -like "*url=$testUrl*" -and
                   (($line -match 'http_status=200') -or $eventName -ne 'OnLoadEnd')) {
                 return $true
               }
@@ -346,11 +353,11 @@ jobs:
             'genuine_ie_path_and_authenticode' = ($t -match 'ie_authenticode_status=Valid') -and ($a -match 'GENUINE_IE_VERIFIED')
             'event_advise_success'             = $a -match 'EVENT_ADVISE_SUCCESS'
             'before_navigate2_seq'             = $navEvent.Success
-            'authenticated_session_id'         = $sessionId -ne '' -and $a -match ('IPC_SESSION_READY session_id=' + [regex]::Escape($sessionId))
+            'authenticated_session_id'         = $sessionId -ne '' -and $corrSession -eq $sessionId -and $a -match ('IPC_SESSION_READY session_id=' + [regex]::Escape($sessionId))
             'client_correlation_ticket'        = $ipcSend -and $ipcAck
-            'host_owned_router_ticket'         = $routerTicket -ne '' -and ($hostLines | Where-Object { $_ -like '*event=TICKET_OWNERSHIP_COMMIT*' -and $_ -like "*router_ticket=$routerTicket*" }).Count -gt 0
-            'external_to_cef_browser_mapping'  = $extId -ne '' -and $cefId -ne '' -and ($hostLines | Where-Object { $_ -like '*event=BROWSER_MAPPING*' -and $_ -like "*external_browser_id=$extId*" -and $_ -like "*manager_instance_id=$cefId*" }).Count -gt 0
-            'cef_dispatch'                     = ($hostLines | Where-Object { $_ -like '*event=CEF_DISPATCH*' -and $_ -like "*router_ticket=$routerTicket*" }).Count -gt 0
+            'host_owned_router_ticket'         = $routerTicket -ne '' -and ($hostLines | Where-Object { $_ -like '*event=TICKET_OWNERSHIP_COMMIT*' -and $_ -like "*router_ticket=$routerTicket*" -and $_ -like "*session_id=$sessionId*" -and $_ -like "*client_corr_ticket=$seq*" }).Count -gt 0
+            'external_to_cef_browser_mapping'  = $extId -ne '' -and $managerId -ne '' -and $cefId -ne '' -and ($hostLines | Where-Object { $_ -like '*event=BROWSER_MAPPING*' -and $_ -like "*external_browser_id=$extId*" -and $_ -like "*manager_instance_id=$managerId*" -and $_ -like "*session_id=$sessionId*" }).Count -gt 0
+            'cef_dispatch'                     = $routerTicket -ne '' -and ($hostLines | Where-Object { $_ -like '*event=CEF_DISPATCH*' -and $_ -like "*router_ticket=$routerTicket*" -and $_ -like "*cef_browser_id=$cefId*" }).Count -gt 0
             'cef_on_before_browse'             = HasCorrelated 'OnBeforeBrowse'
             'cef_on_load_start'                = HasCorrelated 'OnLoadStart'
             'cef_on_load_end_http_200'         = HasCorrelated 'OnLoadEnd'
@@ -365,6 +372,7 @@ jobs:
           "session_id=$sessionId" | Add-Content $summary
           "router_ticket=$routerTicket" | Add-Content $summary
           "external_browser_id=$extId" | Add-Content $summary
+          "manager_instance_id=$managerId" | Add-Content $summary
           "cef_browser_id=$cefId" | Add-Content $summary
           foreach ($k in $checks.Keys) { "$k=$($checks[$k])" | Add-Content $summary }
           $all = ($checks.Values | Where-Object { -not $_ }).Count -eq 0
