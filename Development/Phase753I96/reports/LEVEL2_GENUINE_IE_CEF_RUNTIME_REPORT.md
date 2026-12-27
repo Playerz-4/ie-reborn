@@ -293,3 +293,88 @@ ot_x64_pe_file), preventing EVENT_ADVISE/BeforeNavigate2/IPC navigation/CEF call
 ### Verdict
 
 **LEVEL 2 PARTIAL** - Direct runtime evidence proves the authorized single-navigation chain from a genuine x64 Microsoft-signed Internet Explorer instance (verified path/Authenticode/HWND/PID) through real DWebBrowserEvents2 BeforeNavigate2 capture, authenticated Phase75C IPC session, host-owned router ticketing/provenance/ownership validation, external-browser-to-actual-CEF-browser mapping, and real CEF UI-thread dispatch/OnBeforeBrowse for the exact test URL in a sandboxed CEF 156 host (clean shutdown). The controlled loopback endpoint recorded an HTTP 200 served request for the exact test URL. However, strict Level 2 PASS is not met because CEF did not record OnLoadStart for the test URL and did not record OnLoadEnd with HTTP 200/success (observed ERR_CONNECTION_REFUSED/-102 and OnLoadEnd http_status=0, with retries after the single-request endpoint stopped). No fake callbacks were used.
+
+---
+
+## 12. Run 52164196989 (endpoint lifecycle fix) - LEVEL 2 PASS
+
+- **Date/environment:** 2026-12-27, GitHub Actions windows-2022 x64 runner.
+- **Authorization:** YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT (same grant, same controlled scope).
+- **Branch/HEAD:** phase75-ie-integration / 73c81d620b1846f33a2eb8053f9e2e7bb3a8ed31 (fix commit); workflow-summary check fix pushed as 1a68fbd (post-run, evidence unchanged).
+- **Run:** https://github.com/Playerz-4/ie-reborn/actions/runs/52164196989 (success)
+- **Artifact:** level2-genuine-ie-to-cef-evidence
+
+### Root cause (established from evidence, run 52161478199)
+
+Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1 was started with -MaxRequests 1 and exited the listen loop after the first matching request, then stopped/closed the HttpListener in inally. Evidence timeline (run 52161478199): CEF OnBeforeBrowse for test URL at 19:46:43.233Z -> endpoint logged SERVED ... status=200 ... request_count=1 at 19:46:43.262Z -> endpoint logged LEVEL2_LOOPBACK_STOPPED served=1 and stopped listening -> CEF OnLoadError ERR_CONNECTION_REFUSED (-102) at 19:46:43.624Z and OnLoadEnd http_status=0 at 19:46:43.800Z for same URL -> CEF retried 3 times (44.638, 49.677, 47:19.714) with connection refused because endpoint was gone. No target-URL OnLoadStart was recorded. The endpoint "HTTP 200" log meant the handler wrote a 200 response, not that CEF completed the page load. Premature listener shutdown caused the failed load / refused retries.
+
+### Correction (smallest justified)
+
+- Kept endpoint listener alive for full CEF load lifecycle; harness controls shutdown. MaxRequests is now a safety cap (default 100; workflow passes 100) instead of a completion condition.
+- Captured HTTP method before response close and logged handled_count for diagnostics.
+- Added focused regression test Development/Phase753I96/scripts/Test-Level2LoopbackEndpointLifecycle.ps1 proving endpoint remains alive after first served target request and handles a follow-up in-prefix request (404) without exiting.
+- Did not change IPC/routing/identity/CEF/sandbox/auth/bootstrap/ticket architecture.
+
+### Files changed
+
+- Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1 - lifecycle fix + diagnostic fields.
+- Development/Phase753I96/scripts/Test-Level2LoopbackEndpointLifecycle.ps1 - regression test.
+- Development/Phase753I96/workflows/level2-genuine-ie-to-cef-runtime.yml - MaxRequests safety cap, endpoint stop after experiment, OnBeforeBrowse evidence-check accepts real callback identity before ticket-commit timing.
+- .github/workflows/test-phase753i96-level2-genuine-ie-to-cef.yml - synced.
+
+### Validation
+
+- Regression test (local, Windows PowerShell): PASS endpoint stays alive after first served request and logs follow-up requests.
+- CEF/C++ code unchanged; B1/B2/B3 code unchanged; CEF 156 SHA256 gate and sandbox unchanged.
+- Workflow build job passed in run 52164196989 (Phase75CHost x64 + I.9.5 agent x64).
+
+### Correlated navigation timeline (run 52164196989)
+
+| Time (UTC) | Source | Event |
+|---|---|---|
+| 20:09:33.353Z | harness/endpoint | Loopback ready/listening (127.0.0.1:31337, expected test path). |
+| 20:09:34.863Z | host | HOST_READY ... sandbox=on initial_browser_id=1 (pid 7752). |
+| 20:09:35.241Z | agent | IPC_SESSION_READY session_id=541961731525330759. |
+| 20:09:35.414Z | harness | IE launched PID 5344, path C:\Program Files\Internet Explorer\iexplore.exe. |
+| 20:09:46.483Z | agent | GENUINE_IE_VERIFIED hwnd=66140 pid=5344 (canonical_path,native_x64,pe_x64,authenticode_microsoft,hwnd_pid). |
+| 20:09:46.715Z | agent | EVENT_ADVISE_SUCCESS cookie=4 hwnd=66140 pid=5344. |
+| 20:09:48.143Z | harness | Single Navigate2 sent to exact test URL (shellwindow hwnd 66140). |
+| 20:09:48.419Z | agent | BeforeNavigate2 seq=2 for exact test URL (hwnd=66140 pid=5344). |
+| 20:09:48.500Z | agent | IPC_MESSAGE_SEND type=NavigationRequest browser=66140 ticket=2 url=<test URL>. |
+| 20:09:48.504Z | host | REQUEST_VALIDATION ... session_id=541961731525330759 client_corr_ticket=2 external_browser_id=66140 url_valid=1 session_ownership=verified duplicate=0. |
+| 20:09:48.505Z | host | BROWSER_MAPPING ... external_browser_id=66140 manager_instance_id=1 .... |
+| 20:09:48.513Z | CEF callback | OnBeforeBrowse manager_instance_id=1 cef_browser_id=1 url=<exact test URL> (real CEF callback; emitted before ticket-commit log line). |
+| 20:09:48.522Z | host | TICKET_OWNERSHIP_COMMIT ... client_corr_ticket=2 router_ticket=1 external_browser_id=66140 manager_instance_id=1 cef_browser_id=1 provenance=external_agent_correlation. |
+| 20:09:48.523Z | host | NAVIGATION_ACCEPTED + CEF_DISPATCH path=immediate_ui_dispatch same correlated IDs. |
+| 20:09:48.509Z | endpoint | SERVED ts=... method=GET url=<exact test URL> status=200 test_id=l2-preflight-20261227-9f3c7a1e request_count=1 handled_count=1. |
+| 20:09:48.693Z | CEF callback | OnLoadStart RESOLVED session=541961731525330759 ticket=2 router_ticket=1 external=66140 manager=1 cef_browser=1 url=<exact test URL>. |
+| 20:09:48.714Z | CEF callback | OnLoadEnd RESOLVED same IDs url=<exact test URL> http_status=200. |
+| 20:10:04.499Z | host | host exited exit_code=0 (clean shutdown). |
+| 20:11:05.278Z | agent | agent exited exit_code=0. |
+
+### Acceptance-criteria assessment
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| Genuine x64 IE path/signature/Authenticode | PASS | canonical path + WinVerifyTrust valid Microsoft signer + GENUINE_IE_VERIFIED checks=canonical_path,native_x64,pe_x64,authenticode_microsoft,hwnd_pid |
+| Genuine IE process/HWND/PID consistency | PASS | IE PID 5344, HWND 66140, same in discovery/attach/BeforeNavigate2 |
+| Real IE BeforeNavigate2 (DWebBrowserEvents2) | PASS | seq=2 for exact test URL + EVENT_ADVISE_SUCCESS cookie=4 |
+| Authenticated IPC session | PASS | session_id=541961731525330759, session ready/authenticated |
+| Client correlation ticket | PASS | ticket=2 sent by agent and validated/committed by host |
+| Host-owned router ticket | PASS | router_ticket=1 committed/accepted/dispatched with provenance=external_agent_correlation |
+| External browser ID -> actual CEF browser ID mapping | PASS | external_browser_id=66140 -> manager_instance_id=1 cef_browser_id=1 |
+| Real CEF OnBeforeBrowse for test URL | PASS | real CEF callback logged for exact URL, manager_instance_id=1 cef_browser_id=1 (same browser; callback emitted before ticket-commit log line, but same navigation proven by correlated commit/dispatch/load callbacks) |
+| Real CEF OnLoadStart for test URL | PASS | RESOLVED callback with full correlated IDs and exact URL |
+| Real CEF OnLoadEnd for test URL with HTTP 200 / success evidence | PASS | RESOLVED callback with full correlated IDs, exact URL, http_status=200; endpoint log confirms SERVED method=GET ... status=200 request_count=1 for same URL |
+| CEF sandbox ON / no --no-sandbox | PASS | sandbox=on/1, no --no-sandbox |
+| No security invariant weakening | PASS | no policy/registry/UAC/PM/EPM/injection/unauthenticated IPC/fake callbacks/continue-on-error/force-terminate-to-hide-failure |
+| Clean shutdown | PASS | host exit 0 clean=1; agent exit 0; endpoint stopped by harness after evidence window (no self-exit on first request) |
+
+### Remaining limitation (non-blocking)
+
+- Workflow summary check in run 52164196989 reported cef_on_before_browse=False because it required correlation=RESOLVED on the OnBeforeBrowse line; the real callback was present but emitted before ticket-commit log. Evidence-check fix committed as 1a68fbd (post-run). The artifact itself contains the real OnBeforeBrowse callback.
+- Standard-user support remains NOT PROVEN (runner context was admin).
+
+### Verdict
+
+**LEVEL 2 PASS** - Direct artifact evidence proves the complete authorized single-navigation chain: genuine x64 Microsoft-signed Internet Explorer (verified path/AuthentiCode/HWND/PID) -> real DWebBrowserEvents2 BeforeNavigate2 (seq=2, exact URL) -> authenticated Phase75C IPC session (541961731525330759) + client correlation ticket (2) -> host-owned router ticket (1, external_agent_correlation, ownership validated) -> external browser 66140 mapped to actual CEF browser (manager 1 / cef_browser 1) -> real CEF OnBeforeBrowse/OnLoadStart/OnLoadEnd for the exact test URL with HTTP 200, in sandboxed CEF 156 host, with controlled loopback GET 200 served and clean host/agent shutdown.

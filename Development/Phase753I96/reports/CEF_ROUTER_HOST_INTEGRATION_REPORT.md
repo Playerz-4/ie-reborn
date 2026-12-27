@@ -186,3 +186,11 @@
 - Authorized run 52161478199 (phase75-ie-integration, 37a884d42a96f1b6c086609d948b46d047d37d0a, windows-2022) produced direct runtime evidence for: genuine x64 Microsoft-signed IE attach + BeforeNavigate2(seq=1) -> authenticated IPC session (3787081877207132394) + client_corr_ticket=1 -> host-owned router_ticket=1 (provenance=external_agent_correlation) -> external_browser_id=66130 mapped to manager_instance_id=1/cef_browser_id=1 -> CEF_DISPATCH + real OnBeforeBrowse for exact test URL -> loopback server logged HTTP 200 served (request_count=1). CEF reported OnLoadError ERR_CONNECTION_REFUSED/-102 and OnLoadEnd http_status=0 (no OnLoadStart/OnLoadEnd HTTP 200 callback). Host/agent shutdown clean (exit 0).
 - Evidence artifact: level2-genuine-ie-to-cef-evidence on run 52161478199. Detailed acceptance matrix: Development/Phase753I96/reports/LEVEL2_GENUINE_IE_CEF_RUNTIME_REPORT.md section 11.
 - Verdict: **LEVEL 2 PARTIAL** (chain proven through real CEF OnBeforeBrowse + loopback 200 served; strict CEF load-success callback criterion not met).
+
+---
+
+## Factual cross-reference (Level 2 endpoint-fix rerun, 2026-12-27)
+
+- Run 52164196989 (phase75-ie-integration, 73c81d6, windows-2022) passed after endpoint lifecycle fix. Direct artifact evidence shows complete chain: genuine x64 Microsoft-signed IE (pid 5344 hwnd 66140) -> EVENT_ADVISE_SUCCESS + BeforeNavigate2 seq=2 exact URL -> authenticated IPC session 541961731525330759 + client_corr_ticket=2 -> host-owned router_ticket=1 (external_agent_correlation) -> external_browser_id=66140 mapped to manager_instance_id=1/cef_browser_id=1 -> CEF_DISPATCH -> real OnBeforeBrowse/OnLoadStart/OnLoadEnd (http_status=200) for exact test URL; loopback served GET 200 request_count=1. Host/agent clean exit 0.
+- Root cause fixed: loopback endpoint no longer stops after first request (MaxRequests safety cap; harness-controlled shutdown).
+- Detailed report: Development/Phase753I96/reports/LEVEL2_GENUINE_IE_CEF_RUNTIME_REPORT.md section 12. Verdict: **LEVEL 2 PASS**.
