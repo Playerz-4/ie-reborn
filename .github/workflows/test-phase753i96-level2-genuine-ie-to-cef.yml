@@ -1,0 +1,373 @@
+name: Phase 7.5.3I.9.6 Level 2 genuine IE to real CEF host (gated)
+
+# Scoped experiment: one genuine x64 iexplore.exe, one Integration Agent, one
+# authenticated IPC session, one real Phase75CHost.exe (CEF 156, sandbox ON),
+# one loopback endpoint, one Navigate2 call, one end-to-end trace.
+# No registry/policy/Defender/UAC/PM/EPM changes, no injection/hooks/BHO,
+# no --no-sandbox, no force-terminate to conceal shutdown failure.
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Type YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT to run the scoped experiment. Anything else = build only."
+        required: true
+        default: "NO"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build x64 CEF host + agent (CEF 156 SHA256 gate)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download and verify approved CEF 156 x64 binary distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_windows64.tar.xz'
+          $archive = Join-Path $env:RUNNER_TEMP 'cef-windows64.tar.xz'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 900
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          if ($hash -ne 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE') {
+            throw "CEF archive SHA256 mismatch: expected F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE, got $hash"
+          }
+          New-Item -ItemType Directory -Force -Path build\cef | Out-Null
+          tar -xJf $archive -C build\cef
+          if ($LASTEXITCODE -ne 0) { throw "CEF extraction failed with exit code $LASTEXITCODE" }
+          $root = 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
+          $version = Get-Content (Join-Path $root 'include\cef_version.h') -Raw
+          foreach ($pair in @(
+            @{Name='CEF_VERSION_MAJOR'; Value='156'},
+            @{Name='CEF_VERSION_MINOR'; Value='0'},
+            @{Name='CEF_VERSION_PATCH'; Value='35'},
+            @{Name='CHROME_VERSION_BUILD'; Value='8078'},
+            @{Name='CHROME_VERSION_PATCH'; Value='149'}
+          )) {
+            if ($version -notmatch "#define $($pair.Name)\s+$($pair.Value)\b") {
+              throw "CEF version mismatch: expected $($pair.Name)=$($pair.Value)"
+            }
+          }
+          $expectedBinaries = @{
+            'Release\libcef.dll'      = '967634A5B730671B6FB8C84E0AFA09E0A7ACA07C8514D28A7DCA01BAC849BA79'
+            'Release\bootstrap.exe'   = '27BD482A2FEEB8EBF785F496511B6AE0B0CE5461411F8DF5C37A504873EC9D7D'
+          }
+          foreach ($entry in $expectedBinaries.GetEnumerator()) {
+            $p = Join-Path $root $entry.Key
+            $h = (Get-FileHash -Path $p -Algorithm SHA256).Hash
+            if ($h -ne $entry.Value) { throw "Approved CEF binary hash mismatch for $($entry.Key): expected $($entry.Value), got $h" }
+          }
+          "CEF_156_SHA256_GATE=PASS" | Set-Content build\cef-hash-gate.txt
+
+      - name: Configure and build Phase75CHost x64 (sandbox ON)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $root = (Resolve-Path 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64').Path
+          cmake -S Development\Phase75C -B build\phase75c-x64 -A x64 "-DCEF_ROOT=$root" 2>&1 | Tee-Object -FilePath build\phase75c-configure.log
+          if ($LASTEXITCODE -ne 0) { throw "Phase75C CMake configure failed: $LASTEXITCODE" }
+          cmake --build build\phase75c-x64 --config Release --target Phase75CHost --parallel 2>&1 | Tee-Object -FilePath build\phase75c-build.log
+          if ($LASTEXITCODE -ne 0) { throw "Phase75CHost build failed: $LASTEXITCODE" }
+
+      - name: Configure and build Phase753I95 Integration Agent x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cmake -S Development\Phase753I95 -B build\i95-x64 -A x64 2>&1 | Tee-Object -FilePath build\i95-configure.log
+          if ($LASTEXITCODE -ne 0) { throw "Phase753I95 CMake configure failed: $LASTEXITCODE" }
+          cmake --build build\i95-x64 --config Release --target RebornIeIntegrationAgentI95 --parallel 2>&1 | Tee-Object -FilePath build\i95-build.log
+          if ($LASTEXITCODE -ne 0) { throw "Agent build failed: $LASTEXITCODE" }
+
+      - name: Hash primary artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(
+            'build\phase75c-x64\Release\Phase75CHost.exe',
+            'build\phase75c-x64\Release\Phase75CHost.dll',
+            'build\phase75c-x64\Release\libcef.dll',
+            'build\phase75c-x64\Release\bootstrap.exe',
+            'build\i95-x64\Release\RebornIeIntegrationAgentI95.exe'
+          )
+          $rows = foreach ($f in $files) {
+            if (-not (Test-Path $f)) { throw "Missing required artifact: $f" }
+            [pscustomobject]@{ file = $f; sha256 = (Get-FileHash $f -Algorithm SHA256).Hash; size = (Get-Item $f).Length }
+          }
+          $rows | Format-Table -AutoSize | Out-String | Tee-Object -FilePath build\level2-build-hashes.txt
+          if ((Get-FileHash 'build\phase75c-x64\Release\Phase75CHost.exe' -Algorithm SHA256).Hash -ne '27BD482A2FEEB8EBF785F496511B6AE0B0CE5461411F8DF5C37A504873EC9D7D') {
+            throw 'Phase75CHost.exe is not the approved CEF bootstrap.exe'
+          }
+          if ((Get-FileHash 'build\phase75c-x64\Release\libcef.dll' -Algorithm SHA256).Hash -ne '967634A5B730671B6FB8C84E0AFA09E0A7ACA07C8514D28A7DCA01BAC849BA79') {
+            throw 'libcef.dll hash mismatch'
+          }
+
+      - name: Upload x64 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: level2-x64-build
+          path: |
+            build/phase75c-x64/Release/
+            build/i95-x64/Release/RebornIeIntegrationAgentI95.exe
+            build/cef-hash-gate.txt
+            build/level2-build-hashes.txt
+            build/*.log
+
+  runtime:
+    name: Scoped genuine IE -> real CEF host experiment (explicit authorization required)
+    needs: build
+    runs-on: windows-2022
+    if: ${{ github.event.inputs.authorization == 'YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT' }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download x64 build
+        uses: actions/download-artifact@v4
+        with:
+          name: level2-x64-build
+          path: build
+
+      - name: Scoped single-navigation experiment
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $artifact = Join-Path (Get-Location) 'artifact'
+          New-Item -ItemType Directory -Force -Path $artifact | Out-Null
+          $timeline = Join-Path $artifact 'timeline.txt'
+          function Log([string]$line) {
+            $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            Add-Content -LiteralPath $timeline -Value "$stamp $line"
+            Write-Host "$stamp $line"
+          }
+          function Wait-FilePattern([string]$path, [string]$pattern, [int]$timeoutSec) {
+            $deadline = (Get-Date).AddSeconds($timeoutSec)
+            while ((Get-Date) -lt $deadline) {
+              if (Test-Path -LiteralPath $path) {
+                $m = Select-String -LiteralPath $path -Pattern $pattern -SimpleMatch -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($m) { return $m.Line }
+              }
+              Start-Sleep -Milliseconds 500
+            }
+            return $null
+          }
+
+          $testId = 'l2-preflight-20261227-9f3c7a1e'
+          $testUrl = "http://127.0.0.1:31337/phase753-level2/$testId"
+          $hostExe = (Resolve-Path 'build\phase75c-x64\Release\Phase75CHost.exe').Path
+          $agentExe = (Resolve-Path 'build\i95-x64\Release\RebornIeIntegrationAgentI95.exe').Path
+          $ie64 = Join-Path $env:ProgramFiles 'Internet Explorer\iexplore.exe'
+          $bootstrap = Join-Path $env:LOCALAPPDATA 'IE-Reborn\ipc_bootstrap.json'
+          $servedLog = Join-Path $artifact 'level2-loopback-served.log'
+          $hostOut = Join-Path $artifact 'host.log'
+          $hostErr = Join-Path $artifact 'host.err.log'
+          $agentLog = Join-Path $artifact 'agent.log'
+
+          Log "start=1 branch=phase75-ie-integration test_id=$testId url=$testUrl"
+          Log "host_exe=$hostExe"
+          Log "agent_exe=$agentExe"
+          Log "ie_exe=$ie64"
+          Get-FileHash $hostExe,$agentExe,(Join-Path (Split-Path $hostExe) 'libcef.dll'),$ie64 -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-String | Set-Content (Join-Path $artifact 'hashes.txt')
+
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $pr = New-Object Security.Principal.WindowsPrincipal($id)
+          $isAdmin = $pr.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          Log "runner_identity=$($id.Name) admin=$isAdmin standard_user_verification=$(-not $isAdmin)"
+          $sig = Get-AuthenticodeSignature -FilePath $ie64
+          Log "ie_authenticode_status=$($sig.Status) signer=$($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') {
+            Log 'ABORT_REASON=ie_authenticode_invalid'
+            throw 'Genuine IE Authenticode verification failed'
+          }
+
+          # 1. Loopback endpoint (single request expected, 200 OK).
+          $endpointScript = (Resolve-Path 'Development\Phase753I96\scripts\Start-Level2LoopbackEndpoint.ps1').Path
+          $endpointProc = Start-Process -FilePath 'powershell.exe' `
+            -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$endpointScript,'-TestId',$testId,'-Port','31337','-EvidenceFile',$servedLog,'-MaxRequests','1') `
+            -PassThru -RedirectStandardOutput (Join-Path $artifact 'endpoint.log') -RedirectStandardError (Join-Path $artifact 'endpoint.err.log')
+          $ready = Wait-FilePattern (Join-Path $artifact 'endpoint.log') 'LEVEL2_LOOPBACK_READY' 20
+          $listening = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 31337 -State Listen -ErrorAction SilentlyContinue).Count -gt 0
+          Log "loopback_pid=$($endpointProc.Id) ready=$([bool]$ready) listening=$listening"
+          if (-not $ready -or -not $listening) { Log 'ABORT_REASON=loopback_not_ready'; throw 'Loopback endpoint did not become ready' }
+
+          # 2. Real Phase75CHost.exe (CEF 156, sandbox ON, IPC enabled).
+          Remove-Item -LiteralPath $bootstrap -Force -ErrorAction SilentlyContinue
+          $hostProc = Start-Process -FilePath $hostExe -ArgumentList @('--bootstrap',$bootstrap) `
+            -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
+          Log "host_pid=$($hostProc.Id)"
+          $hostReady = Wait-FilePattern $hostErr '[PHASE75C_DIAG] HOST_READY' 60
+          $bootstrapOk = Test-Path -LiteralPath $bootstrap
+          Log "host_ready=$([bool]$hostReady) bootstrap_present=$bootstrapOk"
+          if (-not $hostReady -or -not $bootstrapOk) { Log 'ABORT_REASON=host_not_ready'; throw 'Phase75CHost.exe did not reach ready state' }
+          Log $hostReady
+
+          # 3. Integration Agent (x64, STA COM, B2 exact-path + Authenticode gate).
+          $agentProc = Start-Process -FilePath $agentExe `
+            -ArgumentList @('--bootstrap',$bootstrap,'--log',$agentLog,'--duration-ms','90000','--scan-ms','1000') `
+            -PassThru -RedirectStandardOutput (Join-Path $artifact 'agent.out.log') -RedirectStandardError (Join-Path $artifact 'agent.err.log')
+          Log "agent_pid=$($agentProc.Id)"
+          $auth = Wait-FilePattern $agentLog 'IPC_SESSION_READY' 30
+          Log "agent_authenticated_session=$([bool]$auth)"
+          if (-not $auth) { Log 'ABORT_REASON=agent_ipc_not_ready'; throw 'Agent did not establish authenticated IPC session' }
+          Log $auth
+
+          # 4. One genuine x64 IE instance (about:blank does not emit BeforeNavigate2).
+          $ieProc = Start-Process -FilePath $ie64 -PassThru
+          Log "ie_pid=$($ieProc.Id) ie_path=$($ieProc.Path)"
+          if ($ieProc.Path -ne $ie64 -or $ieProc.Id -eq 0) { Log 'ABORT_REASON=ie_path_mismatch'; throw 'Launched IE image path mismatch' }
+          $advise = Wait-FilePattern $agentLog 'EVENT_ADVISE_SUCCESS' 45
+          $verified = Wait-FilePattern $agentLog 'GENUINE_IE_VERIFIED' 45
+          Log "agent_advise_success=$([bool]$advise) agent_genuine_ie_verified=$([bool]$verified)"
+          if (-not $advise -or -not $verified) { Log 'ABORT_REASON=no_advise_or_identity_gate'; throw 'Agent did not advise the genuine IE window' }
+          Log $advise
+          Log $verified
+          try { $shell = New-Object -ComObject Shell.Application; @($shell.Windows()) | ForEach-Object { try { Log "shellwindow_fullName=$($_.FullName) hwnd=$($_.HWND) url=$($_.LocationURL)" } catch {} } } catch {}
+
+          # 5. EXACTLY ONE genuine IWebBrowser2::Navigate2 (no retry, no direct LoadURL, no manual IPC).
+          $navDone = $false
+          try {
+            $shell = New-Object -ComObject Shell.Application
+            foreach ($w in @($shell.Windows())) {
+              $fn = ''; try { $fn = [string]$w.FullName } catch { continue }
+              if ($fn -match 'iexplore\.exe') {
+                $w.Navigate2($testUrl)
+                Log "single_navigate2=sent url=$testUrl shellwindow_hwnd=$($w.HWND)"
+                $navDone = $true
+                break
+              }
+            }
+          } catch { Log "single_navigate2=error err=$($_.Exception.Message)" }
+          if (-not $navDone) { Log 'ABORT_REASON=navigate2_not_sent'; throw 'Could not issue the single Navigate2 call' }
+
+          # 6. Wait for correlated CEF OnLoadEnd HTTP 200 + loopback SERVED.
+          $deadline = (Get-Date).AddSeconds(60)
+          $cef200 = $null; $served = $null
+          while ((Get-Date) -lt $deadline) {
+            if (-not $cef200 -and (Test-Path $hostOut)) {
+              $cef200 = Select-String -LiteralPath $hostOut -Pattern 'phase=cef_callback event=OnLoadEnd' -SimpleMatch -ErrorAction SilentlyContinue |
+                Where-Object { $_.Line -match 'http_status=200' -and $_.Line -match [regex]::Escape($testUrl) } |
+                Select-Object -First 1
+              if ($cef200) { $cef200 = $cef200.Line }
+            }
+            if (-not $served -and (Test-Path $servedLog)) {
+              $served = Select-String -LiteralPath $servedLog -Pattern "SERVED " -SimpleMatch -ErrorAction SilentlyContinue |
+                Where-Object { $_.Line -match [regex]::Escape($testUrl) } | Select-Object -First 1
+              if ($served) { $served = $served.Line }
+            }
+            if ($cef200 -and $served) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          Log "cef_onloadend_http200=$([bool]$cef200)"
+          if ($cef200) { Log $cef200 }
+          Log "loopback_served=$([bool]$served)"
+          if ($served) { Log $served }
+
+          # 7. Controlled graceful cleanup (no force-terminate to hide shutdown failure).
+          try { $ieProc.Refresh(); if (-not $ieProc.HasExited) { $null = $ieProc.CloseMainWindow(); Log 'ie_close_requested=WM_CLOSE' } } catch {}
+          try { if (-not $ieProc.HasExited) { $null = $ieProc.WaitForExit(15000) } } catch {}
+          try { $ieProc.Refresh(); Log "ie_exited=$($ieProc.HasExited) exit_code=$($ieProc.ExitCode)" } catch {}
+
+          try { if (-not $hostProc.HasExited) { $null = $hostProc.CloseMainWindow(); Log 'host_close_requested=WM_CLOSE' } } catch {}
+          try { if (-not $hostProc.HasExited) { $null = $hostProc.WaitForExit(25000) } } catch {}
+          try { $hostProc.Refresh(); Log "host_exited=$($hostProc.HasExited) exit_code=$($hostProc.ExitCode)" } catch {}
+
+          # Agent exits on its own --duration-ms budget; wait for natural exit.
+          try { if (-not $agentProc.HasExited) { $null = $agentProc.WaitForExit(90000) } } catch {}
+          try { $agentProc.Refresh(); Log "agent_exited=$($agentProc.HasExited) exit_code=$($agentProc.ExitCode)" } catch {}
+
+          try { if (-not $endpointProc.HasExited) { $null = $endpointProc.WaitForExit(10000) } } catch {}
+          try { $endpointProc.Refresh(); Log "endpoint_exited=$($endpointProc.HasExited) exit_code=$($endpointProc.ExitCode)" } catch {}
+          Log "end=1"
+
+      - name: Evaluate direct evidence and upload
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $artifact = Join-Path (Get-Location) 'artifact'
+          $hostLog = Join-Path $artifact 'host.log'
+          $hostErr = Join-Path $artifact 'host.err.log'
+          $agentLog = Join-Path $artifact 'agent.log'
+          $servedLog = Join-Path $artifact 'level2-loopback-served.log'
+          $testId = 'l2-preflight-20261227-9f3c7a1e'
+          $testUrl = "http://127.0.0.1:31337/phase753-level2/$testId"
+          $summary = Join-Path $artifact 'level2_evidence_summary.txt'
+
+          $h = if (Test-Path $hostLog) { Get-Content $hostLog -Raw } else { '' }
+          $he = if (Test-Path $hostErr) { Get-Content $hostErr -Raw } else { '' }
+          $a = if (Test-Path $agentLog) { Get-Content $agentLog -Raw } else { '' }
+          $s = if (Test-Path $servedLog) { Get-Content $servedLog -Raw } else { '' }
+          $t = if (Test-Path (Join-Path $artifact 'timeline.txt')) { Get-Content (Join-Path $artifact 'timeline.txt') -Raw } else { '' }
+
+          $navEvent = [regex]::Match($a, 'NAVIGATION_EVENT_RECEIVED seq=(\d+) type=BeforeNavigate2 url="' + [regex]::Escape($testUrl) + '"')
+          $seq = if ($navEvent.Success) { $navEvent.Groups[1].Value } else { '' }
+          $ipcSend = $seq -ne '' -and $a -match ('IPC_MESSAGE_SEND type=NavigationRequest browser=\d+ ticket=' + [regex]::Escape($seq))
+          $ipcAck  = $seq -ne '' -and $a -match ('IPC_MESSAGE_ACKNOWLEDGED type=.* ticket=' + [regex]::Escape($seq))
+          $sessionLine = [regex]::Match($h, 'phase=host event=SESSION_OPENED[^\r\n]*')
+          $sessionId = if ($sessionLine.Success -and $sessionLine.Value -match 'session_id=(\d+)') { $Matches[1] } else { '' }
+          $hostLines = @($h -split "`n" | Where-Object { $_ -like '*[LEVEL2_EVIDENCE]*' })
+          $corrLine = $hostLines | Where-Object { $_ -match 'event=NAVIGATION_ACCEPTED' -and $_ -match [regex]::Escape($testUrl) } | Select-Object -First 1
+          $routerTicket = if ($corrLine -and $corrLine -match 'router_ticket=(\d+)') { $Matches[1] } else { '' }
+          $cefId = if ($corrLine -and $corrLine -match 'cef_browser_id=(\d+)') { $Matches[1] } else { '' }
+          $extId = if ($corrLine -and $corrLine -match 'external_browser_id=(\d+)') { $Matches[1] } else { '' }
+
+          function HasCorrelated([string]$eventName) {
+            if (-not $corrLine -or -not $routerTicket) { return $false }
+            $needle = 'phase=cef_callback event=' + $eventName
+            foreach ($line in $hostLines) {
+              if ($line -like "*$needle*" -and $line -like "*router_ticket=$routerTicket*" -and
+                  $line -like "*client_corr_ticket=$seq*" -and $line -like "*cef_browser_id=$cefId*" -and
+                  (($line -match 'http_status=200') -or $eventName -ne 'OnLoadEnd')) {
+                return $true
+              }
+            }
+            return $false
+          }
+          $checks = [ordered]@{
+            'genuine_ie_path_and_authenticode' = ($t -match 'ie_authenticode_status=Valid') -and ($a -match 'GENUINE_IE_VERIFIED')
+            'event_advise_success'             = $a -match 'EVENT_ADVISE_SUCCESS'
+            'before_navigate2_seq'             = $navEvent.Success
+            'authenticated_session_id'         = $sessionId -ne '' -and $a -match ('IPC_SESSION_READY session_id=' + [regex]::Escape($sessionId))
+            'client_correlation_ticket'        = $ipcSend -and $ipcAck
+            'host_owned_router_ticket'         = $routerTicket -ne '' -and ($hostLines | Where-Object { $_ -like '*event=TICKET_OWNERSHIP_COMMIT*' -and $_ -like "*router_ticket=$routerTicket*" }).Count -gt 0
+            'external_to_cef_browser_mapping'  = $extId -ne '' -and $cefId -ne '' -and ($hostLines | Where-Object { $_ -like '*event=BROWSER_MAPPING*' -and $_ -like "*external_browser_id=$extId*" -and $_ -like "*manager_instance_id=$cefId*" }).Count -gt 0
+            'cef_dispatch'                     = ($hostLines | Where-Object { $_ -like '*event=CEF_DISPATCH*' -and $_ -like "*router_ticket=$routerTicket*" }).Count -gt 0
+            'cef_on_before_browse'             = HasCorrelated 'OnBeforeBrowse'
+            'cef_on_load_start'                = HasCorrelated 'OnLoadStart'
+            'cef_on_load_end_http_200'         = HasCorrelated 'OnLoadEnd'
+            'loopback_served_200'              = $s -match ('SERVED .*url=' + [regex]::Escape($testUrl) + ' status=200')
+            'host_clean_shutdown'              = $he -match 'SHUTDOWN_END clean=1'
+            'cef_sandbox_on'                   = $t -match 'host_ready=True' -and $h -match 'event=HOST_READY.*sandbox=1'
+            'no_secrets_in_logs'               = ($h + $a + $t) -notmatch 'protected_key|session_key='
+          }
+          "test_id=$testId" | Set-Content $summary
+          "test_url=$testUrl" | Add-Content $summary
+          "before_navigate2_seq=$seq" | Add-Content $summary
+          "session_id=$sessionId" | Add-Content $summary
+          "router_ticket=$routerTicket" | Add-Content $summary
+          "external_browser_id=$extId" | Add-Content $summary
+          "cef_browser_id=$cefId" | Add-Content $summary
+          foreach ($k in $checks.Keys) { "$k=$($checks[$k])" | Add-Content $summary }
+          $all = ($checks.Values | Where-Object { -not $_ }).Count -eq 0
+          "ALL_DIRECT_EVIDENCE_CHECKS=$all" | Add-Content $summary
+          Get-Content $summary
+          if ($checks['cef_sandbox_on'] -ne $true -or $checks['no_secrets_in_logs'] -ne $true) {
+            throw 'Security invariant check failed; see evidence summary'
+          }
+
+      - name: Upload Level 2 experiment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: level2-genuine-ie-to-cef-evidence
+          path: artifact
+          if-no-files-found: warn
