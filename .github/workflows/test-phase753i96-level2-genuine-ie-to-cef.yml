@@ -1,4 +1,4 @@
-name: Phase 7.5.3I.9.6 Level 2 genuine IE to real CEF host (gated)
+﻿name: Phase 7.5.3I.9.6 Level 2 genuine IE to real CEF host (gated)
 
 # Scoped experiment: one genuine x64 iexplore.exe, one Integration Agent, one
 # authenticated IPC session, one real Phase75CHost.exe (CEF 156, sandbox ON),
@@ -25,31 +25,35 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Restore verified CEF 156 x64 archive cache
+        id: cache-cef
+        uses: actions/cache/restore@v4
+        with:
+          path: build/cef-cache
+          key: cef-156.0.35-gee5e2fa-chromium-156.0.8078.149-windows64-F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE-v1
+
       - name: Download and verify approved CEF 156 x64 binary distribution
         shell: pwsh
         timeout-minutes: 20
         run: |
           $ErrorActionPreference = 'Stop'
           $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_windows64.tar.xz'
-          $archive = Join-Path $env:RUNNER_TEMP 'cef-windows64.tar.xz'
-          $downloaded = $false
-          for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
-            try {
-              if (Test-Path $archive) { Remove-Item -Force $archive -ErrorAction SilentlyContinue }
-              $ProgressPreference = 'SilentlyContinue'
-              Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 600
-              $downloaded = $true
-            } catch {
-              Write-Host "CEF download attempt $attempt failed: $($_.Exception.Message)"
-              Start-Sleep -Seconds 10
-            }
+          $archive = Join-Path (Get-Location) 'build\cef-cache\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64.tar.xz'
+          $expected = 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE'
+          New-Item -ItemType Directory -Force -Path (Split-Path $archive) | Out-Null
+          if ('${{ steps.cache-cef.outputs.cache-hit }}' -eq 'true') {
+            Write-Host "CEF_DOWNLOAD_DIAG phase=cache outcome=restore_hit key=cef-156.0.35-windows64"
+          } else {
+            Write-Host "CEF_DOWNLOAD_DIAG phase=cache outcome=miss"
           }
-          if (-not $downloaded) { throw 'CEF 156 download failed after 3 attempts' }
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Download-Cef156.ps1 -Url $url -ArchivePath $archive -ExpectedSha256 $expected -MaxAttempts 4 -TimeoutSec 900
+          if ($LASTEXITCODE -ne 0) { throw "CEF download/verify failed with exit code $LASTEXITCODE" }
           $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
-          if ($hash -ne 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE') {
-            throw "CEF archive SHA256 mismatch: expected F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE, got $hash"
-          }
+          if ($hash -ne $expected) { throw "CEF archive SHA256 mismatch after verify: expected $expected, got $hash" }
           New-Item -ItemType Directory -Force -Path build\cef | Out-Null
+          if (Test-Path 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64') {
+            Remove-Item -Recurse -Force 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
+          }
           tar -xJf $archive -C build\cef
           if ($LASTEXITCODE -ne 0) { throw "CEF extraction failed with exit code $LASTEXITCODE" }
           $root = 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
@@ -74,7 +78,14 @@ jobs:
             $h = (Get-FileHash -Path $p -Algorithm SHA256).Hash
             if ($h -ne $entry.Value) { throw "Approved CEF binary hash mismatch for $($entry.Key): expected $($entry.Value), got $h" }
           }
-          "CEF_156_SHA256_GATE=PASS" | Set-Content build\cef-hash-gate.txt
+          "CEF_156_SHA256_GATE=PASS archive_sha256=$hash" | Tee-Object -FilePath build\cef-hash-gate.txt
+
+      - name: Save verified CEF 156 x64 archive cache
+        if: steps.cache-cef.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/cef-cache
+          key: cef-156.0.35-gee5e2fa-chromium-156.0.8078.149-windows64-F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE-v1
 
       - name: Configure and build Phase75CHost x64 (sandbox ON)
         shell: pwsh
