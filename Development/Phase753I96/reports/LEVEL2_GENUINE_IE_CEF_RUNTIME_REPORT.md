@@ -109,3 +109,64 @@ Preserved/confirmed in code: authenticated named-pipe IPC with DPAPI-protected b
 
 Requesting separate explicit authorization before any runtime action:
 `YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT`
+
+---
+
+# Phase 7.5.3 I.9.6 — Level 2 Authorized Experiment Attempt (BLOCKED by CEF download timeout)
+
+## 9. Experiment execution status (2026-12-27)
+
+- **Date/environment (attempted):** 2026-12-27, GitHub Actions windows-2022 x64 runner (phase75-ie-integration workflow_dispatch).
+- **Authorization:** YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT (granted by user; no re-request).
+- **Branch:** phase75-ie-integration
+- **HEAD at final attempt:** c35e708445863b6abc8e465b98a5dd7540201fb4
+- **Preflight commit (preserved):** 929a992befe3f693e1724c7894fef88aa01b5d33
+- **Prior verified CEF baseline CI:** 52090246901 (success, d05458f146bca3fa83db31bd9f743d6fef87f0f4)
+
+### Code changes applied (B1/B2/B3)
+
+- 9b6d94c9a21945902148215faa77f27e04d48949 — B1/B2/B3: durable CEF callback diagnostics (Phase73E/src/browser/CefBrowserClient.*, CefBrowserDiagnostics.*), host [LEVEL2_EVIDENCE] correlation (Phase75C/src/runtime/Level2Evidence.*, RebornCefHostRuntime.cpp, Phase75CHostMain.cpp), B2 genuine-IE identity gate (Phase753I95/src/RebornIeIntegrationAgentI95.cpp: exact canonical path, native x64, x64 PE, WinVerifyTrust/Microsoft signer, SHA256, HWND-root-PID check; refuse/no-advise on failure), gated Level 2 workflow (Development/Phase753I96/workflows/level2-genuine-ie-to-cef-runtime.yml).
+- dd9bada28052e55116879b1d30c585f9dc06b015 — registered .github/workflows/test-phase753i96-level2-genuine-ie-to-cef.yml for dispatch.
+- 2e818172169318f5aa87a4cd23fd3023aa380216 — fixed CEF 156 CefFrame::GetIdentifier() string type and missing Win32 header in Level2Evidence.
+- 1dc9d5eaf3008e43343745e7378f1251f0d07f2d — fixed host readiness diagnostic to use Runtime::InitialBrowserId().
+- 8850673c381cc25a70d58dc7184b4b8ed4c91b24 — hardened CEF download retry.
+- 8cb5db88f8882f271bcb6b77c8e3589c5b1a3c63 — fixed harness bootstrap path to %LOCALAPPDATA%\IE-Reborn\ipc_bootstrap_v1.bin (matches host default), tightened evidence ownership checks (session/client ticket/router ticket/external browser ID/manager instance ID/CEF browser ID/URL), fixed loopback single-request counting.
+- 294a9474d7cc573339fedd0c8add6dc9218b33ca — resumable curl download attempt.
+- 3aae02a6d10f0b6483a4c10013f819897886a624 — linked wintrust for I.9.5 agent Authenticode verification.
+- 4761311f3244c46a9cf5e285097e04c01c077e3f, 3c0c413f112809cfce1e20652f24fc0fb76a766f, c35e708445863b6abc8e465b98a5dd7540201fb4 — harness download hardening/timeout bounds (no routing/security semantics changes).
+
+### Build / verification evidence
+
+- **Phase75C CEF host build+tests (x64+x86, CEF 156 SHA256 gate):** 52107907330 — **SUCCESS** (head 1dc9d5eaf3008e43343745e7378f1251f0d07f2d, includes B1/B2/B3 C++). https://github.com/Playerz-4/ie-reborn/actions/runs/52107907330
+- **I.9.5 agent compile in gated Level 2 workflow:** not independently green in CI because all authorized Level 2 workflow runs were blocked before/during CEF download (see below). The wintrust link fix (3aae02a) was applied after identifying the omission; no runtime evidence was collected.
+
+### Authorized runtime experiment attempts (all blocked before experiment execution)
+
+| Run | Head | Result | Blocking point | URL |
+|---|---|---|---|---|
+| 52109847585 | 294a9474d7cc573339fedd0c8add6dc9218b33ca | cancelled (superseded) | canceled during CEF download before agent link fix would have been needed; no experiment executed | https://github.com/Playerz-4/ie-reborn/actions/runs/52109847585 |
+| 52110912892 | 3aae02a5c302fd1f09117104c299b423d250518c | cancelled (stuck) | CEF download step hung >2h with no logs available; canceled; no experiment executed | https://github.com/Playerz-4/ie-reborn/actions/runs/52110912892 |
+| 52132827467 | 4761311f3244c46a9cf5e285097e04c01c077e3f | failure | CEF download step timed out after 15 minutes; no experiment executed | https://github.com/Playerz-4/ie-reborn/actions/runs/52132827467 |
+| 52137831929 | 3c0c413f112809cfce1e20652f24fc0fb76a766f | failure | CEF download step timed out after 30 minutes; no experiment executed | https://github.com/Playerz-4/ie-reborn/actions/runs/52137831929 |
+| 52146679027 | c35e708445863b6abc8e465b98a5dd7540201fb4 | failure | CEF download step timed out after 20 minutes; no experiment executed | https://github.com/Playerz-4/ie-reborn/actions/runs/52146679027 |
+
+### Evidence collected
+
+- No genuine IE PID/HWND/navigation, no agent session/ticket, no host router ticket, no CEF browser ID, no CEF callback, and no loopback SERVED evidence were produced because the runtime job never started (build job blocked on CEF binary download).
+- Existing preflight artifacts remain valid: Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1, Development/Phase753I96/config/level2-test-config.json, this report preflight section.
+
+### Safety / invariant confirmation (for code changes made)
+
+- No --no-sandbox, no registry/policy/Defender/UAC/PM/EPM changes, no injection/hooks/BHO, no unauthenticated IPC, no fake callbacks, no continue-on-error added.
+- B2 identity gate refuses attach on non-matching path/signature; it does not bypass Windows security.
+- B1/B3 logging is diagnostic-only and does not log secrets/tokens/session keys.
+- IE-Reborn/Original/ untouched.
+- CEF 156.0.35+g119ea2e+chromium-156.0.8078.149 SHA256 gate retained in workflow.
+
+### Verdict
+
+**LEVEL 2 BLOCKED** — B1/B2/B3 code and gated harness were implemented and the Phase75C CEF x64/x86 build+tests passed (52107907330), but the authorized single-navigation runtime experiment could not be executed because the GitHub Actions runner repeatedly timed out downloading the approved CEF 156 x64 binary before the runtime job started. No direct end-to-end IE→CEF navigation evidence exists; Level 2 is not PASS/PARTIAL/NOT PROVEN by runtime evidence.
+
+### Required next step (same authorization already granted)
+
+Re-run 	est-phase753i96-level2-genuine-ie-to-cef.yml on phase75-ie-integration with uthorization=YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT from an environment/runner that can download the approved CEF 156 archive (or use a cached/pre-staged approved CEF artifact). No code changes required for B1/B2/B3 beyond this report.

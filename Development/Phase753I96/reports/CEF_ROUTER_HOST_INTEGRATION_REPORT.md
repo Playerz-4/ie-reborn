@@ -169,3 +169,12 @@
 - **Dispatch evidence (x86 and x64):** `browser_process_dispatch_ok=True`, `observed_type_arg_subprocess_marker=True`, `no_fork_storm_guard_trip=True`, `SUBPROCESS_DISPATCH_EVIDENCE=PASS` (now requires the observed real `--type` child marker).
 - **Artifacts (x86 and x64):** no `=MISSING` entries; `CRASH_DUMPS=NOT GENERATED`; `SHUTDOWN_LIFECYCLE_DIAG` present. All required logs/outcomes/diag/CEF log and binaries PRESENT.
 - **Classification remains PARTIAL.** Only standalone Phase75C CEF 156 host, authenticated IPC, runtime regression and real CEF child-process dispatch are proven on x86/x64. No genuine Internet Explorer-to-CEF runtime experiment (Level 2), Level 3, or standard-user claim; no I.9.5 authorization reuse; no security settings disabled; `IE-Reborn/Original/` untouched.
+
+## 2026-12-27 I.9.6 Level 2 experiment attempt (B1/B2/B3 implemented, runtime BLOCKED)
+
+- **Authorization (user-granted, exact):** YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT.
+- **Code (phase75-ie-integration):** B1 durable CEF callback diagnostics + host [LEVEL2_EVIDENCE] correlation (9b6d94c, fixes 2e81817/1dc9d5e/3aae02a), B2 genuine-IE identity gate (exact canonical C:\Program Files\Internet Explorer\iexplore.exe path, native x64, x64 PE, WinVerifyTrust Microsoft Authenticode, SHA256, HWND-root-PID check; refuse/no-advise on failure), B3 gated real-CEF harness (	est-phase753i96-level2-genuine-ie-to-cef.yml / Development/Phase753I96/workflows/level2-genuine-ie-to-cef-runtime.yml). Harness fixes only: 8850673, 8cb5db8, 294a947, 4761311, 3c0c413, c35e708.
+- **Build evidence:** Phase75C CEF host x64/x86 build+tests green on 1dc9d5e (includes B1/B2 C++): https://github.com/Playerz-4/ie-reborn/actions/runs/52107907330.
+- **Authorized runtime attempts (no experiment executed):** 52109847585 (canceled/superseded), 52110912892 (canceled, CEF download hung), 52132827467 (failed, CEF download timeout 15m), 52137831929 (failed, CEF download timeout 30m), 52146679027 (failed, CEF download timeout 20m, head c35e708). All blocked before runtime job start by CEF 156 x64 archive download timeout on windows-2022; no IE PID/HWND/session/ticket/CEF callback/HTTP evidence produced.
+- **Classification unchanged:** PARTIAL. No genuine IE→actual CEF runtime navigation proven. Level 3 / standard-user not claimed. No security invariants weakened; IE-Reborn/Original/ untouched.
+- **Evidence:** Development/Phase753I96/reports/LEVEL2_GENUINE_IE_CEF_RUNTIME_REPORT.md (preflight preserved + experiment-blocked section).
