@@ -50,11 +50,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "CEF download/verify failed with exit code $LASTEXITCODE" }
           $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
           if ($hash -ne $expected) { throw "CEF archive SHA256 mismatch after verify: expected $expected, got $hash" }
+          "CEF_DOWNLOAD_DIAG phase=verified outcome=ready archive_sha256=$hash size_bytes=$((Get-Item $archive).Length)"
+
+      - name: Save verified CEF 156 x64 archive cache
+        if: steps.cache-cef.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/cef-cache
+          key: cef-156.0.35-gee5e2fa-chromium-156.0.8078.149-windows64-F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE-v1
+
+      - name: Extract and verify approved CEF 156 x64 binary distribution
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path (Get-Location) 'build\cef-cache\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64.tar.xz'
+          $expected = 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE'
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          if ($hash -ne $expected) { throw "CEF archive SHA256 mismatch before extract: expected $expected, got $hash" }
           New-Item -ItemType Directory -Force -Path build\cef | Out-Null
           if (Test-Path 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64') {
             Remove-Item -Recurse -Force 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
           }
-          tar -xJf $archive -C build\cef
+          Write-Host "CEF_EXTRACT_DIAG phase=start archive=$archive"
+          & tar -xJf $archive -C build\cef
           if ($LASTEXITCODE -ne 0) { throw "CEF extraction failed with exit code $LASTEXITCODE" }
           $root = 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
           $version = Get-Content (Join-Path $root 'include\cef_version.h') -Raw
@@ -79,13 +98,7 @@ jobs:
             if ($h -ne $entry.Value) { throw "Approved CEF binary hash mismatch for $($entry.Key): expected $($entry.Value), got $h" }
           }
           "CEF_156_SHA256_GATE=PASS archive_sha256=$hash" | Tee-Object -FilePath build\cef-hash-gate.txt
-
-      - name: Save verified CEF 156 x64 archive cache
-        if: steps.cache-cef.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: build/cef-cache
-          key: cef-156.0.35-gee5e2fa-chromium-156.0.8078.149-windows64-F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE-v1
+          Write-Host "CEF_EXTRACT_DIAG phase=done root=$root"
 
       - name: Configure and build Phase75CHost x64 (sandbox ON)
         shell: pwsh
