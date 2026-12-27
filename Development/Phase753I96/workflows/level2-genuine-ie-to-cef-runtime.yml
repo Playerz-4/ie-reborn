@@ -73,8 +73,19 @@ jobs:
             Remove-Item -Recurse -Force 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
           }
           Write-Host "CEF_EXTRACT_DIAG phase=start archive=$archive"
-          & tar -xJf $archive -C build\cef
-          if ($LASTEXITCODE -ne 0) { throw "CEF extraction failed with exit code $LASTEXITCODE" }
+          $seven = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path $seven)) { $seven = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source }
+          if (-not $seven -or -not (Test-Path $seven)) { throw '7z.exe not found for CEF extraction' }
+          $tmpTarDir = Join-Path (Get-Location) 'build\cef-tmp'
+          if (Test-Path $tmpTarDir) { Remove-Item -Recurse -Force $tmpTarDir }
+          New-Item -ItemType Directory -Force -Path $tmpTarDir | Out-Null
+          & $seven x $archive -o"$tmpTarDir" -y | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z xz extraction failed with exit code $LASTEXITCODE" }
+          $tar = Get-ChildItem -LiteralPath $tmpTarDir -Filter *.tar | Select-Object -First 1
+          if (-not $tar) { throw 'No .tar produced from .tar.xz extraction' }
+          & $seven x $tar.FullName -o"build\cef" -y | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z tar extraction failed with exit code $LASTEXITCODE" }
+          Remove-Item -Recurse -Force $tmpTarDir -ErrorAction SilentlyContinue
           $root = 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
           $version = Get-Content (Join-Path $root 'include\cef_version.h') -Raw
           foreach ($pair in @(
