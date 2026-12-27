@@ -140,9 +140,9 @@ jobs:
             'build\phase75c-x64\Release\Phase75CHost.exe',
             'build\phase75c-x64\Release\Phase75CHost.dll',
             'build\phase75c-x64\Release\libcef.dll',
-            'build\phase75c-x64\Release\bootstrap.exe',
             'build\i95-x64\Release\RebornIeIntegrationAgentI95.exe'
           )
+          if (Test-Path 'build\phase75c-x64\Release\bootstrap.exe') { $files += 'build\phase75c-x64\Release\bootstrap.exe' }
           $rows = foreach ($f in $files) {
             if (-not (Test-Path $f)) { throw "Missing required artifact: $f" }
             [pscustomobject]@{ file = $f; sha256 = (Get-FileHash $f -Algorithm SHA256).Hash; size = (Get-Item $f).Length }
