@@ -1,0 +1,75 @@
+# Phase 7.5.3I.9.6 Level 2 - controlled loopback-only HTTP test endpoint.
+# Preflight preparation only: this script does NOT launch Internet Explorer or
+# send any navigation. It is intended to be started only after the separate
+# explicit authorization for the scoped Level 2 runtime experiment.
+#
+# Invariants:
+#   - Binds 127.0.0.1 only (loopback); refuses non-loopback prefixes.
+#   - Serves one deterministic HTML response for the unique test path.
+#   - Records HTTP method, exact requested URL, status code and timestamp.
+#   - No external network access, credentials, personal data, or registry writes.
+
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory = $true)]
+  [ValidatePattern('^[A-Za-z0-9._-]+$')]
+  [string]$TestId,
+
+  [ValidateRange(1024, 65535)]
+  [int]$Port = 31337,
+
+  [string]$EvidenceFile = (Join-Path $PSScriptRoot '..\artifacts\level2-loopback-served.log'),
+
+  [ValidateRange(1, 100)]
+  [int]$MaxRequests = 1
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$prefix = "http://127.0.0.1:$Port/phase753-level2/"
+$expectedPath = "/phase753-level2/$TestId"
+
+$evidenceDir = Split-Path -Parent $EvidenceFile
+if ($evidenceDir) { New-Item -ItemType Directory -Force -Path $evidenceDir | Out-Null }
+
+$listener = [System.Net.HttpListener]::new()
+$listener.Prefixes.Add($prefix)
+$listener.Start()
+Write-Host "LEVEL2_LOOPBACK_READY prefix=$prefix expected_path=$expectedPath max_requests=$MaxRequests evidence=$EvidenceFile"
+
+$served = 0
+try {
+  while ($listener.IsListening -and $served -lt $MaxRequests) {
+    $ctx = $listener.GetContext()
+    $req = $ctx.Request
+    $url = $req.Url.ToString()
+    $path = $req.Url.AbsolutePath
+    $remote = if ($req.RemoteEndPoint) { $req.RemoteEndPoint.ToString() } else { '(unknown)' }
+    $now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+
+    if ([string]::Equals($path, $expectedPath, [StringComparison]::Ordinal)) {
+      $body = '<!doctype html><html><head><title>IE Reborn Level 2 Test</title></head><body>IE-REBORN-LEVEL2 OK id=' + $TestId + '</body></html>'
+      $bytes = [Text.Encoding]::UTF8.GetBytes($body)
+      $ctx.Response.StatusCode = 200
+      $ctx.Response.StatusDescription = 'OK'
+      $ctx.Response.ContentType = 'text/html; charset=utf-8'
+      $ctx.Response.ContentLength64 = $bytes.Length
+      $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+      $ctx.Response.Close()
+      $served++
+      $line = "SERVED ts=$now method=$($req.HttpMethod) url=$url status=200 test_id=$TestId request_count=$served remote=$remote"
+    } else {
+      $ctx.Response.StatusCode = 404
+      $ctx.Response.StatusDescription = 'Not Found'
+      $ctx.Response.Close()
+      $line = "UNEXPECTED ts=$now method=$($req.HttpMethod) url=$url status=404 test_id=$TestId remote=$remote"
+    }
+    Add-Content -LiteralPath $EvidenceFile -Value $line -Encoding UTF8
+    Write-Host $line
+  }
+} finally {
+  $listener.Stop()
+  $listener.Close()
+  Write-Host "LEVEL2_LOOPBACK_STOPPED served=$served"
+}

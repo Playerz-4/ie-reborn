@@ -1,0 +1,47 @@
+{
+  "status": "PREFLIGHT_ONLY_AUTHORIZATION_REQUIRED",
+  "authorization_phrase_required": "YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT",
+  "experiment_executed": false,
+  "branch": "phase75-ie-integration",
+  "verified_implementation_commit": "d05458f146bca3fa83db31bd9f743d6fef87f0f4",
+  "report_only_followup_commit": "1c28576f3130149cc7f63b46c78cc0391110618b",
+  "verified_ci_run": "52090246901",
+  "verified_ci_url": "https://github.com/Playerz-4/ie-reborn/actions/runs/52090246901",
+  "cef_version": "156.0.35+Chromium 8078.149",
+  "primary_architecture": "x64",
+  "scope": {
+    "test_environments": 1,
+    "genuine_ie_instances": 1,
+    "loopback_endpoints": 1,
+    "initial_navigations": 1,
+    "actual_cef_browsers": 1,
+    "end_to_end_traces": 1,
+    "external_websites": 0,
+    "level_3_window_hosting": false
+  },
+  "controlled_endpoint": {
+    "scheme": "http",
+    "host": "127.0.0.1",
+    "port": 31337,
+    "base_path": "/phase753-level2/",
+    "test_id": "l2-preflight-20261227-9f3c7a1e",
+    "proposed_url": "http://127.0.0.1:31337/phase753-level2/l2-preflight-20261227-9f3c7a1e",
+    "server_script": "Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1",
+    "response": "200 OK, deterministic HTML containing the unique test ID"
+  },
+  "expected_processes": [
+    "genuine C:\\Program Files\\Internet Explorer\\iexplore.exe (x64, Microsoft-signed)",
+    "RebornIeIntegrationAgentI95.exe (x64)",
+    "Phase75CHost.exe (CEF bootstrap.exe, x64, sandbox ON, Phase75CHost.dll)"
+  ],
+  "security_invariants": {
+    "authenticated_named_pipe_ipc": true,
+    "server_issued_session_id": true,
+    "host_owned_router_ticket": true,
+    "cef_sandbox": true,
+    "cef_version_sha256_gate": true,
+    "registry_writes": false,
+    "process_injection_or_hooks": false,
+    "security_policy_changes": false
+  }
+}
