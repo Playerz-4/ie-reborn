@@ -41,6 +41,7 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     return 4;
   }
   if (early.cef_exit_code >= 0) {
+    phase73e::CefRuntime::EmitEarlySubprocessDiag("SUBPROCESS_LIFECYCLE_RETURN", early.cef_exit_code);
     return early.cef_exit_code;
   }
 

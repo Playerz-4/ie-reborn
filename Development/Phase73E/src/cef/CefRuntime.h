@@ -29,6 +29,10 @@ class CefRuntime {
   // Configure(). Returns cef_exit_code>=0 when caller must exit immediately.
   static LifecycleResult EarlyExecuteSubprocessIfNeeded(void* sandbox_info);
 
+  // Emit a minimal raw-Win32 diagnostic line (stderr plus inherited
+  // IERBORN_PHASE75C_DIAG_PATH when set). Safe in sandboxed child processes.
+  static void EmitEarlySubprocessDiag(const char* tag, int exit_code);
+
   // Instance wrapper (records state). Prefer EarlyExecuteSubprocessIfNeeded()
   // at process entry; this remains for compatibility.
   LifecycleResult ExecuteSubprocessIfNeeded(void* sandbox_info);

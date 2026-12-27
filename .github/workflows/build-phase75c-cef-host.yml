@@ -106,6 +106,27 @@ jobs:
           "SUBPROCESS_DISPATCH_PROBE_EXIT_CODE=$code" | Tee-Object -FilePath build\subprocess-dispatch-probe-${{ matrix.arch }}.txt
           if ($code -ne 0) { throw "Subprocess dispatch probe failed with exit code $code" }
 
+      - name: Real CEF child-process dispatch test (sandbox ON, actual bootstrap child)
+        id: real_child_dispatch
+        if: always()
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "build\phase75c-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          if (-not (Test-Path $exe)) {
+            "REAL_CHILD_DISPATCH_EXIT_CODE=PRECHECK_MISSING_EXE" | Tee-Object -FilePath build\real-child-dispatch-${{ matrix.arch }}.log
+            "REAL_CHILD_DISPATCH_EXIT_CODE=PRECHECK_MISSING_EXE" | Tee-Object -FilePath build\real-child-dispatch-outcome-${{ matrix.arch }}.txt
+            throw "Missing Phase75CIpcHostSmokeTests.exe"
+          }
+          & $exe --real-child-dispatch 2>&1 | Tee-Object -FilePath build\real-child-dispatch-${{ matrix.arch }}.log
+          $code = $LASTEXITCODE
+          "REAL_CHILD_DISPATCH_EXIT_CODE=$code" | Tee-Object -FilePath build\real-child-dispatch-${{ matrix.arch }}.log -Append
+          "REAL_CHILD_DISPATCH_EXIT_CODE=$code" | Tee-Object -FilePath build\real-child-dispatch-outcome-${{ matrix.arch }}.txt
+          if ($code -ne 0) { throw "Real CEF child-process dispatch test failed with exit code $code (sandbox not disabled)" }
+
       - name: Run runtime regression tests (sandbox ON, real CEF UI thread)
         id: runtime_regression
         shell: pwsh
@@ -134,9 +155,9 @@ jobs:
           $hostExe = Join-Path $out 'Phase75CHost.exe'
           $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
           $manifest = "build\artifact-manifest-${{ matrix.arch }}.txt"
-          "HOST_EXE=$hostExe exists=$(Test-Path $hostExe)" | Tee-Object -FilePath $manifest
-          "SMOKE_EXE=$exe exists=$(Test-Path $exe)" | Tee-Object -FilePath $manifest -Append
-          "BRIDGE_TEST_EXE=$(Join-Path $out 'Phase75CNavigationBridgeTests.exe') exists=$(Test-Path (Join-Path $out 'Phase75CNavigationBridgeTests.exe'))" | Tee-Object -FilePath $manifest -Append
+          "HOST_EXE=$hostExe status=$(if (Test-Path $hostExe) { 'PRESENT' } else { 'MISSING' })" | Tee-Object -FilePath $manifest
+          "SMOKE_EXE=$exe status=$(if (Test-Path $exe) { 'PRESENT' } else { 'MISSING' })" | Tee-Object -FilePath $manifest -Append
+          "BRIDGE_TEST_EXE=$(Join-Path $out 'Phase75CNavigationBridgeTests.exe') status=$(if (Test-Path (Join-Path $out 'Phase75CNavigationBridgeTests.exe')) { 'PRESENT' } else { 'MISSING' })" | Tee-Object -FilePath $manifest -Append
           if (-not (Test-Path $hostExe)) { "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_HOST_EXE" | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log; "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_HOST_EXE" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt; throw "Missing Phase75CHost.exe" }
           if (-not (Test-Path $exe)) { "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_SMOKE_EXE" | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log; "RUNTIME_SMOKE_EXIT_CODE=PRECHECK_MISSING_SMOKE_EXE" | Tee-Object -FilePath build\smoke-outcome-${{ matrix.arch }}.txt; throw "Missing Phase75CIpcHostSmokeTests.exe" }
           & $exe --ipc-host-smoke 2>&1 | Tee-Object -FilePath build\smoke-${{ matrix.arch }}.log
@@ -159,6 +180,12 @@ jobs:
             $tmpLog = Get-ChildItem $env:TEMP -Filter 'phase73e_cef.log' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($tmpLog) { Copy-Item $tmpLog.FullName "build\\phase73e-cef-${{ matrix.arch }}.log" -Force }
           }
+          $childDiag = Get-ChildItem $env:TEMP -Filter 'phase75c-child-dispatch-diag.txt' -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($childDiag) { Copy-Item $childDiag.FullName "build\\phase75c-child-dispatch-diag-${{ matrix.arch }}.txt" -Force }
+          Get-ChildItem $out -Filter 'phase75c-crash-*.dmp' -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName (Join-Path 'build' $_.Name) -Force
+          }
 
       - name: Subprocess dispatch evidence check
         if: always()
@@ -168,9 +195,11 @@ jobs:
           $diag = "build\\phase75c-runtime-diag-${{ matrix.arch }}.txt"
           $probeLog = "build\\subprocess-dispatch-probe-${{ matrix.arch }}.log"
           $regLog = "build\\runtime-regression-${{ matrix.arch }}.log"
+          $childLog = "build\\real-child-dispatch-${{ matrix.arch }}.log"
+          $childDiag = "build\\phase75c-child-dispatch-diag-${{ matrix.arch }}.txt"
           $out = "build\\subprocess-dispatch-${{ matrix.arch }}.txt"
           $content = ''
-          foreach ($p in @($diag, $probeLog, $regLog)) { if (Test-Path $p) { $content += (Get-Content $p -Raw) + "`n" } }
+          foreach ($p in @($diag, $probeLog, $regLog, $childLog, $childDiag)) { if (Test-Path $p) { $content += (Get-Content $p -Raw) + "`n" } }
           if ([string]::IsNullOrWhiteSpace($content)) {
             "SUBPROCESS_DISPATCH_EVIDENCE=NO_DIAG" | Tee-Object -FilePath $out
             exit 0
@@ -192,9 +221,13 @@ jobs:
           $ErrorActionPreference = 'Continue'
           $manifest = "build\artifact-manifest-${{ matrix.arch }}.txt"
           $bridge = '${{ steps.bridge_tests.outcome }}'
+          $probe = '${{ steps.subprocess_dispatch_probe.outcome }}'
+          $realChild = '${{ steps.real_child_dispatch.outcome }}'
           $reg = '${{ steps.runtime_regression.outcome }}'
           $smoke = '${{ steps.smoke.outcome }}'
           "NAV_BRIDGE_STEP_OUTCOME=$bridge" | Tee-Object -FilePath build\bridge-step-outcome-${{ matrix.arch }}.txt
+          "SUBPROCESS_DISPATCH_PROBE_STEP_OUTCOME=$probe" | Tee-Object -FilePath build\subprocess-dispatch-probe-step-outcome-${{ matrix.arch }}.txt
+          "REAL_CHILD_DISPATCH_STEP_OUTCOME=$realChild" | Tee-Object -FilePath build\real-child-dispatch-step-outcome-${{ matrix.arch }}.txt
           "RUNTIME_REGRESSION_STEP_OUTCOME=$reg" | Tee-Object -FilePath build\runtime-regression-step-outcome-${{ matrix.arch }}.txt
           "RUNTIME_SMOKE_STEP_OUTCOME=$smoke" | Tee-Object -FilePath build\smoke-step-outcome-${{ matrix.arch }}.txt
           foreach ($name in @(
@@ -203,6 +236,10 @@ jobs:
             "bridge-step-outcome-${{ matrix.arch }}.txt",
             "subprocess-dispatch-probe-${{ matrix.arch }}.log",
             "subprocess-dispatch-probe-${{ matrix.arch }}.txt",
+            "subprocess-dispatch-probe-step-outcome-${{ matrix.arch }}.txt",
+            "real-child-dispatch-${{ matrix.arch }}.log",
+            "real-child-dispatch-outcome-${{ matrix.arch }}.txt",
+            "real-child-dispatch-step-outcome-${{ matrix.arch }}.txt",
             "runtime-regression-${{ matrix.arch }}.log",
             "runtime-regression-outcome-${{ matrix.arch }}.txt",
             "runtime-regression-step-outcome-${{ matrix.arch }}.txt",
@@ -211,10 +248,11 @@ jobs:
             "smoke-step-outcome-${{ matrix.arch }}.txt",
             "subprocess-dispatch-${{ matrix.arch }}.txt",
             "phase75c-runtime-diag-${{ matrix.arch }}.txt",
+            "phase75c-child-dispatch-diag-${{ matrix.arch }}.txt",
             "phase73e-cef-${{ matrix.arch }}.log"
           )) {
             $p = Join-Path 'build' $name
-            $status = if (Test-Path $p) { 'present' } else { 'missing' }
+            $status = if (Test-Path $p) { 'PRESENT' } else { 'MISSING' }
             "$name=$status" | Tee-Object -FilePath $manifest -Append
           }
           foreach ($bin in @(
@@ -224,18 +262,29 @@ jobs:
             "build\phase75c-${{ matrix.arch }}\Release\Phase75CIpcHostSmokeTests.exe",
             "build\phase75c-${{ matrix.arch }}\Release\Phase75CIpcHostSmokeTests.dll"
           )) {
-            $status = if (Test-Path $bin) { 'present' } else { 'missing' }
+            $status = if (Test-Path $bin) { 'PRESENT' } else { 'MISSING' }
             "$bin=$status" | Tee-Object -FilePath $manifest -Append
           }
+          $dumps = @(Get-ChildItem 'build' -Filter 'phase75c-crash-*.dmp' -ErrorAction SilentlyContinue)
+          if ($dumps.Count -gt 0) {
+            foreach ($d in $dumps) { "CRASH_DUMP:$($d.Name)=PRESENT" | Tee-Object -FilePath $manifest -Append }
+          } else {
+            "CRASH_DUMPS=NOT GENERATED" | Tee-Object -FilePath $manifest -Append
+          }
+          "SHUTDOWN_LIFECYCLE_DIAG=see phase75c-runtime-diag-${{ matrix.arch }}.txt (SHUTDOWN_* markers)" | Tee-Object -FilePath $manifest -Append
 
       - name: Fail job if required tests failed
         if: always()
         shell: pwsh
         run: |
           $bridge = '${{ steps.bridge_tests.outcome }}'
+          $probe = '${{ steps.subprocess_dispatch_probe.outcome }}'
+          $realChild = '${{ steps.real_child_dispatch.outcome }}'
           $reg = '${{ steps.runtime_regression.outcome }}'
           $smoke = '${{ steps.smoke.outcome }}'
           "FINAL_BRIDGE=$bridge" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt
+          "FINAL_SUBPROCESS_DISPATCH_PROBE=$probe" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
+          "FINAL_REAL_CHILD_DISPATCH=$realChild" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
           "FINAL_RUNTIME_REGRESSION=$reg" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
           "FINAL_SMOKE=$smoke" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
           $dispatchEvidence = 'UNKNOWN'
@@ -245,8 +294,9 @@ jobs:
             if ($m) { $dispatchEvidence = $m.Matches.Groups[1].Value }
           }
           "FINAL_SUBPROCESS_DISPATCH_EVIDENCE=$dispatchEvidence" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
-          if ($bridge -ne 'success' -or $reg -ne 'success' -or $smoke -ne 'success' -or $dispatchEvidence -ne 'PASS') {
-            throw "One or more required checks failed: bridge=$bridge regression=$reg smoke=$smoke subprocess_dispatch=$dispatchEvidence"
+          if ($bridge -ne 'success' -or $probe -ne 'success' -or $realChild -ne 'success' -or
+              $reg -ne 'success' -or $smoke -ne 'success' -or $dispatchEvidence -ne 'PASS') {
+            throw "One or more required checks failed: bridge=$bridge probe=$probe real_child=$realChild regression=$reg smoke=$smoke subprocess_dispatch=$dispatchEvidence"
           }
 
       - name: Upload artifacts
@@ -262,5 +312,6 @@ jobs:
             build/phase75c-${{ matrix.arch }}/Release/Phase75CIpcHostSmokeTests.dll
             build/*.log
             build/*.txt
+            build/*.dmp
           if-no-files-found: warn
 

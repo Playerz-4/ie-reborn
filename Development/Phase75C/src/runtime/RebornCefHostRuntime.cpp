@@ -1,4 +1,5 @@
 ﻿#include "runtime/RebornCefHostRuntime.h"
+#include <iostream>
 #include <utility>
 #include "include/cef_app.h"
 #include "include/cef_task.h"
@@ -740,8 +741,11 @@ std::string RebornCefHostRuntime::PipeName() const {
 }
 
 void RebornCefHostRuntime::Shutdown() {
+  std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BEGIN pid=" << GetCurrentProcessId()
+            << " ui_thread=" << ui_thread_id_ << " initialized=" << (initialized_ ? 1 : 0) << std::endl;
   shutting_down_.store(true);
   if (server_) { server_->Stop(); server_.reset(); }
+  std::cerr << "[PHASE75C_DIAG] SHUTDOWN_IPC_STOP_DONE" << std::endl;
   if (!bootstrap_path_.empty()) { phase75::ipc::DeleteBootstrapFile(bootstrap_path_); bootstrap_path_.clear(); }
 
   // Clear pending navs/tickets (no CEF calls after shutdown starts except close/drain below).
@@ -756,7 +760,10 @@ void RebornCefHostRuntime::Shutdown() {
     auto do_close = [&]() {
       manager_.SetCefShuttingDown(true);
       (void)manager_.CloseAllBrowsers();
+      std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSERS_CLOSED count=" << manager_.Count()
+                << " all_closed=" << (manager_.AllClosed() ? 1 : 0) << std::endl;
     };
+    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSER_CLOSE_BEGIN count=" << manager_.Count() << std::endl;
     if (IsUiThread()) do_close();
     else {
       std::string derr;
@@ -773,6 +780,9 @@ void RebornCefHostRuntime::Shutdown() {
         Sleep(20);
       }
     }
+    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSER_DRAIN_DONE all_closed=" << (manager_.AllClosed() ? 1 : 0)
+              << " count=" << manager_.Count() << std::endl;
+    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_CEF_SHUTDOWN_BEGIN" << std::endl;
     if (IsUiThread()) {
       (void)cef_runtime_.Shutdown();
     } else {
@@ -780,6 +790,7 @@ void RebornCefHostRuntime::Shutdown() {
       (void)RunOnUiThreadSync([&]() { (void)cef_runtime_.Shutdown(); }, 5000, &derr);
       // If dispatch failed, still mark not initialized to avoid reuse.
     }
+    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_CEF_SHUTDOWN_DONE" << std::endl;
     initialized_ = false;
   }
 
@@ -792,6 +803,7 @@ void RebornCefHostRuntime::Shutdown() {
     external_to_cef_browser_.clear();
     session_identities_.clear();
   }
+  std::cerr << "[PHASE75C_DIAG] SHUTDOWN_END" << std::endl;
 }
 
 } // namespace phase75c

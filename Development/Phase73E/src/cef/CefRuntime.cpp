@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cstdio>
 #include <filesystem>
 #include <iostream>
 #include <sstream>
@@ -103,7 +104,84 @@ EarlySubprocessState& GetEarlySubprocessState() {
   static EarlySubprocessState s;
   return s;
 }
+
+void AppendAscii(char* buf, size_t cap, size_t* off, const wchar_t* src, size_t src_len) {
+  for (size_t i = 0; i < src_len && *off + 1 < cap; ++i) {
+    const wchar_t ch = src[i];
+    buf[(*off)++] = (ch >= 0x20 && ch <= 0x7e) ? static_cast<char>(ch) : '?';
+  }
+  buf[*off] = '\0';
+}
+
+void AppendStr(char* buf, size_t cap, size_t* off, const char* s) {
+  while (*s && *off + 1 < cap) buf[(*off)++] = *s++;
+  buf[*off] = '\0';
+}
+
+const wchar_t* FindTypeArg(const wchar_t* cmd) {
+  if (!cmd) return nullptr;
+  for (const wchar_t* p = cmd; *p; ++p) {
+    if (p[0] == L'-' && p[1] == L'-' && p[2] == L't' && p[3] == L'y' &&
+        p[4] == L'p' && p[5] == L'e' && p[6] == L'=') return p;
+  }
+  return nullptr;
+}
 } // namespace
+
+void CefRuntime::EmitEarlySubprocessDiag(const char* tag, int exit_code) {
+  // Raw Win32 + stack buffers only: no config, crypto, IPC or heap work.
+  // Inherits IERBORN_PHASE75C_DIAG_PATH from the browser process so that
+  // sandboxed CEF child processes can append verifiable dispatch evidence.
+  char buf[4096] = {};
+  size_t off = 0;
+  const wchar_t* cmd = GetCommandLineW();
+  const wchar_t* type_pos = FindTypeArg(cmd);
+  const wchar_t* type_end = type_pos;
+  if (type_end) {
+    while (*type_end && *type_end != L' ' && *type_end != L'"') ++type_end;
+  }
+  const bool has_type = type_pos != nullptr;
+  char prefix[256] = {};
+  std::snprintf(prefix, sizeof(prefix),
+                "[PHASE75C_DIAG] %s pid=%lu arch=%s has_type_arg=%d type=",
+                tag ? tag : "EARLY_DIAG", static_cast<unsigned long>(GetCurrentProcessId()),
+                sizeof(void*) == 8 ? "x64" : "x86", has_type ? 1 : 0);
+  AppendStr(buf, sizeof(buf), &off, prefix);
+  if (has_type) AppendAscii(buf, sizeof(buf), &off, type_pos, static_cast<size_t>(type_end - type_pos));
+  else AppendStr(buf, sizeof(buf), &off, "(none)");
+  char middle[128] = {};
+  std::snprintf(middle, sizeof(middle), " exit_code=%d exe=", exit_code);
+  AppendStr(buf, sizeof(buf), &off, middle);
+  wchar_t exe[MAX_PATH] = {};
+  const DWORD exe_len = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+  AppendAscii(buf, sizeof(buf), &off, exe, exe_len < MAX_PATH ? exe_len : 0);
+  AppendStr(buf, sizeof(buf), &off, " cmdline=");
+  if (cmd) {
+    size_t len = 0;
+    while (cmd[len] && len < 2048) ++len;
+    AppendAscii(buf, sizeof(buf), &off, cmd, len);
+  }
+  AppendStr(buf, sizeof(buf), &off, "\n");
+
+  const DWORD bytes = static_cast<DWORD>(off);
+  HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+  if (err && err != INVALID_HANDLE_VALUE) {
+    DWORD written = 0;
+    (void)WriteFile(err, buf, bytes, &written, nullptr);
+  }
+  wchar_t path[MAX_PATH] = {};
+  const DWORD path_len = GetEnvironmentVariableW(L"IERBORN_PHASE75C_DIAG_PATH", path, MAX_PATH);
+  if (path_len > 0 && path_len < MAX_PATH) {
+    HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+      (void)SetFilePointer(file, 0, nullptr, FILE_END);
+      DWORD written = 0;
+      (void)WriteFile(file, buf, bytes, &written, nullptr);
+      (void)CloseHandle(file);
+    }
+  }
+}
 
 LifecycleResult CefRuntime::EarlyExecuteSubprocessIfNeeded(void* sandbox_info) {
   auto& st = GetEarlySubprocessState();
@@ -113,6 +191,7 @@ LifecycleResult CefRuntime::EarlyExecuteSubprocessIfNeeded(void* sandbox_info) {
   }
   LifecycleResult r;
   if (!sandbox_info) {
+    EmitEarlySubprocessDiag("EARLY_SUBPROCESS_FAIL_SANDBOX_NULL", -1);
     r.ok = false;
     r.message = "sandbox_info is null (sandbox must remain enabled)";
     st.checked = true;
@@ -122,9 +201,11 @@ LifecycleResult CefRuntime::EarlyExecuteSubprocessIfNeeded(void* sandbox_info) {
 
   // CEF bootstrap contract: call CefExecuteProcess as early as possible.
   // Do not perform application config/crypto/runtime setup before this point.
+  EmitEarlySubprocessDiag("EARLY_SUBPROCESS_ENTRY", -1);
   CefMainArgs main_args(GetModuleHandleW(nullptr));
   CefRefPtr<CefApp> app(new Phase73EApp());
   const int exit_code = CefExecuteProcess(main_args, app, sandbox_info);
+  EmitEarlySubprocessDiag("EARLY_SUBPROCESS_RETURN", exit_code);
 
   // Diagnostics AFTER subprocess dispatch (subprocesses will have exited above
   // when exit_code >= 0, except we still return the code; keep this minimal).

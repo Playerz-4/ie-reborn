@@ -142,7 +142,7 @@ target_include_directories(Phase75CIpcHostSmokeTests PRIVATE ${CMAKE_CURRENT_SOU
 target_compile_definitions(Phase75CIpcHostSmokeTests PRIVATE ${PHASE75C_COMMON_DEFS})
 SET_LIBRARY_TARGET_PROPERTIES(Phase75CIpcHostSmokeTests)
 add_dependencies(Phase75CIpcHostSmokeTests libcef_dll_wrapper Phase75CHost)
-target_link_libraries(Phase75CIpcHostSmokeTests PRIVATE Phase75CRuntimeCore libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS})
+target_link_libraries(Phase75CIpcHostSmokeTests PRIVATE Phase75CRuntimeCore libcef_lib libcef_dll_wrapper ${CEF_STANDARD_LIBS} dbghelp)
 COPY_FILES("Phase75CIpcHostSmokeTests" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
 COPY_FILES("Phase75CIpcHostSmokeTests" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CEF_TARGET_OUT_DIR}")
 if(EXISTS "${CEF_ROOT}/Release/bootstrap.exe")
