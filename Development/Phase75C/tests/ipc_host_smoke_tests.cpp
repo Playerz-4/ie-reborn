@@ -610,7 +610,8 @@ int RunRealChildDispatch(phase75c::RebornCefHostRuntime& runtime,
   }
 
   Diag("REAL_CHILD_SHUTDOWN_BEGIN observed_children=" + std::to_string(children.size()));
-  runtime.Shutdown();
+  const bool shutdown_ok = runtime.Shutdown();
+  std::cout << "REAL_CHILD_SHUTDOWN_OK=" << (shutdown_ok ? 1 : 0) << "\n";
   Diag("REAL_CHILD_SHUTDOWN_DONE");
 
   const uint64_t exit_deadline = GetTickCount64() + 5000;
@@ -700,7 +701,7 @@ int RunRealChildDispatch(phase75c::RebornCefHostRuntime& runtime,
   }
   const bool pass = browser.ok && browser_ready && verified_children >= 1 &&
                     children.size() <= 32 && recursive_browser_init == 0 &&
-                    !early_fail && !fork_storm_guard;
+                    !early_fail && !fork_storm_guard && shutdown_ok;
   std::cout << "CHILD_PROCESS_COUNT=" << children.size() << "\n";
   std::cout << "VERIFIED_CHILD_COUNT=" << verified_children << "\n";
   std::cout << "RECURSIVE_BROWSER_INIT_COUNT=" << recursive_browser_init << "\n";
@@ -864,12 +865,14 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE /*hInstance*/,
   // Shutdown order: IPC stop -> close browsers -> CefShutdown -> destroy host
   // window exactly once -> process exit.
   Diag("SHUTDOWN_SEQUENCE_BEGIN");
-  runtime.Shutdown();
+  const bool shutdown_ok = runtime.Shutdown();
+  std::cout << "SHUTDOWN_CLEAN=" << (shutdown_ok ? "1" : "0") << "\n";
   if (host) {
     Diag("SHUTDOWN_HOST_DESTROY_BEGIN");
     (void)DestroyWindow(host);
     Diag("SHUTDOWN_HOST_DESTROY_DONE");
   }
+  if (!shutdown_ok && rc == 0) rc = 40;
   Diag(std::string("RUNWINMAIN_END rc=") + std::to_string(rc));
   if (g_diag.is_open()) g_diag.close();
   if (argv) LocalFree(argv);

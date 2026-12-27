@@ -60,7 +60,8 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
   RuntimeStatus CreateInitialBrowser(HWND parent, const RECT& bounds);
   RuntimeStatus HandleNavigationRequest(const phase75::ipc::IpcMessage& msg, uint64_t session_id,
                                         std::optional<phase75::ipc::IpcMessage>* response);
-  void Shutdown();
+  // Returns true only when IPC, all CEF browsers and CEF shutdown completed cleanly.
+  bool Shutdown();
   void RunMessageLoopFor(uint32_t ms);
   // Call on CEF UI thread to drain pending navigations after async browser creation.
   void PumpUiThreadWork();

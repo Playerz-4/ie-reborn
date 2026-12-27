@@ -26,6 +26,15 @@ class OnceClosureTask : public CefTask {
   IMPLEMENT_REFCOUNTING(OnceClosureTask);
   DISALLOW_COPY_AND_ASSIGN(OnceClosureTask);
 };
+std::string BrowserStatesForDiag(const phase73e::CefBrowserManager& manager) {
+  std::string out;
+  for (int id : manager.InstanceIds()) {
+    auto inst = manager.GetInstance(id);
+    auto snap = inst ? inst->Snapshot() : phase73e::BrowserInstanceSnapshot{};
+    out += "[" + std::to_string(id) + ":" + phase73e::BrowserInstanceStateName(snap.state) + "]";
+  }
+  return out.empty() ? "<none>" : out;
+}
 } // namespace
 
 RebornCefHostRuntime::RebornCefHostRuntime()
@@ -35,7 +44,7 @@ RebornCefHostRuntime::RebornCefHostRuntime()
       nav_(std::make_unique<phase73e::BrowserNavigationController>(&manager_)),
       bridge_(std::make_unique<RebornNavigationBridge>(router_, nav_.get(), &manager_)) {}
 
-RebornCefHostRuntime::~RebornCefHostRuntime() { Shutdown(); }
+RebornCefHostRuntime::~RebornCefHostRuntime() { (void)Shutdown(); }
 
 RuntimeStatus RebornCefHostRuntime::Configure(const RuntimeConfig& cfg) {
   config_ = cfg;
@@ -740,9 +749,10 @@ std::string RebornCefHostRuntime::PipeName() const {
   return server_ ? server_->PipeName() : config_.pipe_name;
 }
 
-void RebornCefHostRuntime::Shutdown() {
+bool RebornCefHostRuntime::Shutdown() {
   std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BEGIN pid=" << GetCurrentProcessId()
             << " ui_thread=" << ui_thread_id_ << " initialized=" << (initialized_ ? 1 : 0) << std::endl;
+  bool clean = true;
   shutting_down_.store(true);
   if (server_) { server_->Stop(); server_.reset(); }
   std::cerr << "[PHASE75C_DIAG] SHUTDOWN_IPC_STOP_DONE" << std::endl;
@@ -759,38 +769,59 @@ void RebornCefHostRuntime::Shutdown() {
   if (initialized_) {
     auto do_close = [&]() {
       manager_.SetCefShuttingDown(true);
-      (void)manager_.CloseAllBrowsers();
-      std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSERS_CLOSED count=" << manager_.Count()
-                << " all_closed=" << (manager_.AllClosed() ? 1 : 0) << std::endl;
+      auto cr = manager_.CloseAllBrowsers();
+      std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSERS_CLOSED ok=" << (cr.ok ? 1 : 0)
+                << " msg=" << cr.message << " count=" << manager_.Count()
+                << " all_closed=" << (manager_.AllClosed() ? 1 : 0)
+                << " states=" << BrowserStatesForDiag(manager_) << std::endl;
     };
-    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSER_CLOSE_BEGIN count=" << manager_.Count() << std::endl;
+    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSER_CLOSE_BEGIN count=" << manager_.Count()
+              << " states=" << BrowserStatesForDiag(manager_) << std::endl;
     if (IsUiThread()) do_close();
     else {
       std::string derr;
-      // Best effort; if UI thread is gone, proceed to avoid deadlock.
-      (void)RunOnUiThreadSync(do_close, 2000, &derr);
+      clean &= RunOnUiThreadSync(do_close, 2000, &derr);
     }
-    // Allow close callbacks to process on UI thread.
-    for (int i = 0; i < 50 && !manager_.AllClosed(); ++i) {
+
+    // CEF browser windows need both CefDoMessageLoopWork and Win32 message
+    // dispatch to process close requests. Some browsers may still be in
+    // kCreating at the first close pass, so retry close as they become ready.
+    for (int i = 0; i < 300 && !manager_.AllClosed(); ++i) {
       if (IsUiThread()) {
+        if (i % 10 == 0) (void)manager_.CloseAllBrowsers();
         CefDoMessageLoopWork();
+        DrainPendingNavigationsOnUiThread();
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+          TranslateMessage(&msg);
+          DispatchMessageW(&msg);
+        }
         Sleep(10);
       } else {
-        // Can't pump CEF from non-UI thread; just wait briefly.
         Sleep(20);
       }
     }
     std::cerr << "[PHASE75C_DIAG] SHUTDOWN_BROWSER_DRAIN_DONE all_closed=" << (manager_.AllClosed() ? 1 : 0)
-              << " count=" << manager_.Count() << std::endl;
-    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_CEF_SHUTDOWN_BEGIN" << std::endl;
-    if (IsUiThread()) {
-      (void)cef_runtime_.Shutdown();
+              << " count=" << manager_.Count()
+              << " states=" << BrowserStatesForDiag(manager_) << std::endl;
+
+    if (!manager_.AllClosed()) {
+      // CefShutdown with live browser windows crashes in libcef.dll; fail
+      // explicitly instead of masking an incomplete shutdown.
+      std::cerr << "[PHASE75C_DIAG] SHUTDOWN_ABORT_CEF_SHUTDOWN_BROWSERS_OPEN" << std::endl;
+      clean = false;
     } else {
-      std::string derr;
-      (void)RunOnUiThreadSync([&]() { (void)cef_runtime_.Shutdown(); }, 5000, &derr);
-      // If dispatch failed, still mark not initialized to avoid reuse.
+      std::cerr << "[PHASE75C_DIAG] SHUTDOWN_CEF_SHUTDOWN_BEGIN" << std::endl;
+      bool cef_shutdown_ok = false;
+      if (IsUiThread()) {
+        cef_shutdown_ok = cef_runtime_.Shutdown().ok;
+      } else {
+        std::string derr;
+        cef_shutdown_ok = RunOnUiThreadSync([&]() { cef_shutdown_ok = cef_runtime_.Shutdown().ok; }, 5000, &derr);
+      }
+      std::cerr << "[PHASE75C_DIAG] SHUTDOWN_CEF_SHUTDOWN_DONE ok=" << (cef_shutdown_ok ? 1 : 0) << std::endl;
+      clean &= cef_shutdown_ok;
     }
-    std::cerr << "[PHASE75C_DIAG] SHUTDOWN_CEF_SHUTDOWN_DONE" << std::endl;
     initialized_ = false;
   }
 
@@ -803,7 +834,8 @@ void RebornCefHostRuntime::Shutdown() {
     external_to_cef_browser_.clear();
     session_identities_.clear();
   }
-  std::cerr << "[PHASE75C_DIAG] SHUTDOWN_END" << std::endl;
+  std::cerr << "[PHASE75C_DIAG] SHUTDOWN_END clean=" << (clean ? 1 : 0) << std::endl;
+  return clean;
 }
 
 } // namespace phase75c
