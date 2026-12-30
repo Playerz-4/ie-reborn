@@ -693,7 +693,8 @@ int wmain(int argc, wchar_t** argv) {
   }
   {
     std::lock_guard<std::mutex> lock(g_logMu);
-    std::filesystem::create_directories(std::filesystem::path(g_logPath).parent_path());
+    auto parent = std::filesystem::path(g_logPath).parent_path();
+    if (!parent.empty()) std::filesystem::create_directories(parent);
   }
   Log("agent", "AGENT_START", "version=I95 bootstrap=\"" + WideToUtf8(bootstrap) + "\" duration_ms=" + std::to_string(durationMs) + " scan_ms=" + std::to_string(scanMs));
   HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
