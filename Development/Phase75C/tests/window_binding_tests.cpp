@@ -89,6 +89,29 @@ int main() {
     CHECK("bogus hwnd rejected", !r.ok);
   }
 
+  // TOCTOU: valid then destroyed before use => revalidation must fail.
+  {
+    HWND transient = CreateTestWindow();
+    CHECK("transient window created", transient != nullptr);
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = transient;
+    in.expected_pid = selfPid;
+    auto r1 = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("transient initially valid", r1.ok);
+    DestroyWindow(transient);
+    auto r2 = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("transient revalidation after destroy rejected", !r2.ok);
+  }
+
+  // Owner PID of a real window is current process (sanity for mismatch test meaning).
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("owner pid reported", r.actual_pid == selfPid);
+  }
+
   if (hwnd) DestroyWindow(hwnd);
   if (g_fail == 0) { std::cout << "ALL PASS\n"; return 0; }
   std::cout << "FAILURES=" << g_fail << "\n";
