@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$TestId = 'l3-visual-20261230',
   [string]$Url = 'http://127.0.0.1:31337/phase753-level2/l3-visual-20261230',
   [string]$HostExe,
@@ -189,4 +189,4 @@ try { if($host -and -not $host.HasExited){ Stop-Process -Id $host.Id -Force -Err
 try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } } catch {}
 try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}
 Log "cleanup_done"
-"
+
