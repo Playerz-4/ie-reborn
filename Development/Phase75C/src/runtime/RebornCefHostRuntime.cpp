@@ -1,6 +1,7 @@
 ﻿#include "runtime/RebornCefHostRuntime.h"
 #include <iostream>
 #include <utility>
+#include <sstream>
 #include <cstdio>
 #include <cstring>
 #include "include/cef_app.h"
@@ -9,6 +10,7 @@
 #include "ipc/IpcProtocol.h"
 #include "router/NavigationIpcContract.h"
 #include "runtime/Level2Evidence.h"
+#include "runtime/EmbeddedWindowBinding.h"
 
 namespace phase75c {
 using namespace phase75;
@@ -458,10 +460,17 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
   if (config_.embedded_host_mode) {
     std::lock_guard<std::mutex> l(mu_);
     auto bit = external_browser_bindings_.find(external_browser_id);
+    if (bit == external_browser_bindings_.end()) {
+      if (error) *error = "embedded mode requires validated IE content HWND binding";
+      return false;
+    }
     if (bit != external_browser_bindings_.end()) {
       HWND ch = bit->second.content_hwnd;
-      DWORD ownerPid = 0;
-      if (ch && IsWindow(ch) && GetWindowThreadProcessId(ch, &ownerPid) && ownerPid == bit->second.ie_pid && ownerPid != 0) {
+      EmbeddedWindowBindingInput in;
+      in.hwnd = ch;
+      in.expected_pid = bit->second.ie_pid;
+      auto vr = ValidateEmbeddedContentHwnd(in);
+      if (vr.ok) {
         parentHwnd = ch;
         RECT rc{}; 
         if (GetClientRect(ch, &rc)) {
@@ -470,7 +479,7 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
           bounds.left = 0; bounds.top = 0;
         }
       } else {
-        if (error) *error = "bound IE content HWND no longer valid";
+        if (error) *error = std::string("bound IE content HWND no longer valid: ") + vr.reason;
         return false;
       }
     }
@@ -513,6 +522,36 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
     *cef_browser_id_out = static_cast<uint32_t>(created.instance_id);
     if (created_new) *created_new = true;
   }
+  // Level 3 evidence: emit CEF browser HWND/parent relationship when available.
+  {
+    auto inst = manager_.GetInstance(created.instance_id);
+    if (inst && inst->browser() && inst->browser()->GetHost()) {
+      HWND cefHwnd = inst->browser()->GetHost()->GetWindowHandle();
+      HWND parent = cefHwnd ? GetParent(cefHwnd) : nullptr;
+      RECT wr{}; if (cefHwnd && IsWindow(cefHwnd)) GetWindowRect(cefHwnd, &wr);
+      level2_evidence::Level2Correlation c;
+      c.session_id = session_id;
+      c.external_browser_id = external_browser_id;
+      c.manager_instance_id = created.instance_id;
+      c.cef_browser_id = inst->browser()->GetIdentifier();
+      std::ostringstream os;
+      os << "cef_hwnd=" << (uint64_t)(uintptr_t)cefHwnd
+         << " parent_hwnd=" << (uint64_t)(uintptr_t)parent
+         << " expected_parent=" << (uint64_t)(uintptr_t)breq.parent_hwnd
+         << " is_child=" << ((cefHwnd && breq.parent_hwnd && IsWindow(breq.parent_hwnd) && IsChild(breq.parent_hwnd, cefHwnd)) ? 1 : 0)
+         << " rect=" << wr.left << "," << wr.top << "," << wr.right << "," << wr.bottom;
+      level2_evidence::EmitHostEvent("EMBEDDED_BROWSER_WINDOW", c, os.str());
+    } else {
+      level2_evidence::Level2Correlation c;
+      c.session_id = session_id;
+      c.external_browser_id = external_browser_id;
+      c.manager_instance_id = created.instance_id;
+      c.cef_browser_id = -1;
+      std::ostringstream os;
+      os << "expected_parent=" << (uint64_t)(uintptr_t)breq.parent_hwnd << " note=browser_hwnd_not_yet_available";
+      level2_evidence::EmitHostEvent("EMBEDDED_BROWSER_WINDOW_PENDING", c, os.str());
+    }
+  }
   EmitLevel2BrowserMapping(external_browser_id, session_id, created.instance_id, true);
   return true;
 }
@@ -550,26 +589,29 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequestOnUiThread(const IpcM
       if (sscanf_s(buf, "content_hwnd=%llu;ie_pid=%lu", &hwndVal, &pidVal) == 2 ||
           sscanf_s(buf, "content_hwnd=%llu;ie_pid=%u", &hwndVal, (unsigned*)&pidVal) == 2) {
         HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(hwndVal));
-        DWORD ownerPid = 0;
-        if (hwnd && IsWindow(hwnd) && GetWindowThreadProcessId(hwnd, &ownerPid) && ownerPid == static_cast<DWORD>(pidVal) && ownerPid != 0) {
+        EmbeddedWindowBindingInput in;
+        in.hwnd = hwnd;
+        in.expected_pid = static_cast<DWORD>(pidVal);
+        auto vr = ValidateEmbeddedContentHwnd(in);
+        if (vr.ok) {
           ExternalBrowserBinding b;
           b.session_id = session_id;
           b.content_hwnd = hwnd;
-          b.ie_pid = ownerPid;
+          b.ie_pid = vr.actual_pid;
           external_browser_bindings_[msg.browser_instance_id] = b;
           level2_evidence::Level2Correlation c;
           c.session_id = session_id;
           c.external_browser_id = msg.browser_instance_id;
           c.manager_instance_id = 0; c.cef_browser_id = -1;
           level2_evidence::EmitHostEvent("BROWSER_BINDING", c,
-            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(pidVal) + " validated=1");
+            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(vr.actual_pid) + " validated=1");
         } else {
           level2_evidence::Level2Correlation c;
           c.session_id = session_id;
           c.external_browser_id = msg.browser_instance_id;
           c.manager_instance_id = 0; c.cef_browser_id = -1;
           level2_evidence::EmitHostEvent("BROWSER_BINDING_REJECTED", c,
-            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(pidVal) + " reason=hwnd_pid_validation_failed");
+            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(pidVal) + " reason=" + vr.reason);
         }
       }
     }
@@ -1011,6 +1053,7 @@ bool RebornCefHostRuntime::Shutdown() {
 }
 
 } // namespace phase75c
+
 
 
 

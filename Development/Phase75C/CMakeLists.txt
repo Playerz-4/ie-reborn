@@ -136,6 +136,14 @@ target_include_directories(Phase75CNavigationBridgeTests PRIVATE ${CMAKE_CURRENT
 target_compile_definitions(Phase75CNavigationBridgeTests PRIVATE ${PHASE75C_COMMON_DEFS})
 target_link_libraries(Phase75CNavigationBridgeTests PRIVATE advapi32 ole32 oleaut32 shlwapi uuid)
 
+# ---- Level 3 window-binding validation tests (real Win32 HWNDs) ----
+add_executable(Phase75CWindowBindingTests
+  tests/window_binding_tests.cpp
+)
+target_include_directories(Phase75CWindowBindingTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${PHASE73E_SRC} ${PHASE75_SRC})
+target_compile_definitions(Phase75CWindowBindingTests PRIVATE ${PHASE75C_COMMON_DEFS})
+target_link_libraries(Phase75CWindowBindingTests PRIVATE user32)
+
 # ---- IPC-to-CEF-host runtime smoke (real CEF, real IPC, sandbox ON; DLL + bootstrap.exe) ----
 add_library(Phase75CIpcHostSmokeTests SHARED
   tests/ipc_host_smoke_tests.cpp

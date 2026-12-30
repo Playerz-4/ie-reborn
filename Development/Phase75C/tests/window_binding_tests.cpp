@@ -1,0 +1,96 @@
+#include <windows.h>
+#include <iostream>
+#include <string>
+#include "runtime/EmbeddedWindowBinding.h"
+
+static int g_fail = 0;
+#define CHECK(name, cond) do { if (cond) { std::cout << "PASS: " << name << "\n"; } else { std::cout << "FAIL: " << name << "\n"; ++g_fail; } } while(0)
+
+static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static HWND CreateTestWindow() {
+  HINSTANCE inst = GetModuleHandleW(nullptr);
+  WNDCLASSW wc{};
+  wc.lpfnWndProc = WndProc;
+  wc.hInstance = inst;
+  wc.lpszClassName = L"IERebornBindingTestWindow";
+  RegisterClassW(&wc); // ok if already exists
+  HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"test", WS_OVERLAPPEDWINDOW,
+                              0, 0, 200, 100, nullptr, nullptr, inst, nullptr);
+  if (hwnd) {
+    ShowWindow(hwnd, SW_HIDE);
+    UpdateWindow(hwnd);
+  }
+  return hwnd;
+}
+
+int main() {
+  const DWORD selfPid = GetCurrentProcessId();
+  HWND hwnd = CreateTestWindow();
+  CHECK("test window created", hwnd != nullptr && IsWindow(hwnd));
+
+  // Valid binding (same-process window, real HWND)
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("valid hwnd+pid accepted", r.ok && r.actual_pid == selfPid && r.reason == "ok");
+  }
+
+  // Null HWND
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = nullptr;
+    in.expected_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("null hwnd rejected", !r.ok && r.reason == "null_hwnd");
+  }
+
+  // PID mismatch (real HWND but wrong expected PID)
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid + 999999; // not this process
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("pid mismatch rejected", !r.ok && r.reason == "pid_mismatch" && r.actual_pid == selfPid);
+  }
+
+  // Missing expected PID
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = 0;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("missing expected pid rejected", !r.ok && r.reason == "expected_pid_missing");
+  }
+
+  // Destroyed HWND
+  {
+    HWND doomed = CreateTestWindow();
+    CHECK("doomed window created", doomed != nullptr);
+    DestroyWindow(doomed);
+    // DestroyWindow for same-thread window should make IsWindow false.
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = doomed;
+    in.expected_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("destroyed hwnd rejected", !r.ok && (r.reason == "not_a_window" || r.reason == "pid_unavailable" || r.reason == "pid_mismatch"));
+  }
+
+  // Bogus non-window handle value
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(0xDEADBEEF));
+    in.expected_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("bogus hwnd rejected", !r.ok);
+  }
+
+  if (hwnd) DestroyWindow(hwnd);
+  if (g_fail == 0) { std::cout << "ALL PASS\n"; return 0; }
+  std::cout << "FAILURES=" << g_fail << "\n";
+  return 1;
+}

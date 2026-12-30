@@ -77,7 +77,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          cmake --build build\phase75c-${{ matrix.arch }} --config Release --target Phase75CHost Phase75CNavigationBridgeTests Phase75CIpcHostSmokeTests --verbose 2>&1 | Tee-Object -FilePath build\build-${{ matrix.arch }}.log
+          cmake --build build\phase75c-${{ matrix.arch }} --config Release --target Phase75CHost Phase75CNavigationBridgeTests Phase75CWindowBindingTests Phase75CIpcHostSmokeTests --verbose 2>&1 | Tee-Object -FilePath build\build-${{ matrix.arch }}.log
           if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 
       - name: Run navigation bridge unit tests
@@ -89,6 +89,16 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Missing Phase75CNavigationBridgeTests.exe" }
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "Navigation bridge tests failed with exit code $LASTEXITCODE" }
+
+      - name: Run window binding unit tests
+        id: window_binding_tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "build\phase75c-${{ matrix.arch }}\Release\Phase75CWindowBindingTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing Phase75CWindowBindingTests.exe" }
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "Window binding unit tests failed with exit code $LASTEXITCODE" }
 
       - name: Subprocess dispatch probe (browser-process path, sandbox ON)
         id: subprocess_dispatch_probe
@@ -221,11 +231,13 @@ jobs:
           $ErrorActionPreference = 'Continue'
           $manifest = "build\artifact-manifest-${{ matrix.arch }}.txt"
           $bridge = '${{ steps.bridge_tests.outcome }}'
+          $windowBinding = '${{ steps.window_binding_tests.outcome }}'
           $probe = '${{ steps.subprocess_dispatch_probe.outcome }}'
           $realChild = '${{ steps.real_child_dispatch.outcome }}'
           $reg = '${{ steps.runtime_regression.outcome }}'
           $smoke = '${{ steps.smoke.outcome }}'
           "NAV_BRIDGE_STEP_OUTCOME=$bridge" | Tee-Object -FilePath build\bridge-step-outcome-${{ matrix.arch }}.txt
+          "WINDOW_BINDING_TESTS_STEP_OUTCOME=$windowBinding" | Tee-Object -FilePath build\window-binding-tests-step-outcome-${{ matrix.arch }}.txt
           "SUBPROCESS_DISPATCH_PROBE_STEP_OUTCOME=$probe" | Tee-Object -FilePath build\subprocess-dispatch-probe-step-outcome-${{ matrix.arch }}.txt
           "REAL_CHILD_DISPATCH_STEP_OUTCOME=$realChild" | Tee-Object -FilePath build\real-child-dispatch-step-outcome-${{ matrix.arch }}.txt
           "RUNTIME_REGRESSION_STEP_OUTCOME=$reg" | Tee-Object -FilePath build\runtime-regression-step-outcome-${{ matrix.arch }}.txt
@@ -259,6 +271,7 @@ jobs:
             "build\phase75c-${{ matrix.arch }}\Release\Phase75CHost.exe",
             "build\phase75c-${{ matrix.arch }}\Release\Phase75CHost.dll",
             "build\phase75c-${{ matrix.arch }}\Release\Phase75CNavigationBridgeTests.exe",
+            "build\phase75c-${{ matrix.arch }}\Release\Phase75CWindowBindingTests.exe",
             "build\phase75c-${{ matrix.arch }}\Release\Phase75CIpcHostSmokeTests.exe",
             "build\phase75c-${{ matrix.arch }}\Release\Phase75CIpcHostSmokeTests.dll"
           )) {
@@ -278,11 +291,13 @@ jobs:
         shell: pwsh
         run: |
           $bridge = '${{ steps.bridge_tests.outcome }}'
+          $windowBinding = '${{ steps.window_binding_tests.outcome }}'
           $probe = '${{ steps.subprocess_dispatch_probe.outcome }}'
           $realChild = '${{ steps.real_child_dispatch.outcome }}'
           $reg = '${{ steps.runtime_regression.outcome }}'
           $smoke = '${{ steps.smoke.outcome }}'
           "FINAL_BRIDGE=$bridge" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt
+          "FINAL_WINDOW_BINDING_TESTS=$windowBinding" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
           "FINAL_SUBPROCESS_DISPATCH_PROBE=$probe" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
           "FINAL_REAL_CHILD_DISPATCH=$realChild" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
           "FINAL_RUNTIME_REGRESSION=$reg" | Tee-Object -FilePath build\final-outcomes-${{ matrix.arch }}.txt -Append
@@ -308,6 +323,7 @@ jobs:
             build/phase75c-${{ matrix.arch }}/Release/Phase75CHost.exe
             build/phase75c-${{ matrix.arch }}/Release/Phase75CHost.dll
             build/phase75c-${{ matrix.arch }}/Release/Phase75CNavigationBridgeTests.exe
+            build/phase75c-${{ matrix.arch }}/Release/Phase75CWindowBindingTests.exe
             build/phase75c-${{ matrix.arch }}/Release/Phase75CIpcHostSmokeTests.exe
             build/phase75c-${{ matrix.arch }}/Release/Phase75CIpcHostSmokeTests.dll
             build/*.log
