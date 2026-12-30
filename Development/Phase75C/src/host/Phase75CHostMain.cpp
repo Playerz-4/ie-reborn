@@ -56,7 +56,8 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   cfg.enable_ipc = true;
   (void)phase75::ipc::MakePipeName(&cfg.pipe_name);
   cfg.session_key = phase75::ipc::GenerateRandomString(phase75::ipc::kSessionKeySize);
-  cfg.create_initial_browser = true;
+  cfg.embedded_host_mode = HasArg(argc, argv, L"--embedded-host");
+  cfg.create_initial_browser = !cfg.embedded_host_mode;
   cfg.initial_url = "about:blank";
 
   auto configured = runtime.Configure(cfg);

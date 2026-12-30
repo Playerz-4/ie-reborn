@@ -55,7 +55,7 @@ try {
     $isExpected = [string]::Equals($path, $expectedPath, [StringComparison]::Ordinal)
 
     if ($isExpected) {
-      $body = '<!doctype html><html><head><title>IE Reborn Level 2 Test</title></head><body>IE-REBORN-LEVEL2 OK id=' + $TestId + '</body></html>'
+      $body = '<!doctype html><html><head><meta charset="utf-8"><title>IE Reborn Level 3 Visual Test</title><style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;background:#f3f7fb;color:#111} .card{background:#fff;border:2px solid #2b6cb0;border-radius:10px;padding:20px;max-width:900px} h1{margin-top:0;color:#1a4f8a} #marker{font-size:22px;font-weight:700;color:#0a6b2f} button,input{font-size:16px;padding:8px;margin:6px 0} #out{padding:8px;background:#eef;border:1px solid #99c;min-height:28px}</style></head><body><div class="card"><h1>IE Reborn Level 3 CEF Visual Test</h1><div id="marker">IE-REBORN-LEVEL3 VISUAL OK id=' + $TestId + '</div><div id="compat">IE-REBORN-LEVEL2 OK id=' + $TestId + '</div><p>This page is served by the controlled local loopback endpoint and must render inside the genuine IE window content area via CEF.</p><label>Type here: <input id="inp" value="" placeholder="keyboard test"></label><br><button id="btn" onclick="document.getElementById(''out'').textContent=''CLICKED:''+document.getElementById(''inp'').value;document.getElementById(''marker'').textContent=''IE-REBORN-LEVEL3 CLICKED'';">Click test</button><div id="out">not clicked</div><p id="ua"></p><script>document.getElementById(''ua'').textContent=''UA:''+navigator.userAgent;</script></div></body></html>'
       $bytes = [Text.Encoding]::UTF8.GetBytes($body)
       $ctx.Response.StatusCode = 200
       $ctx.Response.StatusDescription = 'OK'

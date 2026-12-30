@@ -1,0 +1,85 @@
+param(
+  [string]$TestId = 'l3-visual-20261230',
+  [string]$Url = 'http://127.0.0.1:31337/phase753-level2/l3-visual-20261230',
+  [string]$HostExe,
+  [string]$AgentExe,
+  [string]$IeExe = 'C:\Program Files\Internet Explorer\iexplore.exe',
+  [string]$ArtifactDir = (Join-Path (Get-Location) 'artifact')
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force -Path $ArtifactDir | Out-Null
+$timeline = Join-Path $ArtifactDir 'timeline.txt'
+function Log($msg){ $line = "$(Get-Date -Format o) $msg"; $line | Tee-Object -FilePath $timeline -Append | Out-Host }
+function Wait-Pattern([string]$file,[string]$pattern,[int]$sec){ $d=(Get-Date).AddSeconds($sec); while((Get-Date)-lt $d){ if(Test-Path $file){ $m=Select-String -Path $file -Pattern $pattern -SimpleMatch -ErrorAction SilentlyContinue | Select-Object -First 1; if($m){ return $m.Line } } Start-Sleep -Milliseconds 500 } return $null }
+Log "start test_id=$TestId url=$Url"
+Log "host_exe=$HostExe"; Log "agent_exe=$AgentExe"; Log "ie_exe=$IeExe"
+$endpointScript = Join-Path $PSScriptRoot 'Start-Level2LoopbackEndpoint.ps1'
+$servedLog = Join-Path $ArtifactDir 'level2-loopback-served.log'
+$endpoint = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$endpointScript,'-TestId',$TestId,'-Port','31337','-EvidenceFile',$servedLog,'-MaxRequests','100') -PassThru -RedirectStandardOutput (Join-Path $ArtifactDir 'endpoint.log') -RedirectStandardError (Join-Path $ArtifactDir 'endpoint.err.log')
+$ready = Wait-Pattern (Join-Path $ArtifactDir 'endpoint.log') 'LEVEL2_LOOPBACK_READY' 20
+Log "endpoint_pid=$($endpoint.Id) ready=$([bool]$ready)"
+$hostOut = Join-Path $ArtifactDir 'host.log'; $hostErr = Join-Path $ArtifactDir 'host.err.log'
+$host = Start-Process -FilePath $HostExe -ArgumentList @('--embedded-host') -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
+Log "host_pid=$($host.Id)"
+$hostReady = Wait-Pattern $hostErr 'HOST_READY' 60
+Log "host_ready=$([bool]$hostReady)"; if($hostReady){ Log $hostReady }
+$agentOut = Join-Path $ArtifactDir 'agent.log'; $agentErr = Join-Path $ArtifactDir 'agent.err.log'
+$bootstrap = Join-Path $env:LOCALAPPDATA 'IE-Reborn\ipc_bootstrap_v1.bin'
+$agent = Start-Process -FilePath $AgentExe -ArgumentList @('--bootstrap-path',$bootstrap,'--duration-ms','120000') -PassThru -RedirectStandardOutput $agentOut -RedirectStandardError $agentErr
+Log "agent_pid=$($agent.Id)"
+$agentReady = Wait-Pattern $agentOut 'IPC_SESSION_READY' 60
+Log "agent_session_ready=$([bool]$agentReady)"; if($agentReady){ Log $agentReady }
+$ie = Start-Process -FilePath $IeExe -ArgumentList 'about:blank' -PassThru
+Log "ie_pid=$($ie.Id) ie_path=$IeExe"
+$adv = Wait-Pattern $agentOut 'EVENT_ADVISE_SUCCESS' 60
+Log "agent_advise=$([bool]$adv)"; if($adv){ Log $adv }
+Start-Sleep -Seconds 5
+try {
+  $shell = New-Object -ComObject Shell.Application
+  $win = $null
+  for($i=0;$i -lt 30 -and -not $win;$i++){ foreach($w in @($shell.Windows())){ try { if([int]$w.HWND -ne 0){ $win=$w; break } } catch {} } if(-not $win){ Start-Sleep -Milliseconds 500 } }
+  if($win){ Log "shellwindow_hwnd=$([int]$win.HWND) url=$($win.LocationURL)"; $win.Navigate($Url); Log "single_navigate2=sent url=$Url" }
+  else { Log "shellwindow_not_found" }
+} catch { Log "navigate_error=$_" }
+$load = Wait-Pattern $hostOut 'OnLoadEnd' 90
+Log "cef_onloadend_seen=$([bool]$load)"; if($load){ Log $load }
+Start-Sleep -Seconds 5
+try {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+  $shot = Join-Path $ArtifactDir 'screenshot.png'
+  $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+  $g.Dispose(); $bmp.Dispose()
+  Log "screenshot=$shot"
+} catch { Log "screenshot_error=$_" }
+$summary = Join-Path $ArtifactDir 'level3_evidence_summary.txt'
+$hostText = if(Test-Path $hostOut){ Get-Content $hostOut -Raw } else { '' }
+$agentText = if(Test-Path $agentOut){ Get-Content $agentOut -Raw } else { '' }
+$served = if(Test-Path $servedLog){ Get-Content $servedLog -Raw } else { '' }
+$checks = [ordered]@{
+  host_ready = $hostText -match 'HOST_READY'
+  agent_session = $agentText -match 'IPC_SESSION_READY'
+  genuine_ie_verified = $agentText -match 'GENUINE_IE_VERIFIED'
+  event_advise = $agentText -match 'EVENT_ADVISE_SUCCESS'
+  bind_sent = $agentText -match 'BrowserInstanceBind'
+  bind_accepted = ($hostText -match 'BROWSER_BINDING' -and $hostText -notmatch 'BROWSER_BINDING_REJECTED')
+  cef_dispatch = $hostText -match 'CEF_DISPATCH'
+  cef_on_load_end_200 = ($hostText -match 'OnLoadEnd' -and $hostText -match 'http_status=200')
+  loopback_served = $served -match 'SERVED .*status=200'
+  sandbox_on = $hostText -match 'sandbox=1'
+}
+$checks.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -Path $summary -Encoding UTF8
+Get-Content $summary | Out-Host
+Log "cleanup_begin"
+try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch {}
+try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue } } catch {}
+try { if($host -and -not $host.HasExited){ $host.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch {}
+try { if($host -and -not $host.HasExited){ Stop-Process -Id $host.Id -Force -ErrorAction SilentlyContinue } } catch {}
+try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } } catch {}
+try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}
+Log "cleanup_done"

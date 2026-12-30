@@ -426,7 +426,8 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
     }
     // First external browser can map to initial browser if it is unowned/unmapped.
     // Skip this for Level 3 embedded bindings (must create browser in IE content HWND).
-    const bool hasEmbeddedBinding = (external_browser_bindings_.find(external_browser_id) != external_browser_bindings_.end());
+    const bool hasEmbeddedBinding = config_.embedded_host_mode &&
+      (external_browser_bindings_.find(external_browser_id) != external_browser_bindings_.end());
     if (initial_browser_id_ > 0 && !hasEmbeddedBinding) {
       bool initial_mapped = false;
       for (const auto& kv : external_to_cef_browser_) {
@@ -454,7 +455,7 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
   // Need new CEF browser. Validate parent.
   HWND parentHwnd = initial_parent_;
   RECT bounds = initial_bounds_;
-  {
+  if (config_.embedded_host_mode) {
     std::lock_guard<std::mutex> l(mu_);
     auto bit = external_browser_bindings_.find(external_browser_id);
     if (bit != external_browser_bindings_.end()) {

@@ -1,0 +1,133 @@
+name: Phase 7.5.3I.9.6 Level 3 genuine IE + CEF visual integration (gated)
+
+# Controlled experiment: one genuine x64 iexplore.exe, one Integration Agent,
+# one authenticated IPC session, one real Phase75CHost.exe in --embedded-host mode
+# (CEF 156, sandbox ON), one loopback endpoint, one Navigate2 call, one trace.
+# Requires explicit authorization: YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Type YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT to run"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build x64 CEF host + agent (CEF 156 SHA256 gate)
+    if: ${{ github.event.inputs.authorization == 'YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT' }}
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore verified CEF 156 x64 archive cache
+        id: cache-cef
+        uses: actions/cache/restore@v4
+        with:
+          path: build/cef-cache
+          key: cef-156.0.35-gee5e2fa-chromium-156.0.8078.149-windows64-F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE-v1
+      - name: Download and verify approved CEF 156 x64 binary distribution
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_windows64.tar.xz'
+          $archive = Join-Path (Get-Location) 'build\cef-cache\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64.tar.xz'
+          $expected = 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE'
+          New-Item -ItemType Directory -Force -Path (Split-Path $archive) | Out-Null
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Download-Cef156.ps1 -Url $url -ArchivePath $archive -ExpectedSha256 $expected -MaxAttempts 4 -TimeoutSec 900
+          if ($LASTEXITCODE -ne 0) { throw "CEF download/verify failed with exit code $LASTEXITCODE" }
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          if ($hash -ne $expected) { throw "CEF archive SHA256 mismatch after verify: expected $expected, got $hash" }
+          "CEF_DOWNLOAD_DIAG phase=verified outcome=ready archive_sha256=$hash size_bytes=$((Get-Item $archive).Length)"
+      - name: Save verified CEF 156 x64 archive cache
+        if: steps.cache-cef.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/cef-cache
+          key: cef-156.0.35-gee5e2fa-chromium-156.0.8078.149-windows64-F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE-v1
+      - name: Extract and verify approved CEF 156 x64 binary distribution
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path (Get-Location) 'build\cef-cache\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64.tar.xz'
+          $expected = 'F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE'
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          if ($hash -ne $expected) { throw "CEF archive SHA256 mismatch before extract: expected $expected, got $hash" }
+          New-Item -ItemType Directory -Force -Path build\cef | Out-Null
+          $seven = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path $seven)) { $seven = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source }
+          if (-not $seven -or -not (Test-Path $seven)) { throw '7z.exe not found for CEF extraction' }
+          $tmpTarDir = Join-Path (Get-Location) 'build\cef-tmp'
+          if (Test-Path $tmpTarDir) { Remove-Item -Recurse -Force $tmpTarDir }
+          New-Item -ItemType Directory -Force -Path $tmpTarDir | Out-Null
+          & $seven x $archive -o"$tmpTarDir" -y | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z xz extraction failed with exit code $LASTEXITCODE" }
+          $tar = Get-ChildItem -LiteralPath $tmpTarDir -Filter *.tar | Select-Object -First 1
+          if (-not $tar) { throw 'No .tar produced from .tar.xz extraction' }
+          & $seven x $tar.FullName -o"build\cef" -y | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "7z tar extraction failed with exit code $LASTEXITCODE" }
+          Remove-Item -Recurse -Force $tmpTarDir -ErrorAction SilentlyContinue
+          $root = 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64'
+          $version = Get-Content (Join-Path $root 'include\cef_version.h') -Raw
+          foreach ($pair in @(@{Name='CEF_VERSION_MAJOR'; Value='156'},@{Name='CEF_VERSION_MINOR'; Value='0'},@{Name='CEF_VERSION_PATCH'; Value='35'},@{Name='CHROME_VERSION_BUILD'; Value='8078'},@{Name='CHROME_VERSION_PATCH'; Value='149'})) {
+            if ($version -notmatch "#define $($pair.Name)\s+$($pair.Value)\b") { throw "CEF version mismatch: expected $($pair.Name)=$($pair.Value)" }
+          }
+          "CEF_156_SHA256_GATE=PASS archive_sha256=$hash" | Tee-Object -FilePath build\cef-hash-gate.txt
+      - name: Configure and build Phase75CHost x64 (sandbox ON)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cef = (Resolve-Path 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64').Path
+          cmake -S Development\Phase75C -B build\phase75c-x64 -A x64 -DIE_REBORN_CEF_ROOT="$cef" 2>&1 | Tee-Object -FilePath build\phase75c-configure.log
+          if ($LASTEXITCODE -ne 0) { throw "Phase75C CMake configure failed: $LASTEXITCODE" }
+          cmake --build build\phase75c-x64 --config Release --target Phase75CHost 2>&1 | Tee-Object -FilePath build\phase75c-build.log
+          if ($LASTEXITCODE -ne 0) { throw "Phase75C build failed: $LASTEXITCODE" }
+      - name: Configure and build Phase753I95 Integration Agent x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S Development\Phase753I95 -B build\i95-x64 -A x64 2>&1 | Tee-Object -FilePath build\i95-configure.log
+          if ($LASTEXITCODE -ne 0) { throw "Phase753I95 CMake configure failed: $LASTEXITCODE" }
+          cmake --build build\i95-x64 --config Release --target RebornIeIntegrationAgentI95 2>&1 | Tee-Object -FilePath build\i95-build.log
+          if ($LASTEXITCODE -ne 0) { throw "Phase753I95 build failed: $LASTEXITCODE" }
+      - name: Upload x64 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase75c-l3-x64
+          path: |
+            build/phase75c-x64/Release/**
+            build/i95-x64/Release/**
+            build/cef-hash-gate.txt
+
+  level3:
+    name: Scoped genuine IE -> embedded CEF visual experiment (explicit authorization required)
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: phase75c-l3-x64
+          path: build
+      - name: Run Level 3 visual experiment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $host = (Resolve-Path 'build\phase75c-x64\Release\Phase75CHost.exe').Path
+          $agent = (Resolve-Path 'build\i95-x64\Release\RebornIeIntegrationAgentI95.exe').Path
+          $artifact = Join-Path (Get-Location) 'artifact'
+          New-Item -ItemType Directory -Force -Path $artifact | Out-Null
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Run-Level3VisualExperiment.ps1 -TestId 'l3-visual-20261230' -Url 'http://127.0.0.1:31337/phase753-level2/l3-visual-20261230' -HostExe $host -AgentExe $agent -IeExe 'C:\Program Files\Internet Explorer\iexplore.exe' -ArtifactDir $artifact
+      - name: Upload Level 3 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: level3-genuine-ie-cef-visual-evidence
+          path: artifact/**
+          if-no-files-found: warn

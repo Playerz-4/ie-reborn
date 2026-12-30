@@ -40,6 +40,7 @@ struct RuntimeConfig {
   size_t max_pending_navigations_per_browser = 16;
   size_t max_pending_navigations_total = 128;
   std::wstring cache_root_override; // optional: isolate CEF cache/log per run
+  bool embedded_host_mode = false; // Level 3: create CEF in bound IE content HWND
 };
 
 struct RuntimeStatus {
