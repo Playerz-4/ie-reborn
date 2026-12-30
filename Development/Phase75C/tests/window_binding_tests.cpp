@@ -109,6 +109,7 @@ int main() {
     phase75c::EmbeddedWindowBindingInput in;
     in.hwnd = transient;
     in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
     auto r1 = phase75c::ValidateEmbeddedContentHwnd(in);
     CHECK("transient initially valid", r1.ok);
     DestroyWindow(transient);
