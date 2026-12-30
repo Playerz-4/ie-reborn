@@ -136,3 +136,36 @@ Not ready/proven: x86 66a4ca6 real-child-dispatch flake needs clean confirmation
 **LEVEL 3 PREFLIGHT PARTIAL**
 
 CI/build/test baseline is green on inspected runs (52745482637 PASS x64/x86; 52751587619 PASS x64/x86 including window-binding tests). Harness/evidence collection improved. Level 3 visual runtime experiment NOT dispatched (authorization not provided). Level 3 remains NOT PROVEN.
+
+
+---
+
+## 12. Authorized Level 3 runtime experiment (2026-12-30)
+
+Authorization: `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT` (provided by user).
+
+### Dispatch attempts (same controlled scope)
+- 52758240494 (9e40fa9): build-config failure before experiment - workflow used `-DIE_REBORN_CEF_ROOT` but CMake expects `-DCEF_ROOT`. Fixed.
+- 52758641298 (9e40fa9): workflow script failure before experiment - `$host` PowerShell automatic variable collision. Fixed.
+- 52759602122 (7f824f5): harness script failure before experiment - stray quote syntax error and `$host` variable in harness. Fixed.
+- 52760652617 (b10c166): harness ran partially; host started (embedded CEF init OK, sandbox=1) but harness crashed on `$host` variable before agent/IE steps. Artifact captured partial host logs only.
+- 52761710547 (f7717da): first real execution but agent produced 0-byte logs; no IPC attach. Root cause: agent crashed before first log due to `std::filesystem::create_directories("")` on empty parent path for default log filename. Fixed in d96e57b.
+- 52767575467 (d96e57b): first meaningful runtime experiment (completed, artifact captured).
+
+### Run 52767575467 evidence (commit d96e57b)
+- Host: started embedded mode, `CefInitialize_DONE ok=1`, `HOST_READY sandbox=1 ipc=1 embedded=1`, no initial browser. Sandbox warning: `Sandbox cannot access executable ... Phase75CHost.exe ... Access is denied (0x5)` (needs investigation).
+- Agent: started, connected (3 SESSION_OPENED events, sessions 551207346559320310/6061278555234488475/2907874743013683547), discovered/verified genuine IE (x64, Microsoft-signed, iexplore.exe), attached DWebBrowserEvents2, logged window hierarchy.
+- IE: genuine IEFrame hwnd=0x20192 pid=1852. Content HWND selected: Shell DocObject View hwnd=0x2029C (parent of Internet Explorer_Server hwnd=0x2029A) pid=5980 (LCIE tab process). Agent reason=`selected=Shell DocObject View(parent of Internet Explorer_Server)`.
+- Bind: agent sent BrowserInstanceBind browser=131474 content_hwnd=131740 ie_pid=1852. Host rejected: `BROWSER_BINDING_REJECTED ... reason=pid_mismatch` (host compared content HWND owner PID 5980 vs claimed ie_pid 1852).
+- Navigation: agent sent NavigationRequest (url=http://127.0.0.1:31337/phase753-level2/l3-visual-20261230). Host validated request (`url_valid=1 session_ownership=verified duplicate=0`) but no CEF browser/dispatch/load occurred (embedded mode requires valid binding).
+- Loopback: served HTTP 200 to 127.0.0.1 (IE itself loaded page). IE emitted NavigateComplete2/DocumentComplete.
+- Visual: screenshots captured (normal/maximized/restored) but show IE's own rendering (not CEF). No CEF child embedded in IE content area. No CEF OnLoadEnd.
+- Resize/window evidence: window dumps captured; no embedded CEF child HWND evidence.
+
+### Root cause (diagnosed)
+LCIE process separation PID mismatch. Agent passes top-level IE frame PID (1852) as `ie_pid` in bind, but selected content HWND (Shell DocObject View / Internet Explorer_Server) is owned by a different IE tab/content process (5980). Host validation enforces owner PID == claimed PID and rejects. The binding contract must carry/validate the content HWND owner PID (or otherwise prove the owner is a genuine IE process) while preserving session/genuine-IE trust.
+
+### Level 3 verdict
+**LEVEL 3 NOT PROVEN (runtime experiment executed, embedding not achieved).**
+
+Proven: genuine IE launch/identity, authenticated IPC, window hierarchy discovery, bind+nav message path, host-side bind rejection (safety worked), controlled endpoint served. Not proven: valid binding accepted, CEF browser created inside IE content area, CEF-rendered content visible, HWND parent/child embedding, input/focus/resize, clean embedded lifecycle.
