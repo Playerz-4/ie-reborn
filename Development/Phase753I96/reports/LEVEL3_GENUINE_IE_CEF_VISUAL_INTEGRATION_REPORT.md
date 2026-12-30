@@ -169,3 +169,30 @@ LCIE process separation PID mismatch. Agent passes top-level IE frame PID (1852)
 **LEVEL 3 NOT PROVEN (runtime experiment executed, embedding not achieved).**
 
 Proven: genuine IE launch/identity, authenticated IPC, window hierarchy discovery, bind+nav message path, host-side bind rejection (safety worked), controlled endpoint served. Not proven: valid binding accepted, CEF browser created inside IE content area, CEF-rendered content visible, HWND parent/child embedding, input/focus/resize, clean embedded lifecycle.
+
+
+---
+
+## 13. LCIE / sandbox / session follow-up (2026-12-30, commit b74560c)
+
+### Blocker A - LCIE PID mismatch (addressed in code)
+- Root cause confirmed by run 52767575467: IEFrame pid=1852, content HWND (Shell DocObject View / Internet Explorer_Server) owned by LCIE tab process pid=5980. Agent sent frame PID as ie_pid; host rejected (owner PID != claimed PID).
+- Fix (agent): send content HWND owner PID as binding PID (ie_pid = content owner PID), include frame_pid separately, and verify content process identity with VerifyGenuineIeProcess when it differs from verified frame process. If content process not verified, binding is not sent.
+- Fix (host): keep HWND+owner-PID validation/revalidation; add defense-in-depth owner process image name check (iexplore.exe). This accepts LCIE tab iexplore.exe processes while rejecting unrelated process names.
+- Tests: added wrong-process-name rejection and test-mode override cases in window_binding_tests.cpp. Full CI pending (run 52788246364).
+
+### Blocker B - CEF sandbox executable-access warning (partially investigated)
+- Warning reproduced in run 52767575467: Sandbox cannot access executable ... Phase75CHost.exe ... Access is denied (0x5) while CefInitialize_DONE ok=1 and HOST_READY sandbox=1 embedded=1.
+- No code change made. Exact broker/target process and required access not isolated in this session; needs dedicated log/artifact inspection with CEF sandbox diagnostics. Not treated as harmless.
+
+### Blocker C - 3 SESSION_OPENED events (partially investigated)
+- Run 52767575467 showed 3 sessions for same agent PID at ~60s intervals (551207346559320310, 6061278555234488475, 2907874743013683547). Harness was waiting for IPC_SESSION_READY in wrong file (agent.log stdout redirect) while agent wrote to agent-run.log; this explains harness timeout/missed readiness. Reconnect/root cause of repeated sessions not fully isolated (possible agent reconnect/host timeout behavior).
+- Harness fix: wait/read readiness/advise from agent-run.log.
+
+### CI
+- Normal build workflow dispatched: 52788246364 (phase75-ie-integration, b74560c) - not completed in-session.
+
+### Preflight verdict
+**LEVEL 3 PREFLIGHT PARTIAL**
+
+LCIE binding contract/code adjusted and tests extended, but no new CI result yet, no new authorized runtime experiment, sandbox warning unresolved, session multiplicity not fully root-caused. Level 3 remains NOT PROVEN.
