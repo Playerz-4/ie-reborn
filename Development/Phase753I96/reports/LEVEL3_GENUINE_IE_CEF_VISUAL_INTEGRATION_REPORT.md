@@ -63,3 +63,41 @@
 ## 9. Verdict
 
 **LEVEL 3 NOT PROVEN** - implementation/harness prepared; controlled visual runtime experiment not yet authorized/executed; no direct visual embedding evidence.
+
+
+---
+
+## 10. Preflight audit (2026-12-30, HEAD 66a4ca6 / tested commit 1bc678d)
+
+### Repository state
+- Branch/HEAD at audit start: `phase75-ie-integration` @ `66a4ca6` (clean except pre-existing untracked local artifact dirs). Then preflight commit `1bc678d` pushed.
+- Commits present: `406960f` (Level 3 plumbing), `66a4ca6` (gated harness/workflow + embedded_host_mode guard), `1bc678d` (preflight tests/validation/evidence).
+- Historical Level 2 reports preserved.
+
+### CI build verification
+- Run `52745482637` (ref `phase75-ie-integration`, includes `406960f`): **PASS** x64 (5m1s) + x86 (3m51s). Steps included CEF 156 download/SHA256 verify, configure/build, nav bridge tests, subprocess dispatch probe, real child-process dispatch test (sandbox ON), runtime regression tests (sandbox ON), real CEF host+authenticated IPC smoke (sandbox ON), clean shutdown.
+- Run `52746406486` (ref `phase75-ie-integration`, commit `66a4ca6`): **x64 PASS** (4m2s, all steps green). **x86 FAIL** (4m24s) at `Real CEF child-process dispatch test (sandbox ON, actual bootstrap child)` with `REAL_CHILD_DISPATCH_DONE pass=0` / exit 30. Log shows browser created, OnLoadEnd http_status=200, clean shutdown, but observed child PIDs (4832,6188) had empty cmdline/type and no early-entry markers in diag file (diag captured utility child 2304/6812 entries); appears to be child-observability flake on x86 runner, not caused by Level 3 code changes. `Run runtime regression tests` was skipped after that failure; smoke step still showed success in summary but job failed overall.
+- Run `52751587619` (ref `phase75-ie-integration`, commit `1bc678d`, Build Phase 7.5.3C CEF Host Runtime): **dispatched**, not completed in-session.
+
+### Code audit (Level 3 path)
+- Agent: logs IE window hierarchy, selects content HWND (prefers `Shell DocObject View` parent of `Internet Explorer_Server`; fallbacks), sends authenticated `BrowserInstance` bind (`content_hwnd` + `ie_pid`) before `NavigationRequest`.
+- Host: validates binding with `ValidateEmbeddedContentHwnd` (IsWindow, GetWindowThreadProcessId, expected PID match, non-empty rect). Rejects invalid/destroyed/PID-mismatched HWNDs; emits `BROWSER_BINDING_REJECTED` reason. Stores per-session binding under mutex; session ownership checked. Embedded mode requires validated binding (no fallback to standalone/initial parent). Revalidates before browser creation. Emits `EMBEDDED_BROWSER_WINDOW` evidence (cef_hwnd, parent_hwnd, expected_parent, is_child, rect).
+- Host main: `--embedded-host` skips standalone window/initial browser; message loop pumps CEF + IPC.
+- Gaps/risk: CEF HWND may not exist at CreateBrowser return time (async) — logged as pending; resize pump handles later. Cross-process parent-child (IE content process vs host process) unproven. IsWindow+PID is necessary but not sufficient against HWND/PID reuse race. No dedicated runtime-state test for conflicting binding/session isolation beyond existing runtime ownership checks. No embedded lifecycle integration test.
+
+### Tests added (1bc678d)
+- `Development/Phase75C/tests/window_binding_tests.cpp` (`Phase75CWindowBindingTests`): real Win32 windows created by test process. Covers valid same-process HWND accepted; null rejected; PID mismatch rejected; missing expected PID rejected; destroyed HWND rejected; bogus handle rejected.
+- Wired into `build-phase75c-cef-host.yml` build/run/fail-gate/artifacts.
+
+### Workflow/harness audit
+- `test-phase753i96-level3-genuine-ie-cef-visual.yml`: explicit authorization gate (`YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT`), one genuine x64 IE, one agent, one authenticated session, one Phase75CHost `--embedded-host`, CEF 156 SHA256 gate, sandbox ON, one loopback endpoint, one Navigate2, screenshots/logs uploaded. No automatic retry. Not dispatched.
+- Harness gaps: captures one screenshot only (no resized/maximized pair), no independent HWND parent/child machine-readable dump, no mouse/keyboard/focus interaction evidence, no resize action, no explicit GetParent/IsChild verification outside host log line. Interaction evidence will require careful runtime procedure.
+
+### Security / Level 2 compatibility
+- No `--no-sandbox`, no CEF hash/pin change, no unauthenticated IPC, no injection/hooks/BHO/ActiveX, no policy/registry/UAC/Defender/SmartScreen changes. Embedded path gated by `embedded_host_mode`; standalone Level 2 path preserved.
+
+### Preflight verdict
+**LEVEL 3 PREFLIGHT PARTIAL**
+
+Ready: x64 build/tests green for 406960f/66a4ca6, real HWND validation helper+tests added, gated workflow/harness present, security gates preserved, no runtime dispatch performed.
+Not ready/proven: x86 66a4ca6 real-child-dispatch flake needs clean confirmation; 1bc678d CI not completed in-session; no runtime window hierarchy/binding evidence; no visual embedding proof; no interaction/resize/lifecycle runtime proof; cross-process parenting risk unresolved.
