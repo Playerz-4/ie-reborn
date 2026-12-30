@@ -101,3 +101,38 @@
 
 Ready: x64 build/tests green for 406960f/66a4ca6, real HWND validation helper+tests added, gated workflow/harness present, security gates preserved, no runtime dispatch performed.
 Not ready/proven: x86 66a4ca6 real-child-dispatch flake needs clean confirmation; 1bc678d CI not completed in-session; no runtime window hierarchy/binding evidence; no visual embedding proof; no interaction/resize/lifecycle runtime proof; cross-process parenting risk unresolved.
+
+
+---
+
+## 11. Preflight completion pass (2026-12-30, HEAD 282efde -> d6355a7)
+
+### CI 52751587619 (commit 1bc678d) - inspected
+- Result: **PASS** x64 (4m28s) + x86 (5m1s).
+- x64: nav bridge tests PASS; window binding tests PASS (ALL PASS); subprocess dispatch probe PASS; real child-process dispatch PASS (sandbox ON); runtime regression PASS; real CEF host+authenticated IPC smoke PASS; clean shutdown.
+- x86: nav bridge tests PASS; window binding tests PASS (ALL PASS, including valid/null/pid-mismatch/missing-expected-pid/destroyed/bogus cases); subprocess dispatch probe PASS; real child-process dispatch PASS; runtime regression PASS; real CEF host+authenticated IPC smoke PASS; clean shutdown.
+- CEF 156 SHA256 gate: preserved by workflow (same gate as prior passing runs). Sandbox ON (no --no-sandbox).
+
+### 52746406486 x86 failure (commit 66a4ca6) - cause analysis
+- x64 PASS; x86 FAIL at Real CEF child-process dispatch test.
+- Evidence in log: browser created (OnAfterCreated), OnLoadEnd http_status=200 for target file URL, 3 child processes observed, clean CEF shutdown (all_closed=1, SHUTDOWN_END clean=1). Failure was REAL_CHILD_DISPATCH_DONE pass=0 / rc=30.
+- Child evidence showed two observed child PIDs (4832,6188) with empty CHILD_TYPE/CHILD_CMDLINE and no early-entry/return markers matched; diag file contained markers for utility children (2304, 6812) including return. This indicates child-process command-line inspection/marker-to-PID correlation brittleness on that run, not a confirmed missing CEF subprocess dispatch (actual navigation/load succeeded). Not labeled harmless without evidence; full x86 sequence passed on subsequent run 52751587619 (1bc678d) including real child dispatch.
+- No CEF subprocess verification was weakened.
+
+### Additional hardening (d6355a7)
+- window_binding_tests.cpp: added TOCTOU case (valid -> DestroyWindow -> revalidate rejected) and owner-PID sanity check.
+- Run-Level3VisualExperiment.ps1: captures window hierarchy dumps (before resize/maximized), normal/maximized/restored screenshots, best-effort maximize/restore via Win32 window APIs, expanded summary checks (window_hierarchy_logged, embedded_browser_window_evidence, screenshot presence). No global input injection added.
+
+### Build dispatched
+- 52755851617 (Build Phase 7.5.3C CEF Host Runtime, ref phase75-ie-integration, d6355a7): dispatched; not completed in-session.
+
+### Remaining gaps (blocking READY)
+- 52755851617 result not confirmed in-session (low-risk code/test/harness-only delta).
+- Runtime genuine-IE embedding still unproven (no authorized run): no real IE content HWND hierarchy evidence, no actual CEF-child-inside-IE proof, no screenshots, no real mouse/keyboard/focus proof, no resize/lifecycle runtime proof.
+- Harness collects window dumps/screenshots/logs but cannot prove interactive mouse/keyboard/focus without the authorized runtime procedure; interaction remains to be demonstrated in the gated experiment.
+- Cross-process windowed CEF child parenting inside IE/LCIE remains an unproven runtime risk.
+
+### Preflight verdict
+**LEVEL 3 PREFLIGHT PARTIAL**
+
+CI/build/test baseline is green on inspected runs (52745482637 PASS x64/x86; 52751587619 PASS x64/x86 including window-binding tests). Harness/evidence collection improved. Level 3 visual runtime experiment NOT dispatched (authorization not provided). Level 3 remains NOT PROVEN.
