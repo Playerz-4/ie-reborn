@@ -119,11 +119,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $host = (Resolve-Path 'build\phase75c-x64\Release\Phase75CHost.exe').Path
+          $hostExe = (Resolve-Path 'build\phase75c-x64\Release\Phase75CHost.exe').Path
           $agent = (Resolve-Path 'build\i95-x64\Release\RebornIeIntegrationAgentI95.exe').Path
           $artifact = Join-Path (Get-Location) 'artifact'
           New-Item -ItemType Directory -Force -Path $artifact | Out-Null
-          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Run-Level3VisualExperiment.ps1 -TestId 'l3-visual-20261230' -Url 'http://127.0.0.1:31337/phase753-level2/l3-visual-20261230' -HostExe $host -AgentExe $agent -IeExe 'C:\Program Files\Internet Explorer\iexplore.exe' -ArtifactDir $artifact
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Run-Level3VisualExperiment.ps1 -TestId 'l3-visual-20261230' -Url 'http://127.0.0.1:31337/phase753-level2/l3-visual-20261230' -HostExe $hostExe -AgentExe $agent -IeExe 'C:\Program Files\Internet Explorer\iexplore.exe' -ArtifactDir $artifact
       - name: Upload Level 3 evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -131,4 +131,5 @@ jobs:
           name: level3-genuine-ie-cef-visual-evidence
           path: artifact/**
           if-no-files-found: warn
+
 
