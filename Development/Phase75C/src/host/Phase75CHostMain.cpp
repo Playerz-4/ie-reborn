@@ -79,43 +79,47 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
   auto ipc = runtime.StartIpc();
   if (!ipc.ok) { std::cerr << "IPC_FAIL: " << ipc.message << "\n"; runtime.Shutdown(); if (argv) LocalFree(argv); return 11; }
 
+  const bool embeddedHost = HasArg(argc, argv, L"--embedded-host");
+
   phase75c::StandaloneBrowserWindow window;
-  if (!window.Create(hInstance, nCmdShow, L"IE Reborn (Phase 7.5.3C)")) {
-    runtime.Shutdown();
-    if (argv) LocalFree(argv);
-    return 12;
+  if (!embeddedHost) {
+    if (!window.Create(hInstance, nCmdShow, L"IE Reborn (Phase 7.5.3C)")) {
+      runtime.Shutdown();
+      if (argv) LocalFree(argv);
+      return 12;
+    }
+    RECT rc = window.ContentRect();
+    auto browser = runtime.CreateInitialBrowser(window.Hwnd(), rc);
+    if (!browser.ok) { std::cerr << "BROWSER_FAIL: " << browser.message << "\n"; window.Destroy(); runtime.Shutdown(); if (argv) LocalFree(argv); return 13; }
+    window.SetBrowserManager(&runtime.Manager(), runtime.InitialBrowserId());
+    window.Show(nCmdShow);
   }
-
-  RECT rc = window.ContentRect();
-  auto browser = runtime.CreateInitialBrowser(window.Hwnd(), rc);
-  if (!browser.ok) { std::cerr << "BROWSER_FAIL: " << browser.message << "\n"; window.Destroy(); runtime.Shutdown(); if (argv) LocalFree(argv); return 13; }
-
-  window.SetBrowserManager(&runtime.Manager(), runtime.InitialBrowserId());
-  window.Show(nCmdShow);
 
   std::cerr << "[PHASE75C_DIAG] HOST_READY pid=" << GetCurrentProcessId()
             << " initial_manager_instance_id=" << runtime.InitialBrowserId()
-            << " sandbox=1 ipc=1" << std::endl;
+            << " sandbox=1 ipc=1 embedded=" << (embeddedHost ? 1 : 0) << std::endl;
   {
     phase75c::level2_evidence::Level2Correlation c;
     c.manager_instance_id = runtime.InitialBrowserId();
-    phase75c::level2_evidence::EmitHostEvent("HOST_READY", c, "sandbox=1 ipc=1");
+    phase75c::level2_evidence::EmitHostEvent("HOST_READY", c, std::string("sandbox=1 ipc=1 embedded=") + (embeddedHost ? "1" : "0"));
   }
 
   // Message loop: pump CEF work + Win32 messages.
   MSG msg;
-  while (window.IsOpen()) {
+  bool running = true;
+  while (running) {
     CefDoMessageLoopWork();
     runtime.PumpUiThreadWork();
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-      if (msg.message == WM_QUIT) { window.RequestClose(); break; }
+      if (msg.message == WM_QUIT) { running = false; break; }
       TranslateMessage(&msg);
       DispatchMessageW(&msg);
     }
+    if (!embeddedHost && !window.IsOpen()) running = false;
     Sleep(10);
   }
 
-  window.Destroy();
+  if (!embeddedHost) window.Destroy();
   runtime.Shutdown();
   if (argv) LocalFree(argv);
   return 0;

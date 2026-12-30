@@ -107,6 +107,7 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
 
   // UI-thread-only operations (must run on CEF UI thread).
   void DrainPendingNavigationsOnUiThread();
+  void ResizeEmbeddedBrowsersOnUiThread();
   RuntimeStatus HandleNavigationRequestOnUiThread(const phase75::ipc::IpcMessage& msg, uint64_t session_id,
                                                   std::optional<phase75::ipc::IpcMessage>* response);
   bool ExecuteNavigationOnUiThread(uint32_t cef_browser_id, const std::string& url, uint64_t effective_ticket,
@@ -137,7 +138,13 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
   std::unordered_set<uint64_t> seen_tickets_;                      // effective router tickets accepted
   std::unordered_set<std::string> seen_client_requests_;            // session:browser:client_ticket correlation
   std::unordered_set<std::string> reserved_client_requests_;        // in-flight reservation to prevent concurrent dup race
+  struct ExternalBrowserBinding {
+    uint64_t session_id = 0;
+    HWND content_hwnd = nullptr;
+    DWORD ie_pid = 0;
+  };
   std::unordered_map<uint32_t, BrowserMapping> external_to_cef_browser_;
+  std::unordered_map<uint32_t, ExternalBrowserBinding> external_browser_bindings_;
   std::unordered_map<int, std::deque<PendingNavigation>> pending_nav_by_cef_browser_;
   std::unordered_map<uint64_t, phase75::ipc::ProcessIdentity> session_identities_;
   size_t processed_requests_ = 0;

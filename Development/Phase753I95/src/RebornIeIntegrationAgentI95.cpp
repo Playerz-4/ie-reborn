@@ -337,15 +337,16 @@ class IpcForwarder {
     return true;
   }
   void Stop() { stop_ = true; }
-  void Enqueue(uint32_t browserInstance, uint64_t seq, const std::string& type, const std::string& url) {
+  void Enqueue(uint32_t browserInstance, uint64_t seq, const std::string& type, const std::string& url, uint64_t contentHwnd = 0, uint32_t iePid = 0) {
     std::lock_guard<std::mutex> l(mu_);
     if (q_.size() >= 512) { dropped_++; Log("ipc", "IPC_EVENT_DROPPED", "reason=queue_full type=" + type); return; }
-    q_.push_back(Item{browserInstance, seq, type, url});
+    Item it; it.browser=browserInstance; it.seq=seq; it.type=type; it.url=url; it.content_hwnd=contentHwnd; it.ie_pid=iePid;
+    q_.push_back(it);
   }
   uint64_t Sent() const { return sent_.load(); }
   uint64_t Dropped() const { return dropped_.load(); }
  private:
-  struct Item { uint32_t browser; uint64_t seq; std::string type; std::string url; };
+  struct Item { uint32_t browser; uint64_t seq; std::string type; std::string url; uint64_t content_hwnd = 0; uint32_t ie_pid = 0; };
   void Worker(const std::wstring& bootstrapPath) {
     using namespace phase75::ipc;
     std::unique_ptr<IpcClient> client;
@@ -392,6 +393,16 @@ class IpcForwarder {
           Log("ipc", "IPC_MESSAGE_SKIPPED", "reason=non_navigate type=" + item.type + " browser=" + std::to_string(item.browser));
           continue;
         }
+        if (item.content_hwnd != 0) {
+          IpcMessage bind;
+          bind.type = MessageType::kBrowserInstance;
+          bind.message_id = NewMessageId();
+          bind.session_id = client->SessionId();
+          bind.browser_instance_id = item.browser;
+          bind.payload = "content_hwnd=" + std::to_string((unsigned long long)item.content_hwnd) + ";ie_pid=" + std::to_string(item.ie_pid);
+          Log("ipc", "IPC_MESSAGE_SEND", "type=BrowserInstanceBind browser=" + std::to_string(item.browser) + " content_hwnd=" + std::to_string((unsigned long long)item.content_hwnd) + " ie_pid=" + std::to_string(item.ie_pid));
+          (void)client->SendAsync(bind);
+        }
         IpcMessage msg;
         msg.type = MessageType::kNavigationRequest;
         msg.message_id = NewMessageId();
@@ -422,6 +433,7 @@ struct BrowserTarget {
   DWORD cookie = 0;
   HWND hwnd = 0;
   DWORD pid = 0;
+  HWND contentHwnd = 0;
   std::wstring exePath;
   std::wstring arch;
   std::string key;
@@ -432,6 +444,77 @@ static std::string MakeBrowserKey(IUnknown* punk, HWND hwnd, DWORD pid) {
   std::ostringstream os;
   os << "punk=" << Hex64((uint64_t)(uintptr_t)punk) << ";hwnd=" << (uint64_t)(uintptr_t)hwnd << ";pid=" << pid;
   return os.str();
+}
+
+static std::wstring WndClass(HWND hwnd) {
+  wchar_t buf[256] = {};
+  GetClassNameW(hwnd, buf, 255);
+  return std::wstring(buf);
+}
+static std::string HwndHex(HWND hwnd) { std::ostringstream os; os << "0x" << std::hex << (uint64_t)(uintptr_t)hwnd; return os.str(); }
+static std::string RectStr(RECT rc) { std::ostringstream os; os << rc.left << "," << rc.top << "," << rc.right << "," << rc.bottom; return os.str(); }
+
+struct WindowDumpCtx { std::string* out; DWORD iePid; int depth; int count; };
+static BOOL CALLBACK DumpEnumChild(HWND hwnd, LPARAM lp) {
+  auto* ctx = reinterpret_cast<WindowDumpCtx*>(lp);
+  if (ctx->count++ > 400) return FALSE;
+  DWORD pid = 0; GetWindowThreadProcessId(hwnd, &pid);
+  RECT rc{}; GetWindowRect(hwnd, &rc);
+  std::ostringstream line;
+  for (int i=0;i<ctx->depth;i++) line << "  ";
+  line << "HWND=" << HwndHex(hwnd) << " class=\"" << WideToUtf8(WndClass(hwnd)) << "\" pid=" << pid
+       << " rect=" << RectStr(rc) << " visible=" << (IsWindowVisible(hwnd)?"1":"0");
+  *ctx->out += line.str() + "\n";
+  WindowDumpCtx child{ctx->out, ctx->iePid, ctx->depth + 1, ctx->count};
+  EnumChildWindows(hwnd, DumpEnumChild, reinterpret_cast<LPARAM>(&child));
+  ctx->count = child.count;
+  return TRUE;
+}
+
+static std::string DumpWindowTree(HWND top, DWORD iePid) {
+  std::string out;
+  DWORD pid = 0; GetWindowThreadProcessId(top, &pid);
+  RECT rc{}; GetWindowRect(top, &rc);
+  std::ostringstream line;
+  line << "TOP HWND=" << HwndHex(top) << " class=\"" << WideToUtf8(WndClass(top)) << "\" pid=" << pid
+       << " rect=" << RectStr(rc) << " visible=" << (IsWindowVisible(top)?"1":"0") << "\n";
+  out += line.str();
+  WindowDumpCtx ctx{&out, iePid, 1, 0};
+  EnumChildWindows(top, DumpEnumChild, reinterpret_cast<LPARAM>(&ctx));
+  return out;
+}
+
+static HWND FindDescendantByClass(HWND root, const wchar_t* cls) {
+  HWND found = nullptr;
+  struct Ctx { const wchar_t* cls; HWND* found; } ctx{cls, &found};
+  EnumChildWindows(root, [](HWND hwnd, LPARAM lp)->BOOL {
+    auto* c = reinterpret_cast<Ctx*>(lp);
+    wchar_t buf[256] = {}; GetClassNameW(hwnd, buf, 255);
+    if (_wcsicmp(buf, c->cls) == 0) { *c->found = hwnd; return FALSE; }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&ctx));
+  return found;
+}
+
+static HWND FindIeContentHwnd(HWND ieTopHwnd, std::string* reason) {
+  // IE11 typical hierarchy: IEFrame -> Frame Tab -> TabWindowClass -> Shell DocObject View -> Internet Explorer_Server
+  HWND server = FindDescendantByClass(ieTopHwnd, L"Internet Explorer_Server");
+  if (server && IsWindow(server)) {
+    HWND docView = GetParent(server);
+    wchar_t cls[256] = {}; GetClassNameW(docView, cls, 255);
+    if (docView && _wcsicmp(cls, L"Shell DocObject View") == 0) {
+      if (reason) *reason = "selected=Shell DocObject View(parent of Internet Explorer_Server)";
+      return docView;
+    }
+    if (reason) *reason = "selected=Internet Explorer_Server";
+    return server;
+  }
+  HWND docView = FindDescendantByClass(ieTopHwnd, L"Shell DocObject View");
+  if (docView && IsWindow(docView)) { if (reason) *reason = "selected=Shell DocObject View"; return docView; }
+  HWND tab = FindDescendantByClass(ieTopHwnd, L"TabWindowClass");
+  if (tab && IsWindow(tab)) { if (reason) *reason = "selected=TabWindowClass(fallback)"; return tab; }
+  if (reason) *reason = "selected=top_level_fallback";
+  return ieTopHwnd;
 }
 static std::wstring VariantToString(const VARIANT& v) {
   if (v.vt == VT_BSTR && v.bstrVal) return std::wstring(v.bstrVal, SysStringLen(v.bstrVal));
@@ -498,7 +581,9 @@ class Sink : public IDispatch {
            << " arch=" << WideToUtf8(arch) << " exe=\"" << WideToUtf8(exe) << "\" key=\"" << key_ << "\"";
     Log("event", "NAVIGATION_EVENT_RECEIVED", detail.str());
     Log("event", "NAVIGATION_EVENT_NORMALIZED", detail.str());
-    g_ipc.Enqueue(BrowserInstanceIdFromHwnd(hwnd ? hwnd : (HWND)(uintptr_t)pid), seq, WideToUtf8(event), WideToUtf8(url));
+    uint64_t contentHwnd = 0; uint32_t iePid = 0;
+    if (it != g_attached.end()) { contentHwnd = (uint64_t)(uintptr_t)it->second.contentHwnd; iePid = (uint32_t)it->second.pid; }
+    g_ipc.Enqueue(BrowserInstanceIdFromHwnd(hwnd ? hwnd : (HWND)(uintptr_t)pid), seq, WideToUtf8(event), WideToUtf8(url), contentHwnd, iePid);
     if (dispIdMember == DISPID_ONQUIT) {
       Log("lifecycle", "BROWSER_CLOSED", "key=\"" + key_ + "\"");
     }
@@ -555,7 +640,11 @@ static void TryAttachBrowser(IUnknown* punk) {
   hr = cp->Advise(sink, &cookie);
   if (FAILED(hr)) { Log("attach", "ADVISE_FAILED", "hr=0x" + [] (HRESULT h){ std::ostringstream o; o<<std::hex<<(unsigned)h; return o.str(); }(hr)); sink->Release(); cp->Release(); cpc->Release(); wb->Release(); return; }
   Log("attach", "EVENT_ADVISE_SUCCESS", "cookie=" + std::to_string(cookie) + " key=\"" + key + "\"");
-  BrowserTarget t; t.browser = wb; t.cookie = cookie; t.hwnd = hwnd; t.pid = pid; t.exePath = exe; t.arch = arch; t.key = key;
+  std::string contentReason;
+  HWND contentHwnd = FindIeContentHwnd(hwnd, &contentReason);
+  std::string tree = DumpWindowTree(hwnd, pid);
+  Log("window", "IE_WINDOW_HIERARCHY", "ie_hwnd=" + std::to_string((uint64_t)(uintptr_t)hwnd) + " ie_pid=" + std::to_string(pid) + " content_hwnd=" + std::to_string((uint64_t)(uintptr_t)contentHwnd) + " reason=" + contentReason + "\n" + tree);
+  BrowserTarget t; t.browser = wb; t.cookie = cookie; t.hwnd = hwnd; t.pid = pid; t.contentHwnd = contentHwnd; t.exePath = exe; t.arch = arch; t.key = key;
   g_attached[key] = t;
   cp->Release(); cpc->Release();
   // sink kept alive by connection point; release our local ref
