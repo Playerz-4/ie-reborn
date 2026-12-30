@@ -196,3 +196,33 @@ Proven: genuine IE launch/identity, authenticated IPC, window hierarchy discover
 **LEVEL 3 PREFLIGHT PARTIAL**
 
 LCIE binding contract/code adjusted and tests extended, but no new CI result yet, no new authorized runtime experiment, sandbox warning unresolved, session multiplicity not fully root-caused. Level 3 remains NOT PROVEN.
+
+
+---
+
+## 14. Preflight completion pass (2026-12-30, d9aca63)
+
+### CI verification
+- 52788246364 (Build Phase 7.5.3C CEF Host Runtime, commit b74560c): FAIL x64+x86. Failure: Run window binding unit tests - "transient initially valid" / FAILURES=1. Cause: TOCTOU test case missing required_process_name = selfExe after default iexplore.exe guard was added.
+- 52813067438 (same workflow, commit d9aca63): PASS x64 (3m51s) + x86 (3m7s). Includes nav bridge tests, window binding tests, subprocess dispatch probe, real CEF child-process dispatch (sandbox ON), runtime regression (sandbox ON), real CEF host+authenticated IPC smoke (sandbox ON), clean shutdown. Includes LCIE binding fix + test fix.
+
+### Blocker A (LCIE frame/content binding) - code-fixed, CI-green, runtime-unproven
+- Evidence: run 52767575467 showed IEFrame pid 1852, content Shell DocObject View/Internet Explorer_Server pid 5980 (LCIE). Host correctly rejected mismatched claim.
+- Agent: now sends content HWND owner PID as binding PID and frame_pid separately; verifies content process with VerifyGenuineIeProcess when PIDs differ; withholds bind on verification failure.
+- Host: revalidates HWND + owner PID; adds iexplore.exe process-image-name defense-in-depth guard (rejects unrelated process names).
+- Tests: valid/null/PID-mismatch/missing-PID/destroyed/bogus/TOCTOU/wrong-process-name/empty-name-test-mode covered; CI PASS x64+x86 (52813067438).
+- Remaining: no host-side Authenticode verification of content PID (relies on authenticated agent + agent-side VerifyGenuineIeProcess + host exe-name guard). No genuine IE LCIE runtime proof.
+
+### Blocker B (CEF sandbox executable-access warning) - unresolved
+- Warning from run 52767575467: "Sandbox cannot access executable ... Phase75CHost.exe ... Access is denied (0x5)"; CEF still reported CefInitialize_DONE ok=1 / sandbox=1.
+- No fix applied. Not classified harmless. Requires dedicated sandbox/ACL diagnosis.
+
+### Blocker C (repeated SESSION_OPENED) - partially mitigated, unresolved
+- Run 52767575467: 3 SESSION_OPENED for same agent PID at ~60s intervals.
+- Harness bug fixed: wait/read IPC_SESSION_READY and EVENT_ADVISE_SUCCESS from agent-run.log (not stdout redirect). This removes a harness observation cause.
+- Underlying reconnect/session-multiplicity cause not isolated with direct host disconnect evidence. Not hidden.
+
+### Final preflight verdict
+**LEVEL 3 PREFLIGHT PARTIAL**
+
+CI green for current code (52813067438, d9aca63, x64+x86). Blocker A code-fixed/tested but not runtime-proven. Blocker B unresolved. Blocker C partially mitigated but not fully root-caused. No Level 3 runtime experiment dispatched. Level 3 remains NOT PROVEN.
