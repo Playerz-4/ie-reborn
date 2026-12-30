@@ -91,8 +91,8 @@ Log "endpoint_pid=$($endpoint.Id) ready=$([bool]$ready)"
 
 # start host (embedded)
 $hostOut = Join-Path $ArtifactDir 'host.log'; $hostErr = Join-Path $ArtifactDir 'host.err.log'
-$host = Start-Process -FilePath $HostExe -ArgumentList @('--embedded-host') -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
-Log "host_pid=$($host.Id)"
+$hostProc = Start-Process -FilePath $HostExe -ArgumentList @('--embedded-host') -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
+Log "host_pid=$($hostProc.Id)"
 $hostReady = Wait-Pattern $hostErr 'HOST_READY' 60
 Log "host_ready=$([bool]$hostReady)"; if($hostReady){ Log $hostReady }
 
@@ -184,9 +184,10 @@ Get-Content $summary | Out-Host
 Log "cleanup_begin"
 try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch {}
 try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue } } catch {}
-try { if($host -and -not $host.HasExited){ $host.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch {}
-try { if($host -and -not $host.HasExited){ Stop-Process -Id $host.Id -Force -ErrorAction SilentlyContinue } } catch {}
+try { if($hostProc -and -not $hostProc.HasExited){ $hostProc.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch {}
+try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue } } catch {}
 try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } } catch {}
 try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}
 Log "cleanup_done"
+
 
