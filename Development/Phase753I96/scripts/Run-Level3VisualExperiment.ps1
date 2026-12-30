@@ -107,7 +107,7 @@ Log "agent_session_ready=$([bool]$agentReady)"; if($agentReady){ Log $agentReady
 # launch IE
 $ie = Start-Process -FilePath $IeExe -ArgumentList 'about:blank' -PassThru
 Log "ie_pid=$($ie.Id) ie_path=$IeExe"
-$adv = Wait-Pattern $agentOut 'EVENT_ADVISE_SUCCESS' 60
+$adv = Wait-Pattern $agentRunLog 'EVENT_ADVISE_SUCCESS' 60
 Log "agent_advise=$([bool]$adv)"; if($adv){ Log $adv }
 Start-Sleep -Seconds 5
 
@@ -160,7 +160,7 @@ public static class W32Act {
 
 $summary = Join-Path $ArtifactDir 'level3_evidence_summary.txt'
 $hostText = if(Test-Path $hostOut){ Get-Content $hostOut -Raw } else { '' }
-$agentText = if(Test-Path $agentOut){ Get-Content $agentOut -Raw } else { '' }
+$agentText = if(Test-Path (Join-Path $ArtifactDir 'agent-run.log')){ Get-Content (Join-Path $ArtifactDir 'agent-run.log') -Raw } elseif(Test-Path $agentOut){ Get-Content $agentOut -Raw } else { '' }
 $served = if(Test-Path $servedLog){ Get-Content $servedLog -Raw } else { '' }
 $checks = [ordered]@{
   host_ready = $hostText -match 'HOST_READY'
@@ -189,6 +189,7 @@ try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id
 try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } } catch {}
 try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}
 Log "cleanup_done"
+
 
 
 

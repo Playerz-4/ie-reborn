@@ -2,12 +2,17 @@
 #include <windows.h>
 #include <cstdint>
 #include <string>
+#include <algorithm>
+#include <cctype>
 
 namespace phase75c {
 
 struct EmbeddedWindowBindingInput {
   HWND hwnd = nullptr;
   DWORD expected_pid = 0;
+  // Defense-in-depth: require owner process image to end with this name (case-insensitive).
+  // Default is iexplore.exe. Tests may override with the current test exe name.
+  std::wstring required_process_name = L"iexplore.exe";
 };
 
 struct EmbeddedWindowBindingResult {
@@ -30,6 +35,39 @@ inline EmbeddedWindowBindingResult ValidateEmbeddedContentHwnd(const EmbeddedWin
   RECT rc{};
   if (!GetWindowRect(in.hwnd, &rc)) { r.reason = "rect_unavailable"; return r; }
   if (rc.right <= rc.left || rc.bottom <= rc.top) { r.reason = "empty_rect"; return r; }
+  // Basic process-name sanity check (defense in depth; full Authenticode is agent-side).
+  if (!in.required_process_name.empty()) {
+    wchar_t pathBuf[MAX_PATH] = {};
+    DWORD pathLen = MAX_PATH;
+    HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (hProc) {
+      BOOL got = QueryFullProcessImageNameW(hProc, 0, pathBuf, &pathLen);
+      CloseHandle(hProc);
+      if (got && pathLen > 0) {
+        std::wstring pstr(pathBuf, pathBuf + pathLen);
+        std::wstring lower = pstr;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](wchar_t c){ return (wchar_t)towlower(c); });
+        std::wstring req = in.required_process_name;
+        std::transform(req.begin(), req.end(), req.begin(), [](wchar_t c){ return (wchar_t)towlower(c); });
+        std::wstring needle = L"\\" + req;
+        bool okName = (lower.size() >= needle.size() && lower.compare(lower.size()-needle.size(), needle.size(), needle) == 0);
+        if (!okName) {
+          // also allow exact name match
+          okName = (lower == req);
+        }
+        if (!okName) {
+          r.reason = "owner_process_name_mismatch";
+          return r;
+        }
+      } else {
+        r.reason = "owner_process_path_unavailable";
+        return r;
+      }
+    } else {
+      r.reason = "owner_process_open_failed";
+      return r;
+    }
+  }
   r.ok = true;
   r.reason = "ok";
   return r;

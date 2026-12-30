@@ -26,8 +26,20 @@ static HWND CreateTestWindow() {
   return hwnd;
 }
 
+static std::wstring CurrentExeName() {
+  wchar_t buf[MAX_PATH] = {};
+  DWORD len = MAX_PATH;
+  if (QueryFullProcessImageNameW(GetCurrentProcess(), 0, buf, &len) && len > 0) {
+    std::wstring p(buf, buf + len);
+    size_t pos = p.find_last_of(L"\\/");
+    return (pos == std::wstring::npos) ? p : p.substr(pos + 1);
+  }
+  return L"";
+}
+
 int main() {
   const DWORD selfPid = GetCurrentProcessId();
+  const std::wstring selfExe = CurrentExeName();
   HWND hwnd = CreateTestWindow();
   CHECK("test window created", hwnd != nullptr && IsWindow(hwnd));
 
@@ -36,6 +48,7 @@ int main() {
     phase75c::EmbeddedWindowBindingInput in;
     in.hwnd = hwnd;
     in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
     auto r = phase75c::ValidateEmbeddedContentHwnd(in);
     CHECK("valid hwnd+pid accepted", r.ok && r.actual_pid == selfPid && r.reason == "ok");
   }
@@ -108,8 +121,29 @@ int main() {
     phase75c::EmbeddedWindowBindingInput in;
     in.hwnd = hwnd;
     in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
     auto r = phase75c::ValidateEmbeddedContentHwnd(in);
     CHECK("owner pid reported", r.actual_pid == selfPid);
+  }
+
+  // Wrong process name rejected (simulates non-IE owner process).
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    in.required_process_name = L"iexplore.exe";
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("wrong process name rejected", !r.ok && r.reason == "owner_process_name_mismatch");
+  }
+
+  // Empty required_process_name allows any process (test-only mode).
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    in.required_process_name = L"";
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("empty process name allows (test mode)", r.ok);
   }
 
   if (hwnd) DestroyWindow(hwnd);
