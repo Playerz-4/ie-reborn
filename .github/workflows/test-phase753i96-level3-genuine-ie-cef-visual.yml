@@ -1,4 +1,4 @@
-name: Phase 7.5.3I.9.6 Level 3 genuine IE + CEF visual integration (gated)
+﻿name: Phase 7.5.3I.9.6 Level 3 genuine IE + CEF visual integration (gated)
 
 # Controlled experiment: one genuine x64 iexplore.exe, one Integration Agent,
 # one authenticated IPC session, one real Phase75CHost.exe in --embedded-host mode
@@ -83,7 +83,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $cef = (Resolve-Path 'build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_windows64').Path
-          cmake -S Development\Phase75C -B build\phase75c-x64 -A x64 -DIE_REBORN_CEF_ROOT="$cef" 2>&1 | Tee-Object -FilePath build\phase75c-configure.log
+          cmake -S Development\Phase75C -B build\phase75c-x64 -A x64 -DCEF_ROOT="$cef" 2>&1 | Tee-Object -FilePath build\phase75c-configure.log
           if ($LASTEXITCODE -ne 0) { throw "Phase75C CMake configure failed: $LASTEXITCODE" }
           cmake --build build\phase75c-x64 --config Release --target Phase75CHost 2>&1 | Tee-Object -FilePath build\phase75c-build.log
           if ($LASTEXITCODE -ne 0) { throw "Phase75C build failed: $LASTEXITCODE" }
@@ -131,3 +131,4 @@ jobs:
           name: level3-genuine-ie-cef-visual-evidence
           path: artifact/**
           if-no-files-found: warn
+
