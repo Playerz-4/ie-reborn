@@ -194,3 +194,9 @@
 - Run 52164196989 (phase75-ie-integration, 73c81d6, windows-2022) passed after endpoint lifecycle fix. Direct artifact evidence shows complete chain: genuine x64 Microsoft-signed IE (pid 5344 hwnd 66140) -> EVENT_ADVISE_SUCCESS + BeforeNavigate2 seq=2 exact URL -> authenticated IPC session 541961731525330759 + client_corr_ticket=2 -> host-owned router_ticket=1 (external_agent_correlation) -> external_browser_id=66140 mapped to manager_instance_id=1/cef_browser_id=1 -> CEF_DISPATCH -> real OnBeforeBrowse/OnLoadStart/OnLoadEnd (http_status=200) for exact test URL; loopback served GET 200 request_count=1. Host/agent clean exit 0.
 - Root cause fixed: loopback endpoint no longer stops after first request (MaxRequests safety cap; harness-controlled shutdown).
 - Detailed report: Development/Phase753I96/reports/LEVEL2_GENUINE_IE_CEF_RUNTIME_REPORT.md section 12. Verdict: **LEVEL 2 PASS**.
+
+---
+
+## Factual cross-reference (Post-fix verification rerun, 2026-12-30)
+
+- Run 52736982043 (phase75-ie-integration, 73ccffa, includes 1a68fbd) post-fix verification PASS. Workflow summary: cef_on_before_browse=True, ALL_DIRECT_EVIDENCE_CHECKS=True. Artifact confirms full target-URL chain (genuine IE -> BeforeNavigate2 -> authenticated IPC session 12400585924628913882 -> router_ticket 2 / client_ticket 3 -> CEF browser 1 -> OnBeforeBrowse/OnLoadStart/OnLoadEnd http_status=200) and explicit endpoint cleanup (endpoint_stop_requested=Stop-Process, endpoint_exited=True). Previous Level 2 PASS (52164196989) remains valid.

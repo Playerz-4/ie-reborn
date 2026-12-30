@@ -378,3 +378,50 @@ Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1 was started wit
 ### Verdict
 
 **LEVEL 2 PASS** - Direct artifact evidence proves the complete authorized single-navigation chain: genuine x64 Microsoft-signed Internet Explorer (verified path/AuthentiCode/HWND/PID) -> real DWebBrowserEvents2 BeforeNavigate2 (seq=2, exact URL) -> authenticated Phase75C IPC session (541961731525330759) + client correlation ticket (2) -> host-owned router ticket (1, external_agent_correlation, ownership validated) -> external browser 66140 mapped to actual CEF browser (manager 1 / cef_browser 1) -> real CEF OnBeforeBrowse/OnLoadStart/OnLoadEnd for the exact test URL with HTTP 200, in sandboxed CEF 156 host, with controlled loopback GET 200 served and clean host/agent shutdown.
+
+---
+
+## 13. Post-fix verification rerun (run 52736982043) - POST-FIX VERIFICATION PASS
+
+- **Date/environment:** 2026-12-30, GitHub Actions windows-2022 x64 runner.
+- **Authorization:** YES_AUTHORIZE_PHASE753I96_LEVEL2_GENUINE_IE_TO_CEF_RUNTIME_EXPERIMENT (same grant, same controlled scope).
+- **Branch/HEAD:** phase75-ie-integration / 73ccffa1a7d046c76b032915e95c2f902f37dff5 (includes post-run fix 1a68fbd).
+- **Run:** https://github.com/Playerz-4/ie-reborn/actions/runs/52736982043 (success)
+- **Artifact:** level2-genuine-ie-to-cef-evidence
+
+### Preflight
+
+- Confirmed 1a68fbd present in branch history and fixes present in workflow: OnBeforeBrowse check accepts real callback identity before ticket-commit timing; endpoint cleanup explicitly stops endpoint (endpoint_stop_requested=Stop-Process); MaxRequests=100 safety cap.
+- Working tree clean except pre-existing untracked local artifact/build dirs.
+- Regression test: PASS endpoint stays alive after first served request and logs follow-up requests (Development/Phase753I96/scripts/Test-Level2LoopbackEndpointLifecycle.ps1).
+- No CEF/C++ changes made.
+
+### Workflow summary (post-fix)
+
+- cef_on_before_browse=True (previously false in run 52164196989 summary despite real callback present).
+- ALL_DIRECT_EVIDENCE_CHECKS=True.
+- endpoint_stop_requested=Stop-Process, endpoint_exited=True.
+
+### Correlated target-URL evidence (artifact)
+
+- Genuine IE: GENUINE_IE_VERIFIED hwnd=66136 pid=6204 exe=C:\Program Files\Internet Explorer\iexplore.exe checks=canonical_path,native_x64,pe_x64,authenticode_microsoft,hwnd_pid. Authenticode Valid (Microsoft Windows).
+- Attach: EVENT_ADVISE_SUCCESS cookie=4.
+- Single harness Navigate2 sent to exact test URL.
+- IE event: BeforeNavigate2 seq=3 for exact test URL (agent log).
+- Authenticated IPC: IPC_SESSION_READY session_id=12400585924628913882; agent sent NavigationRequest browser=66136 ticket=3 url=<test URL>.
+- Host: REQUEST_VALIDATION (session ownership verified, url_valid=1, duplicate=0) for test URL ticket 3; BROWSER_MAPPING external 66136 -> manager 1; TICKET_OWNERSHIP_COMMIT ticket 3 / router_ticket 2 / external 66136 / manager 1 / cef_browser 1 / provenance=external_agent_correlation; CEF_DISPATCH immediate_ui_dispatch.
+- CEF OnBeforeBrowse for exact test URL: present in host log (manager_instance_id=1 cef_browser_id=1 url=<exact test URL>). Note: callback was emitted before ticket-commit log line; the log line carries previous navigation's ticket context (timing limitation) but correct browser/URL identity. This is why the post-fix summary check now correctly recognizes it.
+- CEF OnLoadStart (RESOLVED): session=12400585924628913882 client_corr_ticket=3 router_ticket=2 external_browser_id=66136 manager_instance_id=1 cef_browser_id=1 url=<exact test URL>.
+- CEF OnLoadEnd (RESOLVED, HTTP 200): same full correlation, http_status=200, 	s=2026-12-30T11:10:32.944Z.
+- Loopback: SERVED ... method=GET url=<exact test URL> status=200 ... request_count=1 handled_count=1 (and a second served request handled_count=2; endpoint remained alive, confirming lifecycle fix).
+- Shutdown: host exited exit_code=0 clean; agent exited exit_code=0; endpoint explicit stop requested by harness (Stop-Process) and endpoint exited=True.
+
+### Notes (transparent)
+
+- IE generated an initial Microsoft support-page navigation observed as ticket 2 before the harness-driven test URL (ticket 3). Harness issued only one Navigate2; evidence/summary selected the correlated test URL.
+- Endpoint exit_code=-1 is expected from harness Stop-Process explicit cleanup (recorded). It did not self-exit after first response.
+- Standard-user support remains NOT PROVEN. Level 3 NOT ATTEMPTED.
+
+### Verdict
+
+**POST-FIX VERIFICATION PASS** - Complete target-URL navigation chain directly evidenced, workflow summary correctly reports cef_on_before_browse=True, and endpoint explicit cleanup/shutdown is verified. Previous Level 2 PASS (run 52164196989) remains valid historical evidence.
