@@ -153,16 +153,31 @@ bool IpcClient::Connect(const std::string& protected_key,
 }
 
 void IpcClient::WriterLoop() {
+  auto nextHeartbeat = std::chrono::steady_clock::now() + std::chrono::seconds(15);
   while (!stop_.load()) {
     IpcMessage msg;
+    bool hasMsg = false;
     {
       std::unique_lock<std::mutex> l(queue_mu_);
-      queue_cv_.wait(l, [&] { return stop_.load() || !out_queue_.empty(); });
+      queue_cv_.wait_until(l, nextHeartbeat, [&] { return stop_.load() || !out_queue_.empty(); });
       if (stop_.load()) break;
-      msg = std::move(out_queue_.front());
-      out_queue_.pop_front();
+      if (!out_queue_.empty()) {
+        msg = std::move(out_queue_.front());
+        out_queue_.pop_front();
+        hasMsg = true;
+      }
     }
-    if (!SendFrameNow(msg)) { FailConnection("write failed"); break; }
+    if (hasMsg) {
+      if (!SendFrameNow(msg)) { FailConnection("write failed"); break; }
+      continue;
+    }
+    // Idle: send heartbeat to keep server session alive (server idle_timeout_ms=60000).
+    IpcMessage hb;
+    hb.type = MessageType::kHeartbeat;
+    hb.message_id = NewMessageId();
+    hb.session_id = session_id_;
+    if (!SendFrameNow(hb)) { FailConnection("heartbeat write failed"); break; }
+    nextHeartbeat = std::chrono::steady_clock::now() + std::chrono::seconds(15);
   }
 }
 

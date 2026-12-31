@@ -343,6 +343,18 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
       break;
     }
     if (msg.type == MessageType::kSessionTerminate) break;
+    if (msg.type == MessageType::kHeartbeat) {
+      IpcMessage ack;
+      ack.type = MessageType::kHeartbeatAck;
+      ack.message_id = msg.message_id;
+      ack.session_id = session_id;
+      if (!SendFrame(pipe, ack)) {
+        { std::lock_guard<std::mutex> l(mu_); last_error_ = "heartbeat ack send failed gle=" + std::to_string(GetLastError()); }
+        BumpProtocol();
+        break;
+      }
+      continue;
+    }
     BumpNavigation();
     if (handler_) {
       auto response = handler_->OnMessage(msg, client, session_id);

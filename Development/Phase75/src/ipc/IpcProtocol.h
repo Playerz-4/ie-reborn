@@ -27,6 +27,8 @@ enum class MessageType : uint16_t {
   kNavigationFailed = 8,
   kBrowserInstance = 9,
   kSessionReady = 10,
+  kHeartbeat = 11,
+  kHeartbeatAck = 12,
 };
 
 // Wire header (little-endian):

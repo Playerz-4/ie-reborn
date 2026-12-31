@@ -45,7 +45,7 @@ bool ReadU64(const char* d, size_t len, size_t* pos, uint64_t* v) {
   *v = r;
   return true;
 }
-bool IsKnownType(uint16_t t) { return t >= 1 && t <= 10; }
+bool IsKnownType(uint16_t t) { return t >= 1 && t <= 12; }
 std::string ToLower(std::string s) {
   for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   return s;
@@ -75,6 +75,7 @@ bool IsClientToServerType(MessageType t) {
     case MessageType::kNavigationCompleted:
     case MessageType::kNavigationFailed:
     case MessageType::kBrowserInstance:
+    case MessageType::kHeartbeat:
       return true;
     default:
       return false;
@@ -92,6 +93,7 @@ bool IsServerToClientType(MessageType t) {
     case MessageType::kNavigationCompleted:
     case MessageType::kNavigationFailed:
     case MessageType::kBrowserInstance:
+    case MessageType::kHeartbeatAck:
       return true;
     default:
       return false;
@@ -173,6 +175,10 @@ bool ValidateMessage(const IpcMessage& m, std::string* reason) {
   }
   if (m.type == MessageType::kBrowserInstance) {
     if (m.ticket_id != 0 || m.payload.size() > 256) return fail("invalid browser instance message");
+  }
+  if (m.type == MessageType::kHeartbeat || m.type == MessageType::kHeartbeatAck) {
+    if (m.ticket_id != 0 || m.browser_instance_id != 0 || !m.payload.empty()) return fail("invalid heartbeat message");
+    return true;
   }
   if (m.type == MessageType::kNavigationRequest) {
     if (!IsValidNavigationUrl(m.payload)) return fail("invalid navigation url");
