@@ -226,3 +226,39 @@ LCIE binding contract/code adjusted and tests extended, but no new CI result yet
 **LEVEL 3 PREFLIGHT PARTIAL**
 
 CI green for current code (52813067438, d9aca63, x64+x86). Blocker A code-fixed/tested but not runtime-proven. Blocker B unresolved. Blocker C partially mitigated but not fully root-caused. No Level 3 runtime experiment dispatched. Level 3 remains NOT PROVEN.
+
+
+---
+
+## 15. Blocker B/C deep diagnosis (2026-12-31, a183b1b)
+
+### Baseline
+- HEAD at start: b37d249 (phase75-ie-integration). No newer commits before this pass. Working tree clean except pre-existing untracked artifact/build dirs.
+- Latest green CI before this pass: 52813067438 (d9aca63, x64+x86 PASS).
+
+### Blocker B - CEF sandbox executable-access warning (UNRESOLVED)
+- Original evidence (52767575467, d96e57b): "Sandbox cannot access executable ... Phase75CHost.exe ... Access is denied (0x5)"; same run logged CefInitialize_DONE ok=1 and HOST_READY sandbox=1 embedded=1.
+- Investigation: warning string is from Chromium sandbox code (sandbox_win.cc executable access check). No CEF source in repo to trace line-level call in this environment; no symbolized stack captured. In that run no CEF browser was created (binding rejected before browser creation), so sandboxed child-process launch under this warning was not exercised.
+- Diagnostics/fix: none applied (insufficient evidence for a safe targeted fix). No sandbox weakening, no --no-sandbox, no permission broadening.
+- Status: UNRESOLVED. Source family identified (Chromium sandbox executable access check), but exact operation/access-rights/token/impact not proven.
+
+### Blocker C - repeated SESSION_OPENED (ROOT CAUSE ESTABLISHED, code-fixed, CI-green, runtime-unproven)
+- Original evidence (52767575467): 3 SESSION_OPENED for same agent PID at ~60s intervals (551207346559320310, 6061278555234488475, 2907874743013683547).
+- Root cause (code evidence): server idle_timeout_ms defaults to 60000ms (Development/Phase75/src/ipc/IpcAuth.h). Server message loop closes connection when idle_left == 0 (IpcServer.cpp). IpcClient had no keepalive/heartbeat and only sent queued messages; agent reconnects on disconnect and server issues a new authenticated session ID per connection. The ~60s interval matches idle_timeout_ms.
+- Fix (a183b1b): added kHeartbeat (client->server) / kHeartbeatAck (server->client) protocol messages; server acks heartbeat and treats it as activity (no nav bump); client WriterLoop sends heartbeat every 15s when idle. Auth/HMAC/session validation unchanged; no timeout relaxation.
+- Harness: prior pass already fixed readiness/advise wait to agent-run.log.
+- CI: 52935977965 (Build Phase 7.5.3C CEF Host Runtime, a183b1b) PASS x64 (5m0s) + x86 (5m9s), including authenticated IPC smoke and runtime regression.
+- Remaining: no dedicated 90s-idle no-reconnect regression test added; no new genuine runtime evidence showing single active session over time. Duplicate-session prevention on reconnect is not separately enforced (reconnect still creates new session ID by design).
+- Status: PARTIAL (root cause established, fix implemented, CI green; runtime demonstration pending).
+
+### Blocker A
+- Preserved: code-fixed / CI-green / runtime-unproven (no changes in this pass).
+
+### CI evidence
+- 52813067438 (d9aca63) PASS x64+x86.
+- 52935977965 (a183b1b) PASS x64+x86.
+
+### Final preflight verdict
+**LEVEL 3 PREFLIGHT PARTIAL**
+
+Blocker C root cause established and heartbeat fix CI-green, but not runtime-demonstrated. Blocker B unresolved. Blocker A preserved. No Level 3 runtime experiment dispatched. Level 3 remains NOT PROVEN.
