@@ -12,13 +12,18 @@ static std::wstring Canon(const std::wstring& p) { return phase753i95::Canonical
 int wmain() {
   using namespace phase753i95;
 
+  auto endsWithInsensitive = [](const std::wstring& s, const std::wstring& suffix) -> bool {
+    if (s.size() < suffix.size()) return false;
+    return _wcsicmp(s.c_str() + (s.size() - suffix.size()), suffix.c_str()) == 0;
+  };
+
   // Path classification: x64 process expects Program Files IE.
   {
     bool supported = false;
     auto p = ExpectedGenuineIePathForProcessMachine(IMAGE_FILE_MACHINE_AMD64, &supported);
     CHECK("x64 path supported", supported && !p.empty());
     CHECK("x64 path ends with Program Files\\Internet Explorer\\iexplore.exe",
-          p.size() > 44 && _wcsicmp(p.c_str() + p.size() - 44, L"\\Program Files\\Internet Explorer\\iexplore.exe") == 0);
+          endsWithInsensitive(p, L"\\Program Files\\Internet Explorer\\iexplore.exe"));
   }
   // x86 process expects Program Files (x86) on x64 Windows hosts.
   {
@@ -143,3 +148,4 @@ int wmain() {
   std::cout << "FAILURES=" << g_fail << "\n";
   return 1;
 }
+
