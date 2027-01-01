@@ -842,3 +842,54 @@ PASS requires all critical Level 3 requirements to have objective evidence. Miss
 
 ### Verdict
 **LEVEL 3 NOT PROVEN**
+
+---
+
+## 26. Level 3 harness validation / preflight hardening (2027-01-01, NON-RUNTIME)
+
+### Baseline
+- Starting HEAD: `a62ebe4` (section 25; failed run 53135071974; harness PID interpolation typo fixed).
+- Validation commit: `479d351` (`test(phase753i96): add harness preflight-only validation`).
+- **No Level 3 runtime workflow dispatched.** **No genuine IE + Integration Agent + embedded CEF host launched together.** No runtime authorization requested/used.
+
+### Original failure (run 53135071974)
+- Harness crashed before experiment: `Run-Level3VisualExperiment.ps1:104` — `$PID_` variable undefined.
+- Root cause: PowerShell variable interpolation parsed `$PID_` as a variable name (underscore is valid in PS identifiers). Fix in `a62ebe4`: `${PID}_`.
+
+### Static inspection
+- Scanned Level 3 harness scripts (`Run-Level3VisualExperiment.ps1`, `Start-Level2LoopbackEndpoint.ps1`, `Apply-CefRuntimeLpAc.ps1`) for `$[A-Za-z_][A-Za-z0-9]*_` interpolation patterns: **no remaining matches**.
+- Confirmed `${PID}_` is used for shutdown-event name.
+
+### PowerShell syntax validation (local, in-process parser)
+- `Run-Level3VisualExperiment.ps1`: **PARSE PASS** (System.Management.Automation.Language.Parser, no errors)
+- `Start-Level2LoopbackEndpoint.ps1`: **PARSE PASS**
+- `Apply-CefRuntimeLpAc.ps1`: **PARSE PASS**
+- `Test-Level3HarnessPreflight.ps1`: **PARSE PASS**
+
+### Shutdown-event name regression (local, isolated)
+- Generated names with current process PID: format `^Local\\IERebornPhase753I96HostShutdown_\d+_[a-f0-9]{32}$` **PASS**; contains `${PID}_` **PASS**; non-empty **PASS**; two generations unique **PASS**.
+- No real runtime shutdown event signaled; name generation only.
+
+### Harness preflight-only mode (code)
+- Added `-PreflightOnly` switch to `Run-Level3VisualExperiment.ps1`.
+- Preflight validates: TestId format, loopback URL format, HostExe/AgentExe/IeExe presence, LPAC script presence, endpoint script presence, artifact dir, shutdown-event name non-empty/PID/format.
+- Writes `harness_preflight.json`; emits stage markers (`PREFLIGHT_STARTED`, `SHUTDOWN_EVENT_NAME_CREATED`, `PREFLIGHT_COMPLETED`, `ARTIFACT_DIRECTORY_READY`, `PREFLIGHT_ONLY_EXIT` / `PREFLIGHT_FAILED`).
+- Preflight-only exits with `HARNESS_PREFLIGHT_OK` **before** `RUNTIME_LAUNCH_PENDING`, LPAC apply, endpoint start, host/agent/IE launch.
+- Normal runtime path unchanged.
+
+### Local execution limitation
+- Actual subprocess execution of `Run-Level3VisualExperiment.ps1` is blocked on this local machine by Windows AMSI/AV (`ScriptContainedMaliciousContent`) for the harness file (contains Win32 P/Invoke Add-Type blocks). This prevented local subprocess preflight invocation tests (missing-exe fail / dummy-pass) from running here.
+- The parser and event-name checks passed locally; the preflight control flow is static-reviewable (exit 0 before runtime launch).
+
+### CI wiring
+- Added non-runtime workflow: `.github/workflows/test-phase753i96-harness-validation.yml` (`Test Phase 7.5.3I.9.6 Harness Preflight Validation (no runtime)`, workflow_dispatch) running `Test-Level3HarnessPreflight.ps1`.
+- Workflow dispatch from API was not accepted for this new non-default-branch workflow file at push time (GitHub 404 workflow-not-found-on-default-branch index limitation). Workflow file is present on `phase75-ie-integration` for Actions UI/manual dispatch when indexed.
+- No gated Level 3 runtime workflow dispatched.
+
+### Remaining limitations
+- Preflight-only subprocess pass/fail cases not executed on a non-AMSI-blocked runner in this session (workflow wired but not dispatched).
+- Full harness runtime still unproven (by design).
+
+### Verdict
+**HARNESS VALIDATION FAIL — NOT READY** (local parse/event-name/static checks pass, but required preflight-only subprocess + failure-path execution evidence was not obtained on a runnable runner in this session; workflow wired for CI execution).
+Actual Level 3 verdict remains **LEVEL 3 NOT PROVEN**.
