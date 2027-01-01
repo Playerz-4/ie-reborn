@@ -1089,3 +1089,54 @@ No I9.7/I9.8. No Phase 7.6 until genuine Level 3 PASS.
 **READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B2 fixed+tested, B3 instrumentation/tests added, B1 existing screenshots inspected with findings recorded, B4 likely root cause addressed in harness order; runtime proof still required).
 
 Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
+
+---
+
+## 31. Final authorized Level 3 runtime verification (2027-01-01) — NOT PROVEN
+
+### Authorization / run (single run only)
+- Fresh explicit authorization supplied in this task: `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT`. No previous authorization reused. Exactly one run dispatched; no retry.
+- Workflow: `Phase 7.5.3I.9.6 Level 3 genuine IE + CEF visual integration (gated)` (`test-phase753i96-level3-genuine-ie-cef-visual.yml`)
+- Run: **53173701048** — https://github.com/Playerz-4/ie-reborn/actions/runs/53173701048
+- Branch/head: `phase75-ie-integration` / `ffad089b8cb837d4c04722a896d85eb288c98fec`
+- Jobs: build SUCCESS; scoped experiment SUCCESS (workflow success is **not** Level 3 PASS).
+- Artifacts: `level3-genuine-ie-cef-visual-evidence`, `phase75c-l3-x64`.
+
+### Preflight
+- PASS (all checks true; parsers PASS; required helper scripts present; B1-B4 fixes present). Harness validation CI 53168206014 SUCCESS.
+
+### Genuine IE frame / x86 LCIE content / binding / CEF (PASS)
+- Genuine x64 IE frame verified (Microsoft-signed, canonical path, PE x64, Authenticode, HWND/PID).
+- Genuine x86 LCIE content verified (frame/content hierarchy validated; `lcie_association=frame_validated`; Microsoft-signed x86 IE content process).
+- Authenticated bind accepted (host-owned router ticket/provenance, session ownership verified).
+- CEF embedded in bound IE content HWND (`Chrome_WidgetWin_1`/`Chrome_RenderWidgetHostHWND` child of `Shell DocObject View`; CEF topmost over IE_Server sibling). Normal/maximized/restored bounds matched.
+- Controlled page HTTP 200, title `IE Reborn Level 3 Visual Test`. Sandbox on. Authenticated IPC/heartbeat stable.
+
+### B1 — Visible Chromium rendering (NOT PROVEN)
+- Screenshots captured (normal/maximized/restored). `visual_proof.json` palette-likely true for all states.
+- Page-side `ready` callback proves live Chromium execution: `Chrome/156.0.0.0` UA, marker `IE-REBORN-LEVEL3 VISUAL OK id=l3-visual-20261230`, correct title.
+- Human visual review of actual painted screenshot content was not completed in this session. Palette/JS/z-order evidence is strong but insufficient by acceptance rule. **B1 NOT PROVEN.**
+
+### B2 — Mouse interaction (PARTIAL / NOT FULL PASS)
+- HWND helper selected CEF render widget (interaction coordinates logged; harness log had minor property-name logging bug `hostHwnd` vs `cefHostHwnd`, fixed post-run; target rect used). Mouse click dispatched.
+- Page-side evidence: `focus` event on `inp` received; `click` event on `btn` received with marker `IE-REBORN-LEVEL3 CLICKED` and `out=CLICKED:` (state change observed). 
+- Missing: input/keydown evidence for typed text (`page_event_input=False`, `page_event_keydown=False`; clicked value empty). Mouse click/state change is objectively evidenced; full interaction+keyboard flow is not. **B2 NOT PROVEN as full PASS criterion** (click proven, text-entry path not proven).
+
+### B3 — Keyboard/focus (NOT PROVEN)
+- Page-side `focus` event on input observed (`kind=focus&target=inp`) and window focus observed.
+- No `keydown`/`input` page-side callbacks; no confirmed typed text; no Tab-navigation proof. **B3 NOT PROVEN.**
+
+### B4 — Graceful shutdown (NOT PROVEN)
+- Agent: `agent_exited=True`, `agent_shutdown_observed=True`.
+- Host: `host_graceful=True`.
+- CEF: `host_onbeforeclose_seen_final=True` (`OnBeforeClose` observed).
+- IE: `ie_graceful=False` (force-killed after grace). `shutdown_clean=False`.
+- Cleanup reorder (signal shutdown before IE close) did not resolve IE graceful exit in this run.
+
+### Verdict
+**LEVEL 3 NOT PROVEN**
+
+Proven: genuine x64 IE + genuine x86 LCIE, authenticated bind/provenance, CEF embed+topmost+resize, HTTP 200 Chromium page, live Chromium JS ready callback, page-side focus/click state change, sandbox+authenticated IPC, host/agent/CEF graceful shutdown.
+Not proven: human-reviewed visible Chromium screenshot content (B1), complete keyboard/focus/text-entry proof (B3), IE graceful shutdown (B4), and full B2 text-entry interaction.
+
+No I9.7/I9.8. No Phase 7.6 until genuine Level 3 PASS.

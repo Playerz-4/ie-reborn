@@ -290,7 +290,7 @@ public static class W32Input {
       try {
         $cefHwndInfo = & $finder -DumpPath $dumpPath | ConvertFrom-Json
         $cefHwnd = [int64]$cefHwndInfo.hwnd
-        Log "interaction_cef_hwnd=$($cefHwndInfo.hwndHex) class=$($cefHwndInfo.class) pid=$($cefHwndInfo.pid) host=$($cefHwndInfo.hostHwnd)"
+        Log "interaction_cef_hwnd=$($cefHwndInfo.hwndHex) class=$($cefHwndInfo.class) pid=$($cefHwndInfo.pid) host=$($cefHwndInfo.cefHostHwnd)"
       } catch { Log "interaction_cef_hwnd_error=$($_.Exception.Message)" }
     } else {
       $m = Select-String -Path $dumpPath -Pattern 'hwnd=0x([0-9A-Fa-f]+).*?class="Chrome_RenderWidgetHostHWND"' | Select-Object -First 1
