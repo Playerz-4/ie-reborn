@@ -337,16 +337,16 @@ class IpcForwarder {
     return true;
   }
   void Stop() { stop_ = true; }
-  void Enqueue(uint32_t browserInstance, uint64_t seq, const std::string& type, const std::string& url, uint64_t contentHwnd = 0, uint32_t iePid = 0, uint32_t framePid = 0) {
+  void Enqueue(uint32_t browserInstance, uint64_t seq, const std::string& type, const std::string& url, uint64_t contentHwnd = 0, uint32_t iePid = 0, uint32_t framePid = 0, uint64_t frameHwnd = 0) {
     std::lock_guard<std::mutex> l(mu_);
     if (q_.size() >= 512) { dropped_++; Log("ipc", "IPC_EVENT_DROPPED", "reason=queue_full type=" + type); return; }
-    Item it; it.browser=browserInstance; it.seq=seq; it.type=type; it.url=url; it.content_hwnd=contentHwnd; it.ie_pid=iePid; it.frame_pid=framePid;
+    Item it; it.browser=browserInstance; it.seq=seq; it.type=type; it.url=url; it.content_hwnd=contentHwnd; it.ie_pid=iePid; it.frame_pid=framePid; it.frame_hwnd=frameHwnd;
     q_.push_back(it);
   }
   uint64_t Sent() const { return sent_.load(); }
   uint64_t Dropped() const { return dropped_.load(); }
  private:
-  struct Item { uint32_t browser; uint64_t seq; std::string type; std::string url; uint64_t content_hwnd = 0; uint32_t ie_pid = 0; uint32_t frame_pid = 0; };
+  struct Item { uint32_t browser; uint64_t seq; std::string type; std::string url; uint64_t content_hwnd = 0; uint32_t ie_pid = 0; uint32_t frame_pid = 0; uint64_t frame_hwnd = 0; };
   void Worker(const std::wstring& bootstrapPath) {
     using namespace phase75::ipc;
     std::unique_ptr<IpcClient> client;
@@ -400,8 +400,15 @@ class IpcForwarder {
           bind.session_id = client->SessionId();
           bind.browser_instance_id = item.browser;
           // ie_pid = owner PID of content HWND (may differ from frame PID under LCIE).
-          bind.payload = "content_hwnd=" + std::to_string((unsigned long long)item.content_hwnd) + ";ie_pid=" + std::to_string(item.ie_pid) + ";frame_pid=" + std::to_string(item.frame_pid);
-          Log("ipc", "IPC_MESSAGE_SEND", "type=BrowserInstanceBind browser=" + std::to_string(item.browser) + " content_hwnd=" + std::to_string((unsigned long long)item.content_hwnd) + " content_pid=" + std::to_string(item.ie_pid) + " frame_pid=" + std::to_string(item.frame_pid));
+          bind.payload = "content_hwnd=" + std::to_string((unsigned long long)item.content_hwnd)
+                       + ";ie_pid=" + std::to_string(item.ie_pid)
+                       + ";frame_pid=" + std::to_string(item.frame_pid)
+                       + ";frame_hwnd=" + std::to_string((unsigned long long)item.frame_hwnd);
+          Log("ipc", "IPC_MESSAGE_SEND", "type=BrowserInstanceBind browser=" + std::to_string(item.browser)
+              + " content_hwnd=" + std::to_string((unsigned long long)item.content_hwnd)
+              + " content_pid=" + std::to_string(item.ie_pid)
+              + " frame_pid=" + std::to_string(item.frame_pid)
+              + " frame_hwnd=" + std::to_string((unsigned long long)item.frame_hwnd));
           (void)client->SendAsync(bind);
         }
         IpcMessage msg;
@@ -603,7 +610,7 @@ class Sink : public IDispatch {
         }
       }
     }
-    g_ipc.Enqueue(BrowserInstanceIdFromHwnd(hwnd ? hwnd : (HWND)(uintptr_t)pid), seq, WideToUtf8(event), WideToUtf8(url), contentHwnd, contentPid, framePid);
+    g_ipc.Enqueue(BrowserInstanceIdFromHwnd(hwnd ? hwnd : (HWND)(uintptr_t)pid), seq, WideToUtf8(event), WideToUtf8(url), contentHwnd, contentPid, framePid, (uint64_t)(uintptr_t)hwnd);
     if (dispIdMember == DISPID_ONQUIT) {
       Log("lifecycle", "BROWSER_CLOSED", "key=\"" + key_ + "\"");
     }

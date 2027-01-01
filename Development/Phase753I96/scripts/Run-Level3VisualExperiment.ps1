@@ -172,33 +172,70 @@ $summary = Join-Path $ArtifactDir 'level3_evidence_summary.txt'
 $hostText = if(Test-Path $hostOut){ Get-Content $hostOut -Raw } else { '' }
 $agentText = if(Test-Path (Join-Path $ArtifactDir 'agent-run.log')){ Get-Content (Join-Path $ArtifactDir 'agent-run.log') -Raw } elseif(Test-Path $agentOut){ Get-Content $agentOut -Raw } else { '' }
 $served = if(Test-Path $servedLog){ Get-Content $servedLog -Raw } else { '' }
+$bindRejected = $hostText -match 'BROWSER_BINDING_REJECTED'
+$bindAccepted = ($hostText -match 'BROWSER_BINDING' -and -not $bindRejected)
+$embeddedEvidence = $hostText -match 'EMBEDDED_BROWSER_WINDOW'
+$cefLoad = ($hostText -match 'OnLoadEnd' -and $hostText -match 'http_status=200')
 $checks = [ordered]@{
-  host_ready = $hostText -match 'HOST_READY'
-  agent_session = $agentText -match 'IPC_SESSION_READY'
-  genuine_ie_verified = $agentText -match 'GENUINE_IE_VERIFIED'
-  event_advise = $agentText -match 'EVENT_ADVISE_SUCCESS'
-  window_hierarchy_logged = $agentText -match 'IE_WINDOW_HIERARCHY'
-  bind_sent = $agentText -match 'BrowserInstanceBind'
-  bind_accepted = ($hostText -match 'BROWSER_BINDING' -and $hostText -notmatch 'BROWSER_BINDING_REJECTED')
-  embedded_browser_window_evidence = $hostText -match 'EMBEDDED_BROWSER_WINDOW'
-  cef_dispatch = $hostText -match 'CEF_DISPATCH'
-  cef_on_load_end_200 = ($hostText -match 'OnLoadEnd' -and $hostText -match 'http_status=200')
-  loopback_served = $served -match 'SERVED .*status=200'
-  sandbox_on = $hostText -match 'sandbox=1'
+  host_ready = [bool]($hostText -match 'HOST_READY')
+  agent_session = [bool]($agentText -match 'IPC_SESSION_READY')
+  genuine_ie_verified = [bool]($agentText -match 'GENUINE_IE_VERIFIED')
+  event_advise = [bool]($agentText -match 'EVENT_ADVISE_SUCCESS')
+  window_hierarchy_logged = [bool]($agentText -match 'IE_WINDOW_HIERARCHY')
+  bind_sent = [bool]($agentText -match 'BrowserInstanceBind')
+  bind_rejected = [bool]$bindRejected
+  bind_accepted = [bool]$bindAccepted
+  embedded_browser_window_evidence = [bool]$embeddedEvidence
+  cef_dispatch = [bool]($hostText -match 'CEF_DISPATCH')
+  cef_on_load_end_200 = [bool]$cefLoad
+  loopback_served = [bool]($served -match 'SERVED .*status=200')
+  sandbox_on = [bool]($hostText -match 'sandbox=1')
   screenshot_normal = Test-Path (Join-Path $ArtifactDir 'screenshot-normal.png')
   screenshot_maximized = Test-Path (Join-Path $ArtifactDir 'screenshot-maximized.png')
+  screenshot_restored = Test-Path (Join-Path $ArtifactDir 'screenshot-restored.png')
+  agent_heartbeat_or_session_stable = [bool](($agentText -match 'IPC_SESSION_READY') -and -not ($agentText -match 'IPC_DISCONNECTED'))
 }
-$checks.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -Path $summary -Encoding UTF8
+# Category verdicts: PASS/FAIL/INCONCLUSIVE. No PASS without direct evidence.
+$cat = [ordered]@{}
+$cat.genuine_ie = if ($checks.genuine_ie_verified) { 'PASS' } else { 'FAIL' }
+$cat.lcie_binding = if ($checks.bind_accepted) { 'PASS' } elseif ($checks.bind_rejected) { 'FAIL' } elseif ($checks.bind_sent) { 'INCONCLUSIVE' } else { 'FAIL' }
+$cat.binding_validation = if ($checks.bind_accepted) { 'PASS' } elseif ($checks.bind_rejected) { 'FAIL' } else { 'INCONCLUSIVE' }
+$cat.cef_creation = if ($checks.embedded_browser_window_evidence) { 'PASS' } elseif ($checks.bind_rejected) { 'FAIL' } else { 'INCONCLUSIVE' }
+$cat.visual_embedding = 'INCONCLUSIVE' # requires screenshot + HWND parent/child proof review
+$cat.navigation = if ($checks.cef_on_load_end_200 -and $checks.loopback_served) { 'PASS' } elseif ($checks.loopback_served -and -not $checks.cef_on_load_end_200) { 'FAIL' } else { 'INCONCLUSIVE' }
+$cat.interaction = 'INCONCLUSIVE' # manual interaction evidence required
+$cat.focus = 'INCONCLUSIVE' # manual/explicit focus evidence required
+$cat.resize = if ($checks.screenshot_maximized -and $checks.screenshot_restored) { 'INCONCLUSIVE' } else { 'FAIL' } # geometry proof required
+$cat.sandbox = if ($checks.sandbox_on) { 'PASS' } else { 'FAIL' }
+$cat.ipc = if ($checks.agent_session -and $checks.host_ready) { 'PASS' } else { 'FAIL' }
+$cat.shutdown = 'INCONCLUSIVE' # finalized after cleanup
+
+$overall = 'LEVEL 3 INCONCLUSIVE'
+if ($cat.Values -contains 'FAIL') { $overall = 'LEVEL 3 FAIL' }
+$allPass = $true; foreach($v in $cat.Values){ if($v -ne 'PASS'){ $allPass=$false; break } }
+if ($allPass) { $overall = 'LEVEL 3 PASS' }
+
+"OVERALL=$overall" | Set-Content -Path $summary -Encoding UTF8
+"" | Add-Content -Path $summary -Encoding UTF8
+"== checks ==" | Add-Content -Path $summary -Encoding UTF8
+$checks.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Add-Content -Path $summary -Encoding UTF8
+"" | Add-Content -Path $summary -Encoding UTF8
+"== categories ==" | Add-Content -Path $summary -Encoding UTF8
+$cat.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Add-Content -Path $summary -Encoding UTF8
 Get-Content $summary | Out-Host
 
 Log "cleanup_begin"
-try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch {}
-try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue } } catch {}
-try { if($hostProc -and -not $hostProc.HasExited){ $hostProc.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch {}
-try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue } } catch {}
+$shutdownOk = $true
+try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch { $shutdownOk = $false }
+try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } } catch {}
+try { if($hostProc -and -not $hostProc.HasExited){ $hostProc.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch { $shutdownOk = $false }
+try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } } catch {}
 try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } } catch {}
 try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}
-Log "cleanup_done"
+Log "cleanup_done shutdown_clean=$shutdownOk"
+Add-Content -Path $summary -Encoding UTF8 -Value ""
+Add-Content -Path $summary -Encoding UTF8 -Value "shutdown_clean=$shutdownOk"
+Add-Content -Path $summary -Encoding UTF8 -Value "NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps; interaction/focus/resize require explicit manual evidence. This harness does not dispatch or authorize the experiment."
 
 
 

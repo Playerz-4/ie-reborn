@@ -142,7 +142,9 @@ class RebornCefHostRuntime : public phase75::ipc::IpcServer::Handler {
   struct ExternalBrowserBinding {
     uint64_t session_id = 0;
     HWND content_hwnd = nullptr;
-    DWORD ie_pid = 0;
+    DWORD ie_pid = 0; // content HWND owner PID (LCIE content process)
+    HWND frame_hwnd = nullptr;
+    DWORD frame_pid = 0; // IE frame/tab process PID
   };
   std::unordered_map<uint32_t, BrowserMapping> external_to_cef_browser_;
   std::unordered_map<uint32_t, ExternalBrowserBinding> external_browser_bindings_;

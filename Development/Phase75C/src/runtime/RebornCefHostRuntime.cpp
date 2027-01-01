@@ -469,6 +469,8 @@ bool RebornCefHostRuntime::EnsureBrowserMappingOnUiThread(uint32_t external_brow
       EmbeddedWindowBindingInput in;
       in.hwnd = ch;
       in.expected_pid = bit->second.ie_pid;
+      in.frame_hwnd = bit->second.frame_hwnd;
+      in.frame_pid = bit->second.frame_pid;
       auto vr = ValidateEmbeddedContentHwnd(in);
       if (vr.ok) {
         parentHwnd = ch;
@@ -579,39 +581,63 @@ RuntimeStatus RebornCefHostRuntime::HandleNavigationRequestOnUiThread(const IpcM
       return {true, "rejected"};
     }
     browser_sessions_[msg.browser_instance_id] = session_id;
-    // Optional Level 3 binding: "content_hwnd=<n>;ie_pid=<n>"
+    // Optional Level 3 binding:
+    // "content_hwnd=<n>;ie_pid=<n>;frame_pid=<n>;frame_hwnd=<n>" (preferred)
+    // "content_hwnd=<n>;ie_pid=<n>" (legacy)
     if (!msg.payload.empty()) {
       unsigned long long hwndVal = 0;
       unsigned long pidVal = 0;
+      unsigned long framePidVal = 0;
+      unsigned long long frameHwndVal = 0;
       char buf[256] = {};
-      size_t n = msg.payload.size() < sizeof(buf)-1 ? msg.payload.size() : sizeof(buf)-1;
+      size_t n = msg.payload.size() < sizeof(buf) - 1 ? msg.payload.size() : sizeof(buf) - 1;
       memcpy(buf, msg.payload.data(), n); buf[n] = 0;
-      if (sscanf_s(buf, "content_hwnd=%llu;ie_pid=%lu", &hwndVal, &pidVal) == 2 ||
-          sscanf_s(buf, "content_hwnd=%llu;ie_pid=%u", &hwndVal, (unsigned*)&pidVal) == 2) {
+      int parsed = sscanf_s(buf, "content_hwnd=%llu;ie_pid=%lu;frame_pid=%lu;frame_hwnd=%llu", &hwndVal, &pidVal, &framePidVal, &frameHwndVal);
+      if (parsed < 2) {
+        parsed = sscanf_s(buf, "content_hwnd=%llu;ie_pid=%u;frame_pid=%u;frame_hwnd=%llu", &hwndVal, (unsigned*)&pidVal, (unsigned*)&framePidVal, &frameHwndVal);
+      }
+      bool parsedLegacy = false;
+      if (parsed < 2) {
+        parsedLegacy = (sscanf_s(buf, "content_hwnd=%llu;ie_pid=%lu", &hwndVal, &pidVal) == 2 ||
+                        sscanf_s(buf, "content_hwnd=%llu;ie_pid=%u", &hwndVal, (unsigned*)&pidVal) == 2);
+      }
+      if (parsed >= 2 || parsedLegacy) {
         HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(hwndVal));
         EmbeddedWindowBindingInput in;
         in.hwnd = hwnd;
         in.expected_pid = static_cast<DWORD>(pidVal);
+        if (parsed >= 4) {
+          in.frame_pid = static_cast<DWORD>(framePidVal);
+          in.frame_hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(frameHwndVal));
+        } else if (parsed == 3) {
+          in.frame_pid = static_cast<DWORD>(framePidVal);
+        }
         auto vr = ValidateEmbeddedContentHwnd(in);
         if (vr.ok) {
           ExternalBrowserBinding b;
           b.session_id = session_id;
           b.content_hwnd = hwnd;
           b.ie_pid = vr.actual_pid;
+          b.frame_pid = vr.actual_frame_pid ? vr.actual_frame_pid : static_cast<DWORD>(framePidVal);
+          b.frame_hwnd = in.frame_hwnd;
           external_browser_bindings_[msg.browser_instance_id] = b;
           level2_evidence::Level2Correlation c;
           c.session_id = session_id;
           c.external_browser_id = msg.browser_instance_id;
           c.manager_instance_id = 0; c.cef_browser_id = -1;
           level2_evidence::EmitHostEvent("BROWSER_BINDING", c,
-            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(vr.actual_pid) + " validated=1");
+            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(vr.actual_pid) +
+            " frame_pid=" + std::to_string(b.frame_pid) + " frame_hwnd=" + std::to_string(frameHwndVal) +
+            " validated=1 lcie_association=" + std::string((parsed >= 4) ? "frame_validated" : "legacy_payload"));
         } else {
           level2_evidence::Level2Correlation c;
           c.session_id = session_id;
           c.external_browser_id = msg.browser_instance_id;
           c.manager_instance_id = 0; c.cef_browser_id = -1;
           level2_evidence::EmitHostEvent("BROWSER_BINDING_REJECTED", c,
-            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(pidVal) + " reason=" + vr.reason);
+            "content_hwnd=" + std::to_string(hwndVal) + " ie_pid=" + std::to_string(pidVal) +
+            " frame_pid=" + std::to_string(framePidVal) + " frame_hwnd=" + std::to_string(frameHwndVal) +
+            " reason=" + vr.reason);
         }
       }
     }

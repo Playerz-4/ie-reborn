@@ -147,6 +147,108 @@ int main() {
     CHECK("empty process name allows (test mode)", r.ok);
   }
 
+  // Frame/content association: valid child content inside frame root (same process, test mode).
+  {
+    HWND frame = CreateTestWindow();
+    HWND content = CreateWindowExW(0, L"IERebornBindingTestWindow", L"child", WS_CHILD | WS_VISIBLE,
+                                   0, 0, 100, 50, frame, nullptr, GetModuleHandleW(nullptr), nullptr);
+    CHECK("frame/content windows created", frame != nullptr && content != nullptr && IsWindow(frame) && IsWindow(content));
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = content;
+    in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
+    in.frame_hwnd = frame;
+    in.frame_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("frame/content same-process association accepted", r.ok && r.actual_pid == selfPid && r.actual_frame_pid == selfPid);
+    // Stale frame association: destroy frame, revalidate content.
+    DestroyWindow(frame); // destroys child too
+    auto r2 = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("stale frame/content association rejected after destroy", !r2.ok);
+  }
+
+  // Frame HWND missing but frame PID provided.
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
+    in.frame_hwnd = nullptr;
+    in.frame_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("frame hwnd missing rejected", !r.ok && r.reason == "frame_hwnd_missing");
+  }
+
+  // Frame PID missing but frame HWND provided.
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
+    in.frame_hwnd = hwnd;
+    in.frame_pid = 0;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("frame pid missing rejected", !r.ok && r.reason == "frame_pid_missing");
+  }
+
+  // Frame PID mismatch.
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
+    in.frame_hwnd = hwnd;
+    in.frame_pid = selfPid + 999999;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("frame pid mismatch rejected", !r.ok && r.reason == "frame_pid_mismatch");
+  }
+
+  // Frame owner process name mismatch.
+  {
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
+    in.frame_hwnd = hwnd;
+    in.frame_pid = selfPid;
+    auto ok = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("frame same-process precondition ok", ok.ok);
+    in.required_process_name = L"iexplore.exe";
+    auto bad = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("frame owner process name mismatch rejected", !bad.ok && (bad.reason == "owner_process_name_mismatch" || bad.reason == "frame_owner_process_name_mismatch"));
+  }
+
+  // Content not in frame hierarchy (unrelated top-level windows).
+  {
+    HWND frameA = CreateTestWindow();
+    HWND frameB = CreateTestWindow();
+    CHECK("unrelated frame windows created", frameA && frameB);
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = frameB; // content points at different top-level window
+    in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
+    in.frame_hwnd = frameA;
+    in.frame_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("content not in frame hierarchy rejected", !r.ok && (r.reason == "frame_content_root_mismatch" || r.reason == "content_not_in_frame_hierarchy"));
+    DestroyWindow(frameA);
+    DestroyWindow(frameB);
+  }
+
+  // Destroyed frame HWND rejected.
+  {
+    HWND frame = CreateTestWindow();
+    DestroyWindow(frame);
+    phase75c::EmbeddedWindowBindingInput in;
+    in.hwnd = hwnd;
+    in.expected_pid = selfPid;
+    in.required_process_name = selfExe;
+    in.frame_hwnd = frame;
+    in.frame_pid = selfPid;
+    auto r = phase75c::ValidateEmbeddedContentHwnd(in);
+    CHECK("destroyed frame hwnd rejected", !r.ok && r.reason == "frame_not_a_window");
+  }
+
   if (hwnd) DestroyWindow(hwnd);
   if (g_fail == 0) { std::cout << "ALL PASS\n"; return 0; }
   std::cout << "FAILURES=" << g_fail << "\n";
