@@ -4,13 +4,19 @@
   [string]$HostExe,
   [string]$AgentExe,
   [string]$IeExe = 'C:\Program Files\Internet Explorer\iexplore.exe',
-  [string]$ArtifactDir = (Join-Path (Get-Location) 'artifact')
+  [string]$ArtifactDir = (Join-Path (Get-Location) 'artifact'),
+  [switch]$PreflightOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $ArtifactDir | Out-Null
 $timeline = Join-Path $ArtifactDir 'timeline.txt'
+$preflightResult = Join-Path $ArtifactDir 'harness_preflight.json'
 function Log($msg){ $line = "$(Get-Date -Format o) $msg"; $line | Tee-Object -FilePath $timeline -Append | Out-Host }
+function Write-PreflightResult([hashtable]$obj) {
+  $obj | ConvertTo-Json -Depth 6 | Set-Content -Path $preflightResult -Encoding UTF8
+  Log "preflight_result=$preflightResult"
+}
 function Wait-Pattern([string]$file,[string]$pattern,[int]$sec){ $d=(Get-Date).AddSeconds($sec); while((Get-Date)-lt $d){ if(Test-Path $file){ $m=Select-String -Path $file -Pattern $pattern -SimpleMatch -ErrorAction SilentlyContinue | Select-Object -First 1; if($m){ return $m.Line } } Start-Sleep -Milliseconds 500 } return $null }
 function Save-Screenshot([string]$name){
   try {
@@ -79,12 +85,65 @@ public static class W32Dump {
   } catch { Log "window_dump_error=$_"; $_ | Out-String | Set-Content -Path $path -Encoding UTF8 }
 }
 
-Log "start test_id=$TestId url=$Url"
+Log "STAGE=PREFLIGHT_STARTED"
+Log "start test_id=$TestId url=$Url preflight_only=$([bool]$PreflightOnly)"
 Log "host_exe=$HostExe"; Log "agent_exe=$AgentExe"; Log "ie_exe=$IeExe"
 
+$lpacScript = Join-Path $PSScriptRoot 'Apply-CefRuntimeLpAc.ps1'
+$endpointScript = Join-Path $PSScriptRoot 'Start-Level2LoopbackEndpoint.ps1'
+$shutdownEventName = "Local\IERebornPhase753I96HostShutdown_${PID}_$([Guid]::NewGuid().ToString('N'))"
+Log "shutdown_event_name=$shutdownEventName"
+Log "STAGE=SHUTDOWN_EVENT_NAME_CREATED"
+
+$preflight = [ordered]@{
+  ok = $true
+  preflightOnly = [bool]$PreflightOnly
+  testId = $TestId
+  url = $Url
+  hostExe = $HostExe
+  agentExe = $AgentExe
+  ieExe = $IeExe
+  artifactDir = $ArtifactDir
+  lpacScript = $lpacScript
+  endpointScript = $endpointScript
+  shutdownEventName = $shutdownEventName
+  checks = [ordered]@{}
+  errors = @()
+}
+try {
+  $preflight.checks.testIdValid = [bool]($TestId -match '^[A-Za-z0-9._-]+$')
+  $preflight.checks.urlValid = [bool]($Url -match '^http://127\.0\.0\.1:\d+/')
+  $preflight.checks.hostExePresent = [bool](Test-Path -LiteralPath $HostExe)
+  $preflight.checks.agentExePresent = [bool](Test-Path -LiteralPath $AgentExe)
+  $preflight.checks.ieExePresent = [bool](Test-Path -LiteralPath $IeExe)
+  $preflight.checks.lpacScriptPresent = [bool](Test-Path -LiteralPath $lpacScript)
+  $preflight.checks.endpointScriptPresent = [bool](Test-Path -LiteralPath $endpointScript)
+  $preflight.checks.artifactDirExists = [bool](Test-Path -LiteralPath $ArtifactDir)
+  $preflight.checks.shutdownEventNameNonEmpty = [bool](-not [string]::IsNullOrWhiteSpace($shutdownEventName))
+  $preflight.checks.shutdownEventNameHasPid = $shutdownEventName.Contains("${PID}_")
+  $preflight.checks.shutdownEventNameFormat = [bool]($shutdownEventName -match '^Local\\IERebornPhase753I96HostShutdown_\d+_[a-f0-9]{32}$')
+  foreach ($k in @($preflight.checks.Keys)) { if (-not $preflight.checks[$k]) { $preflight.ok = $false; $preflight.errors += "check_failed:$k" } }
+} catch {
+  $preflight.ok = $false
+  $preflight.errors += "preflight_exception:$($_.Exception.Message)"
+}
+Write-PreflightResult $preflight
+if (-not $preflight.ok) {
+  Log "STAGE=PREFLIGHT_FAILED"
+  throw "Harness preflight failed: $($preflight.errors -join ',')"
+}
+Log "STAGE=PREFLIGHT_COMPLETED"
+Log "STAGE=ARTIFACT_DIRECTORY_READY"
+
+if ($PreflightOnly) {
+  Log "STAGE=PREFLIGHT_ONLY_EXIT"
+  Write-Output "HARNESS_PREFLIGHT_OK"
+  exit 0
+}
+
+Log "STAGE=RUNTIME_LAUNCH_PENDING"
 # Blocker B: artifact download/copy drops NTFS ACLs set by CEF SET_LPAC_ACLS at build time.
 # Reapply narrow LPAC RX ACL on the staged runtime dir before launching sandboxed CEF host.
-$lpacScript = Join-Path $PSScriptRoot 'Apply-CefRuntimeLpAc.ps1'
 if (-not (Test-Path -LiteralPath $lpacScript)) { throw "Missing LPAC ACL helper: $lpacScript" }
 $runtimeDir = Split-Path -Parent $HostExe
 Log "apply_lpac_acl_runtime_dir=$runtimeDir"
@@ -255,6 +314,8 @@ Add-Content -Path $summary -Encoding UTF8 -Value "host_graceful=$hostGraceful"
 Add-Content -Path $summary -Encoding UTF8 -Value "agent_exited=$agentExited"
 Add-Content -Path $summary -Encoding UTF8 -Value "shutdown_clean=$shutdownOk"
 Add-Content -Path $summary -Encoding UTF8 -Value "NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps; interaction/focus/resize require explicit manual evidence. This harness does not dispatch or authorize the experiment."
+
+
 
 
 

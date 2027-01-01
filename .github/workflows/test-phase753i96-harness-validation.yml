@@ -1,0 +1,21 @@
+﻿name: "Test Phase 7.5.3I.9.6 Harness Preflight Validation (no runtime)"
+
+on:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Harness syntax + preflight-only validation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./Development/Phase753I96/scripts/Test-Level3HarnessPreflight.ps1 -ArtifactRoot ./artifacts/phase753i96-harness-validation
+      - name: Upload validation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase753i96-harness-validation
+          path: artifacts/phase753i96-harness-validation/**
