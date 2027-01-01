@@ -1,6 +1,24 @@
 ﻿name: "Test Phase 7.5.3I.9.6 Harness Preflight Validation (no runtime)"
 
 on:
+  push:
+    branches:
+      - phase75-ie-integration
+    paths:
+      - '.github/workflows/test-phase753i96-harness-validation.yml'
+      - 'Development/Phase753I96/scripts/Run-Level3VisualExperiment.ps1'
+      - 'Development/Phase753I96/scripts/Test-Level3HarnessPreflight.ps1'
+      - 'Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1'
+      - 'Development/Phase753I96/scripts/Apply-CefRuntimeLpAc.ps1'
+  pull_request:
+    branches:
+      - phase75-ie-integration
+    paths:
+      - '.github/workflows/test-phase753i96-harness-validation.yml'
+      - 'Development/Phase753I96/scripts/Run-Level3VisualExperiment.ps1'
+      - 'Development/Phase753I96/scripts/Test-Level3HarnessPreflight.ps1'
+      - 'Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1'
+      - 'Development/Phase753I96/scripts/Apply-CefRuntimeLpAc.ps1'
   workflow_dispatch:
 
 jobs:
