@@ -284,7 +284,7 @@ public static class W32Input {
   $dumpPath = Join-Path $ArtifactDir 'windows-before-resize.txt'
   $cefHwnd = 0
   if (Test-Path $dumpPath) {
-    $m = Select-String -Path $dumpPath -Pattern 'class="Chrome_RenderWidgetHostHWND".*?hwnd=0x([0-9A-Fa-f]+)' | Select-Object -First 1
+    $m = Select-String -Path $dumpPath -Pattern 'hwnd=0x([0-9A-Fa-f]+).*?class="Chrome_RenderWidgetHostHWND"' | Select-Object -First 1
     if ($m) { $cefHwnd = [Convert]::ToInt64($m.Matches[0].Groups[1].Value, 16) }
   }
   Log "interaction_cef_hwnd=0x$($cefHwnd.ToString('X'))"
@@ -331,8 +331,9 @@ try {
         if($r -gt 235 -and $g -gt 240 -and $b -gt 245 -and $r -lt 250 -and $g -lt 252 -and $b -lt 255){ $light=$true }
       }
     }
+    $w=$bmp.Width; $h=$bmp.Height
     $bmp.Dispose()
-    $visual[$state] = @{ exists=$true; width=$bmp.Width; height=$bmp.Height; blueBorder=$blue; greenMarker=$green; whiteCard=$white; lightBg=$light; pagePaletteLikely=($blue -and $green -and $white -and $light) }
+    $visual[$state] = @{ exists=$true; width=$w; height=$h; blueBorder=$blue; greenMarker=$green; whiteCard=$white; lightBg=$light; pagePaletteLikely=($blue -and $green -and $white -and $light) }
   }
   $visual | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $ArtifactDir 'visual_proof.json') -Encoding UTF8
   Log "visual_proof_written=$(Join-Path $ArtifactDir 'visual_proof.json')"
