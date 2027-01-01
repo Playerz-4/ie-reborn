@@ -74,6 +74,8 @@ class IpcServer {
   void BumpAuthenticated();
   void BumpProtocol();
   void BumpNavigation();
+  void BumpHeartbeatReceived();
+  void BumpHeartbeatAckSent();
 
   std::string pipe_name_;
   std::string session_key_;

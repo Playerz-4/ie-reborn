@@ -169,6 +169,8 @@ void IpcClient::WriterLoop() {
     }
     if (hasMsg) {
       if (!SendFrameNow(msg)) { FailConnection("write failed"); break; }
+      // Application traffic was sent; reset idle heartbeat timer.
+      nextHeartbeat = std::chrono::steady_clock::now() + std::chrono::seconds(15);
       continue;
     }
     // Idle: send heartbeat to keep server session alive (server idle_timeout_ms=60000).

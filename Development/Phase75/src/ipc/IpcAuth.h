@@ -32,6 +32,8 @@ struct IpcAuthCounters {
   uint32_t authenticated_sessions = 0;
   uint32_t protocol_rejections = 0;
   uint32_t navigation_messages = 0;
+  uint32_t heartbeats_received = 0;
+  uint32_t heartbeat_acks_sent = 0;
 };
 
 bool ComputeClientAuthHmac(const std::string& session_key,

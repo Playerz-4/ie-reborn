@@ -26,6 +26,8 @@ void IpcServer::BumpDuplicate() { std::lock_guard<std::mutex> l(mu_); counters_.
 void IpcServer::BumpAuthenticated() { std::lock_guard<std::mutex> l(mu_); counters_.authenticated_sessions++; }
 void IpcServer::BumpProtocol() { std::lock_guard<std::mutex> l(mu_); counters_.protocol_rejections++; }
 void IpcServer::BumpNavigation() { std::lock_guard<std::mutex> l(mu_); counters_.navigation_messages++; }
+void IpcServer::BumpHeartbeatReceived() { std::lock_guard<std::mutex> l(mu_); counters_.heartbeats_received++; }
+void IpcServer::BumpHeartbeatAckSent() { std::lock_guard<std::mutex> l(mu_); counters_.heartbeat_acks_sent++; }
 
 IpcAuthCounters IpcServer::Counters() const {
   std::lock_guard<std::mutex> l(mu_);
@@ -344,6 +346,7 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
     }
     if (msg.type == MessageType::kSessionTerminate) break;
     if (msg.type == MessageType::kHeartbeat) {
+      BumpHeartbeatReceived();
       IpcMessage ack;
       ack.type = MessageType::kHeartbeatAck;
       ack.message_id = msg.message_id;
@@ -353,6 +356,7 @@ void IpcServer::ConnectionLoop(HANDLE pipe) {
         BumpProtocol();
         break;
       }
+      BumpHeartbeatAckSent();
       continue;
     }
     BumpNavigation();

@@ -110,6 +110,18 @@ jobs:
           Write-Host "Navigation test exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) { throw "IPC navigation tests failed" }
 
+      - name: Run IPC heartbeat/session stability tests (real 90s idle)
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "build/phase75-${{ matrix.arch }}/Release/Phase75IpcHeartbeatTests.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          & $exe 2>&1 | Tee-Object -FilePath "build/phase75-${{ matrix.arch }}-heartbeat.log"
+          $code = $LASTEXITCODE
+          "HEARTBEAT_TEST_EXIT_CODE=$code" | Tee-Object -FilePath "build/phase75-${{ matrix.arch }}-heartbeat-outcome.txt"
+          if ($code -ne 0) { throw "IPC heartbeat/session stability tests failed with exit code $code" }
+
       - name: Run registration-free COM feasibility test (no registry writes)
         shell: pwsh
         run: |
