@@ -278,6 +278,17 @@ public static class W32Input {
   public static void KeyDown(ushort vk) { INPUT[] i = new INPUT[1]; i[0].type = INPUT_KEYBOARD; i[0].U.ki.wVk = vk; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
   public static void KeyUp(ushort vk) { INPUT[] i = new INPUT[1]; i[0].type = INPUT_KEYBOARD; i[0].U.ki.wVk = vk; i[0].U.ki.dwFlags = KEYEVENTF_KEYUP; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
   [DllImport("user32.dll")] public static extern short VkKeyScan(char ch);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  public const uint WM_KEYDOWN = 0x0100;
+  public const uint WM_KEYUP = 0x0101;
+  public const uint WM_CHAR = 0x0102;
+  public static void PostText(IntPtr hwnd, string s) {
+    foreach (char c in s) { PostMessage(hwnd, WM_CHAR, (IntPtr)c, IntPtr.Zero); }
+  }
+  public static void PostKey(IntPtr hwnd, ushort vk) {
+    PostMessage(hwnd, WM_KEYDOWN, (IntPtr)vk, IntPtr.Zero);
+    PostMessage(hwnd, WM_KEYUP, (IntPtr)vk, IntPtr.Zero);
+  }
 }
 "@ -ErrorAction SilentlyContinue
 
@@ -316,13 +327,17 @@ public static class W32Input {
     [W32Input]::ClickScreen($inputX, $inputY)
     Start-Sleep -Milliseconds 700
     [void][W32Input]::SetFocus([IntPtr]$cefHwnd)
+    # Try Win32 SendInput (foreground) and also PostMessage WM_CHAR/KEY to render widget for CEF windowed mode.
     [W32Input]::Text('L3OK')
+    Start-Sleep -Milliseconds 300
+    [W32Input]::PostText([IntPtr]$cefHwnd, 'L3OK')
     Start-Sleep -Milliseconds 500
     [W32Input]::Key(0x09) # TAB
+    [W32Input]::PostKey([IntPtr]$cefHwnd, 0x09)
     Start-Sleep -Milliseconds 400
     [W32Input]::ClickScreen($btnX, $btnY)
     Start-Sleep -Milliseconds 1000
-    Log "interaction_actions_sent=click_input,unicode_type_L3OK,tab,click_button"
+    Log "interaction_actions_sent=click_input,unicode_type_L3OK,post_text_L3OK,tab,post_tab,click_button"
   } else {
     Log "interaction_skipped=no_cef_hwnd"
   }

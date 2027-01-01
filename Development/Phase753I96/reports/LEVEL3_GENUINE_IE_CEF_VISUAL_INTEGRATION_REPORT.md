@@ -1208,3 +1208,37 @@ Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
 **NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human screenshot review pending; B3 runtime keydown/input proof missing; B4 IE graceful exit unproven).
 
 Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
+
+---
+
+## 34. Final Level 3 verification preparation (non-runtime, 2027-01-02)
+
+### Baseline / scope
+- Starting HEAD: `38de7dc` (Section 33). Latest runtime `53173701048` (ffad089). Verdict `LEVEL 3 NOT PROVEN` / engineering `NOT READY`.
+- This pass: **NO** Level 3 runtime workflow dispatch. **NO** genuine IE + Integration Agent + embedded CEF host launched together. No authorization reused/assumed.
+
+### B1 — Screenshot review handoff (complete as handoff; human confirmation pending)
+- Verified package exists: `Development/Phase753I96/artifacts/b1-review-53173701048/` with original unmodified files: `screenshot-normal.png` (75123), `screenshot-maximized.png` (59554), `screenshot-restored.png` (75144), `visual_proof.json`, normal/maximized/restored window dumps.
+- Added `review.html` (gallery) and `README.md` checklist for human visual review.
+- Machine evidence (supporting only): CEF rect palette consistent in all states; HWND dumps show CEF topmost under Shell DocObject View with matching bounds; Chromium ready/click callbacks present.
+- **Human visual confirmation: PENDING. B1 remains NOT PROVEN.** No claim of human visual verification.
+
+### B3 — Keyboard/text-input investigation (instrumentation improved; runtime proof pending)
+- Evidence from 53173701048: focus callback on `inp` and click state change received; `keydown`/`input` absent; value empty.
+- Investigation: focus reached DOM input (callback observed) but keystrokes not observed as page keydown/input; likely foreground/focus/input-delivery mismatch for cross-process CEF render widget.
+- Harness changes (no global hooks): explicit Win32 SetFocus to CEF render widget, KEYEVENTF_UNICODE SendInput text, PostMessage WM_CHAR/WM_KEY fallback to render widget HWND, step logging. Preflight checks HWND helper. Existing event-correlation tests still PASS.
+- **B3 NOT PROVEN** until runtime page-side keydown/input/value evidence.
+
+### B4 — IE graceful shutdown investigation (improved; runtime proof pending)
+- 53173701048: agent/host/CEF graceful; IE force-killed after detach reorder. WM_CLOSE fix from 058df77 was not runtime-tested in 53173701048.
+- Current harness: signal shutdown -> wait agent detach/exit -> wait host -> WM_CLOSE specific IE frame HWND (Shell window) + 10s wait -> force-kill only that PID, classified non-clean. No unrelated IE windows/processes targeted.
+- Root cause still not conclusively proven by runtime (possible frame-lifecycle/child-process/modal/UI dependency). **B4 NOT PROVEN.**
+
+### Tests / CI
+- Local parse: PASS (6 scripts). `Test-FindCefRenderWidgetHwnd.ps1`: PASS. `Test-Level3EventEvidence.ps1`: PASS.
+- CI: harness validation workflow runs on push (recorded below).
+
+### Final engineering verdict
+**NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human visual confirmation pending; B3 runtime keydown/input/value proof missing; B4 IE graceful-exit runtime proof missing).
+
+Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.

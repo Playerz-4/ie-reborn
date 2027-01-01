@@ -1,0 +1,19 @@
+﻿<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Phase 7.5.3I.9.6 B1 Screenshot Review (Run 53173701048)</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;background:#f5f5f5;color:#111} .card{background:#fff;border:1px solid #ccc;padding:16px;margin:16px 0;border-radius:8px} img{max-width:100%;border:1px solid #888;background:#fff} code{background:#eee;padding:2px 4px} .warn{color:#8a4b00;font-weight:700}</style></head>
+<body>
+<h1>Phase 7.5.3I.9.6 — B1 Screenshot Review (Run 53173701048)</h1>
+<p><strong>Run:</strong> <a href="https://github.com/Playerz-4/ie-reborn/actions/runs/53173701048">53173701048</a> | <strong>Commit:</strong> ffad089b8cb837d4c04722a896d85eb288c98fec | <strong>Actual Level 3 verdict:</strong> LEVEL 3 NOT PROVEN</p>
+<p class="warn">Human visual confirmation is STILL PENDING. Do not mark B1 PASS without an actual human reviewing these original screenshots.</p>
+<p>Review question: is the controlled Chromium test page visibly painted inside the genuine IE content area (not a separate CEF window, not Trident, not blank)?</p>
+<div class="card"><h2>Normal</h2><p>File: <code>screenshot-normal.png</code> | Expected CEF bounds: 44,114,828,628 (784x514) | See <code>windows-before-resize.txt</code></p><img src="screenshot-normal.png" alt="normal screenshot"></div>
+<div class="card"><h2>Maximized</h2><p>File: <code>screenshot-maximized.png</code> | Expected CEF bounds: 0,78,1024,728 (1024x650) | See <code>windows-maximized.txt</code></p><img src="screenshot-maximized.png" alt="maximized screenshot"></div>
+<div class="card"><h2>Restored</h2><p>File: <code>screenshot-restored.png</code> | Expected CEF bounds: 44,114,828,628 (784x514) | See <code>windows-restored.txt</code></p><img src="screenshot-restored.png" alt="restored screenshot"></div>
+<div class="card"><h2>Supporting evidence (not visual proof)</h2>
+<ul>
+<li><code>visual_proof.json</code> — machine palette sampling inside CEF rect (supporting only).</li>
+<li>Window dumps show CEF <code>Chrome_WidgetWin_1</code>/<code>Chrome_RenderWidgetHostHWND</code> topmost under <code>Shell DocObject View</code>, IE_Server sibling visible below.</li>
+<li>Live Chromium page-side ready callback: <code>Chrome/156.0.0.0</code>, marker <code>IE-REBORN-LEVEL3 VISUAL OK id=l3-visual-20261230</code>.</li>
+<li>Click callback: <code>IE-REBORN-LEVEL3 CLICKED</code>.</li>
+</ul></div>
+</body></html>
