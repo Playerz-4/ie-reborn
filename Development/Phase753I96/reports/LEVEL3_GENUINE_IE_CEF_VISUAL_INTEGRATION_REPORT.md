@@ -1140,3 +1140,37 @@ Proven: genuine x64 IE + genuine x86 LCIE, authenticated bind/provenance, CEF em
 Not proven: human-reviewed visible Chromium screenshot content (B1), complete keyboard/focus/text-entry proof (B3), IE graceful shutdown (B4), and full B2 text-entry interaction.
 
 No I9.7/I9.8. No Phase 7.6 until genuine Level 3 PASS.
+
+---
+
+## 32. B1-B4 final gap-closure engineering pass (non-runtime, 2027-01-01)
+
+### Baseline / scope
+- Starting HEAD: `664971d` (Section 31, run 53173701048, runtime commit `ffad089`, verdict `LEVEL 3 NOT PROVEN`).
+- This pass: **NO** Level 3 runtime workflow dispatch. **NO** genuine IE + Integration Agent + embedded CEF host launched together. No runtime authorization requested/reused.
+
+### B1 — Existing screenshot inspection (run 53173701048, artifact `level3-genuine-ie-cef-visual-evidence`)
+- Inspected actual artifact files: `screenshot-normal.png` (75123), `screenshot-maximized.png` (59554), `screenshot-restored.png` (75144), `visual_proof.json`, `windows-before-resize/maximized/restored.txt`, `agent-run.log`, `host.log`, `level2-loopback-served.log`, `timeline.txt`.
+- Pixel sampling inside CEF content rects (actual image pixels): normal/restored 784x514 samples=25284 (blue=395 green=212 white=17519 light=3004); maximized 1024x650 samples=41728 (blue=411 green=213 white=22674 light=13567). Palette consistent with controlled CEF test page.
+- Correlation: CEF HWNDs topmost under Shell DocObject View in all states; bounds match; Chromium 156 ready callback with marker/title present; click callback changed marker to `IE-REBORN-LEVEL3 CLICKED`.
+- **B1 verdict: NOT PROVEN.** Strong machine evidence (pixels in CEF rect, HWND/z-order/bounds, live Chromium JS callbacks) but no independent human visual review of rendered page text/content was completed in this pass. Do not treat palette/callback as visual proof.
+
+### B2/B3 — Keyboard/text-input/focus instrumentation
+- Existing instrumentation preserved: page-side `ready/focus/keydown/input/click/window_focus` callbacks in controlled endpoint; harness records page-side evidence; event-correlation tests (`Test-Level3EventEvidence.ps1`) PASS.
+- Harness now checks for `Find-CefRenderWidgetHwnd.ps1` in preflight; preflight test updated.
+- Run 53173701048 evidence: `focus` (target=inp) and `click` (marker changed) callbacks received; `keydown`/`input` not received (typed value empty). Root cause not conclusively runtime-proven; likely harness input delivery/focus timing issue (SendInput keystrokes not observed as page keydown/input despite focus callback). No global hooks added.
+- **B3 remains NOT PROVEN pending runtime proof.**
+
+### B4 — IE graceful shutdown investigation
+- Run 53173701048 confirmed reorder (signal shutdown event -> agent detach/exit -> host exit -> IE close) was active in logs: agent exited/shutdown observed at 17:36:06.767, cleanup completed 17:36:12.259, IE still force-killed (`ie_graceful=False`). Agent COM detach was not the sole blocker.
+- Harness adjusted: close specific IE frame HWND via `WM_CLOSE` (preferred) with 10s wait, fallback to `CloseMainWindow`; only that PID force-killed as last resort (still classified not clean). No unrelated IE windows targeted.
+- Remaining uncertainty: genuine IE frame may ignore WM_CLOSE in this embedded-child/automation context or require additional frame-lifecycle conditions; cannot be conclusively resolved without runtime. **B4 NOT PROVEN.**
+
+### Tests / CI
+- Local parse: PASS (harness/scripts). Local `Test-FindCefRenderWidgetHwnd.ps1`: PASS. Local `Test-Level3EventEvidence.ps1`: PASS.
+- Existing harness validation CI 53168206014 SUCCESS (ffad089). New CI to be recorded from push of this commit.
+
+### Final engineering verdict
+**NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human visual review still required; B3 keydown/input runtime proof still missing; B4 IE graceful exit still unresolved in runtime evidence).
+
+Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.

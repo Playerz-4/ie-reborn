@@ -91,6 +91,7 @@ Log "host_exe=$HostExe"; Log "agent_exe=$AgentExe"; Log "ie_exe=$IeExe"
 
 $lpacScript = Join-Path $PSScriptRoot 'Apply-CefRuntimeLpAc.ps1'
 $endpointScript = Join-Path $PSScriptRoot 'Start-Level2LoopbackEndpoint.ps1'
+$hwndHelper = Join-Path $PSScriptRoot 'Find-CefRenderWidgetHwnd.ps1'
 $shutdownEventName = "Local\IERebornPhase753I96HostShutdown_${PID}_$([Guid]::NewGuid().ToString('N'))"
 Log "shutdown_event_name=$shutdownEventName"
 Log "STAGE=SHUTDOWN_EVENT_NAME_CREATED"
@@ -106,6 +107,7 @@ $preflight = [ordered]@{
   artifactDir = $ArtifactDir
   lpacScript = $lpacScript
   endpointScript = $endpointScript
+  hwndHelper = $hwndHelper
   shutdownEventName = $shutdownEventName
   checks = [ordered]@{}
   errors = @()
@@ -118,6 +120,7 @@ try {
   $preflight.checks.ieExePresent = [bool](Test-Path -LiteralPath $IeExe)
   $preflight.checks.lpacScriptPresent = [bool](Test-Path -LiteralPath $lpacScript)
   $preflight.checks.endpointScriptPresent = [bool](Test-Path -LiteralPath $endpointScript)
+  $preflight.checks.hwndHelperPresent = [bool](Test-Path -LiteralPath $hwndHelper)
   $preflight.checks.artifactDirExists = [bool](Test-Path -LiteralPath $ArtifactDir)
   $preflight.checks.shutdownEventNameNonEmpty = [bool](-not [string]::IsNullOrWhiteSpace($shutdownEventName))
   $preflight.checks.shutdownEventNameHasPid = $shutdownEventName.Contains("${PID}_")
@@ -440,7 +443,25 @@ try {
   if ($hostProc -and -not $hostProc.HasExited) { $hostProc.WaitForExit(15000) | Out-Null }
 } catch { $shutdownOk = $false }
 # Close IE after agent has detached (avoids COM ref holding frame alive).
-try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 5 } } catch { $shutdownOk = $false }
+try {
+  if ($ie -and -not $ie.HasExited) {
+    # Prefer WM_CLOSE to the specific IE frame HWND (more reliable than CloseMainWindow for IE frame).
+    $ieFrameHwnd = [IntPtr]::Zero
+    try {
+      $shell = New-Object -ComObject Shell.Application
+      foreach($w in @($shell.Windows())){ try { if([int]$w.HWND -ne 0){ $ieFrameHwnd = [IntPtr]::new([int]$w.HWND); break } } catch {} }
+    } catch {}
+    if ($ieFrameHwnd -ne [IntPtr]::Zero) {
+      Add-Type -Namespace W32IE -Name Close -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);' -ErrorAction SilentlyContinue
+      [W32IE.Close]::PostMessage($ieFrameHwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+      Log "ie_wm_close_sent hwnd=$ieFrameHwnd"
+    } else {
+      $ie.CloseMainWindow() | Out-Null
+      Log "ie_close_main_window_sent"
+    }
+    $ie.WaitForExit(10000) | Out-Null
+  }
+} catch { $shutdownOk = $false }
 try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $ieGraceful = $true } } catch {}
 try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $hostGraceful = $true } } catch {}
 try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $agentExited = $true } } catch {}

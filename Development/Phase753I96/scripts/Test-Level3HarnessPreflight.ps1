@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$ArtifactRoot = (Join-Path (Get-Location) 'artifacts/phase753i96-harness-validation')
 )
 Set-StrictMode -Version Latest
@@ -99,7 +99,7 @@ $pfGood = Join-Path $goodDir 'harness_preflight.json'
 $jsonOk = $false
 if (Test-Path $pfGood) {
   $j = Get-Content $pfGood -Raw | ConvertFrom-Json
-  $jsonOk = ($j.ok -eq $true) -and ($j.preflightOnly -eq $true) -and ($j.checks.shutdownEventNameFormat -eq $true) -and ($j.checks.shutdownEventNameHasPid -eq $true) -and ($j.checks.lpacScriptPresent -eq $true) -and ($j.checks.endpointScriptPresent -eq $true)
+  $jsonOk = ($j.ok -eq $true) -and ($j.preflightOnly -eq $true) -and ($j.checks.shutdownEventNameFormat -eq $true) -and ($j.checks.shutdownEventNameHasPid -eq $true) -and ($j.checks.lpacScriptPresent -eq $true) -and ($j.checks.endpointScriptPresent -eq $true) -and ($j.checks.hwndHelperPresent -eq $true)
 }
 $noLaunch = ($r4.output -match 'PREFLIGHT_ONLY_EXIT') -and ($r4.output -match 'HARNESS_PREFLIGHT_OK') -and ($r4.output -notmatch 'RUNTIME_LAUNCHED') -and ($r4.output -notmatch 'endpoint_pid=') -and ($r4.output -notmatch 'host_pid=') -and ($r4.output -notmatch 'agent_pid=')
 $goodOk = ($r4.code -eq 0) -and $jsonOk -and $noLaunch
