@@ -1174,3 +1174,37 @@ No I9.7/I9.8. No Phase 7.6 until genuine Level 3 PASS.
 **NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human visual review still required; B3 keydown/input runtime proof still missing; B4 IE graceful exit still unresolved in runtime evidence).
 
 Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
+
+---
+
+## 33. B1/B3/B4 readiness investigation (non-runtime, 2027-01-01)
+
+### Baseline / scope
+- Starting HEAD: `058df77` (Section 32). Runtime 53173701048, Section 31, verdict `LEVEL 3 NOT PROVEN`, engineering verdict `NOT READY`.
+- This pass: **NO** Level 3 runtime workflow dispatch. **NO** genuine IE + Integration Agent + embedded CEF host launched together. No authorization requested/reused.
+
+### B1 — Screenshot review (53173701048)
+- Artifacts retrieved and packaged for manual review: `Development/Phase753I96/artifacts/b1-review-53173701048/` (`screenshot-normal.png`, `screenshot-maximized.png`, `screenshot-restored.png`, `visual_proof.json`, window dumps).
+- Machine inspection (actual pixels in CEF rect): normal/restored 784x514 samples=25284 (blue=395 green=212 white=17519 light=3004); maximized 1024x650 samples=41728 (blue=411 green=213 white=22674 light=13567). Consistent with controlled Chromium test-page palette.
+- Correlation: CEF HWNDs topmost under Shell DocObject View with matching bounds (all states); Chromium ready callback (`Chrome/156.0.0.0`, marker/title) and click callback state change observed.
+- **B1 NOT PROVEN.** No independent human visual review completed by this agent. Packaged screenshots require human confirmation of visibly painted Chromium content inside original IE content area.
+
+### B3 — Keyboard/text-input investigation
+- 53173701048: focus callback (`target=inp`) and click callback (marker changed) received; no `keydown`/`input` callbacks; clicked value empty.
+- Investigation: focus reached input (DOM focus event), but SendInput keystrokes not observed as page keydown/input. Likely harness input-delivery/focus sequencing (Win32 foreground/focus vs CEF render widget) rather than missing page instrumentation.
+- Change (instrumentation only, no runtime proof): harness now sets explicit Win32 focus to CEF render widget, uses KEYEVENTF_UNICODE text input, adds step logs. Preflight requires HWND helper. Event correlation tests remain PASS.
+- **B3 NOT PROVEN** (needs runtime page-side keydown/input/value evidence).
+
+### B4 — IE graceful shutdown investigation
+- 53173701048: agent/host/CEF graceful; IE still force-killed after reorder (agent detached before IE close). Not solely agent COM-ref hold.
+- Change: harness sends `WM_CLOSE` to specific IE frame HWND (Shell.Application window HWND) and waits 10s before force-killing that PID only; still classified non-clean if forced. No unrelated IE processes/windows targeted.
+- **B4 NOT PROVEN** (requires runtime confirmation).
+
+### Tests / CI
+- Local parse: PASS. `Test-FindCefRenderWidgetHwnd.ps1`: PASS. `Test-Level3EventEvidence.ps1`: PASS.
+- CI: harness validation workflow expected on push (see run ID in handoff).
+
+### Final engineering verdict
+**NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human screenshot review pending; B3 runtime keydown/input proof missing; B4 IE graceful exit unproven).
+
+Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.

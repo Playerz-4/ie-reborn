@@ -269,13 +269,10 @@ public static class W32Input {
   }
   public static void Text(string s) {
     foreach (char c in s) {
-      short vk = VkKeyScan(c);
-      if (vk == -1) continue;
-      ushort key = (ushort)(vk & 0xFF);
-      bool shift = (vk & 0x100) != 0;
-      if (shift) KeyDown(0x10);
-      Key(key);
-      if (shift) KeyUp(0x10);
+      INPUT[] inputs = new INPUT[2];
+      inputs[0].type = INPUT_KEYBOARD; inputs[0].U.ki.wVk = 0; inputs[0].U.ki.wScan = (ushort)c; inputs[0].U.ki.dwFlags = 0x0004; // KEYEVENTF_UNICODE
+      inputs[1].type = INPUT_KEYBOARD; inputs[1].U.ki.wVk = 0; inputs[1].U.ki.wScan = (ushort)c; inputs[1].U.ki.dwFlags = 0x0004 | 0x0002;
+      SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
     }
   }
   public static void KeyDown(ushort vk) { INPUT[] i = new INPUT[1]; i[0].type = INPUT_KEYBOARD; i[0].U.ki.wVk = vk; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
@@ -311,18 +308,21 @@ public static class W32Input {
     $btnX = $r.Left + [int](($r.Right - $r.Left) * 0.12)
     $btnY = $r.Top + [int](($r.Bottom - $r.Top) * 0.58)
     Log "interaction_input_point=$inputX,$inputY button_point=$btnX,$btnY rect=$($r.Left),$($r.Top),$($r.Right),$($r.Bottom)"
-    # focus IE
+    # focus IE frame then CEF render widget (explicit Win32 focus)
     try { $shell = New-Object -ComObject Shell.Application; foreach($w in @($shell.Windows())){ try { if([int]$w.HWND -ne 0){ [W32Input]::SetForegroundWindow([IntPtr]::new([int]$w.HWND)) | Out-Null; break } } catch {} } } catch {}
     Start-Sleep -Milliseconds 500
+    [void][W32Input]::SetFocus([IntPtr]$cefHwnd)
+    Log "interaction_setfocus_cef_hwnd=0x$($cefHwnd.ToString('X'))"
     [W32Input]::ClickScreen($inputX, $inputY)
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 700
+    [void][W32Input]::SetFocus([IntPtr]$cefHwnd)
     [W32Input]::Text('L3OK')
-    Start-Sleep -Milliseconds 300
+    Start-Sleep -Milliseconds 500
     [W32Input]::Key(0x09) # TAB
-    Start-Sleep -Milliseconds 300
+    Start-Sleep -Milliseconds 400
     [W32Input]::ClickScreen($btnX, $btnY)
     Start-Sleep -Milliseconds 1000
-    Log "interaction_actions_sent=click_input,type_L3OK,tab,click_button"
+    Log "interaction_actions_sent=click_input,unicode_type_L3OK,tab,click_button"
   } else {
     Log "interaction_skipped=no_cef_hwnd"
   }
