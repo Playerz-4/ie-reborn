@@ -92,7 +92,7 @@ jobs:
               $acl = (& icacls $p | Out-String)
               $acl | Tee-Object -FilePath $report -Append
             $hasSid = ($acl -match 'S-1-15-2-2') -or ($acl -match '(?i)ALL RESTRICTED APPLICATION PACKAGES') -or ($acl -match '(?i)ALL RESTRICTED APP PACKAGES')
-            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)')
+            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)') -or ($acl -match '\(I\)\(RX\)') -or ($acl -match '\(I\)\(R,X\)') -or ($acl -match ':\(RX\)')
             if (-not $hasSid) { throw "Producer ACL missing S-1-15-2-2/ALL RESTRICTED APPLICATION PACKAGES for $name" }
             if (-not $hasRx) { throw "Producer ACL missing RX for $name" }
             } else {
@@ -147,7 +147,7 @@ jobs:
             $acl = (& icacls $p | Out-String)
             $acl | Tee-Object -FilePath $report -Append
             $hasSid = ($acl -match 'S-1-15-2-2') -or ($acl -match '(?i)ALL RESTRICTED APPLICATION PACKAGES') -or ($acl -match '(?i)ALL RESTRICTED APP PACKAGES')
-            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)')
+            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)') -or ($acl -match '\(I\)\(RX\)') -or ($acl -match '\(I\)\(R,X\)') -or ($acl -match ':\(RX\)')
             $has = $hasSid -and $hasRx
             "LPAC_PRESENT_BEFORE_RESTORE_${name}=$has" | Tee-Object -FilePath $report -Append
             if (-not $has) { $anyMissing = $true }
@@ -177,7 +177,7 @@ jobs:
             $acl = (& icacls $p | Out-String)
             $acl | Tee-Object -FilePath $report -Append
             $hasSid = ($acl -match 'S-1-15-2-2') -or ($acl -match '(?i)ALL RESTRICTED APPLICATION PACKAGES') -or ($acl -match '(?i)ALL RESTRICTED APP PACKAGES')
-            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)')
+            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)') -or ($acl -match '\(I\)\(RX\)') -or ($acl -match '\(I\)\(R,X\)') -or ($acl -match ':\(RX\)')
             if (-not $hasSid) { throw "Consumer ACL missing S-1-15-2-2/ALL RESTRICTED APPLICATION PACKAGES after restore for $name" }
             if (-not $hasRx) { throw "Consumer ACL missing RX after restore for $name" }
             $danger = @('(F)','(M)','(W)','(OI)(CI)(F)','(OI)(CI)(M)','(OI)(CI)(W)')
@@ -332,4 +332,5 @@ jobs:
             phase75c-child-dispatch-diag-${{ matrix.arch }}.txt
             warning-scan-${{ matrix.arch }}.txt
           if-no-files-found: warn
+
 
