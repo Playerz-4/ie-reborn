@@ -101,7 +101,7 @@ Log "endpoint_pid=$($endpoint.Id) ready=$([bool]$ready)"
 
 # start host (embedded)
 $hostOut = Join-Path $ArtifactDir 'host.log'; $hostErr = Join-Path $ArtifactDir 'host.err.log'
-$shutdownEventName = "Local\IERebornPhase753I96HostShutdown_$PID_$([Guid]::NewGuid().ToString('N'))"
+$shutdownEventName = "Local\IERebornPhase753I96HostShutdown_${PID}_$([Guid]::NewGuid().ToString('N'))"
 $shutdownEvent = [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::ManualReset, $shutdownEventName)
 $hostProc = Start-Process -FilePath $HostExe -ArgumentList @('--embedded-host','--shutdown-event',$shutdownEventName) -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
 Log "host_pid=$($hostProc.Id) shutdown_event=$shutdownEventName"
@@ -255,6 +255,7 @@ Add-Content -Path $summary -Encoding UTF8 -Value "host_graceful=$hostGraceful"
 Add-Content -Path $summary -Encoding UTF8 -Value "agent_exited=$agentExited"
 Add-Content -Path $summary -Encoding UTF8 -Value "shutdown_clean=$shutdownOk"
 Add-Content -Path $summary -Encoding UTF8 -Value "NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps; interaction/focus/resize require explicit manual evidence. This harness does not dispatch or authorize the experiment."
+
 
 
 

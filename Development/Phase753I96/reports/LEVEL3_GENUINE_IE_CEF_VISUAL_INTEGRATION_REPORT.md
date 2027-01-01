@@ -817,3 +817,28 @@ PASS requires all critical Level 3 requirements to have objective evidence. Miss
 
 ### Readiness
 **READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (engineering/instrumentation complete for known z-order + shutdown gaps; visual/interaction/focus/clean-shutdown still require the authorized runtime experiment). Actual Level 3 verdict remains **LEVEL 3 NOT PROVEN** until that run proves all required behavior.
+
+---
+
+## 25. Final authorized Level 3 runtime verification attempt (2027-01-01) — NOT PROVEN (harness script error, no experiment)
+
+### Authorization / run
+- Fresh explicit authorization supplied in current task: `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT` (single controlled run only; no previous authorization reused).
+- Run: **53135071974** — https://github.com/Playerz-4/ie-reborn/actions/runs/53135071974
+- Head/branch: `26b6e492ba5c9692414cfa44d91c411508184217` / `phase75-ie-integration`.
+- Build job: SUCCESS. Experiment job: FAILURE before experiment started.
+
+### Failure
+- `Run-Level3VisualExperiment.ps1` crashed at line 104: `The variable '$PID_' cannot be retrieved because it has not been set.`
+- Cause: harness typo in shutdown-event name interpolation (`$PID_` parsed as variable name; should be `${PID}_`). Introduced in `c35a8cf`.
+- Artifact `level3-genuine-ie-cef-visual-evidence` contains only `endpoint.err.log`, `endpoint.log`, `timeline.txt` (862 bytes total). No host/agent/browser evidence, no screenshots, no window dumps.
+
+### Result
+- No genuine IE / LCIE / bind / CEF / visual / input / shutdown evidence produced.
+- **LEVEL 3 NOT PROVEN**.
+
+### Remediation (no rerun)
+- Fixed harness interpolation in `Run-Level3VisualExperiment.ps1` (`${PID}_`) after this failed run. No Level 3 workflow rerun dispatched (authorization was for one controlled run; do not retry automatically).
+
+### Verdict
+**LEVEL 3 NOT PROVEN**
