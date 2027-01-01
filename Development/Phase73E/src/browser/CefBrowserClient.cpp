@@ -2,6 +2,10 @@
 
 #include <utility>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "browser/CefBrowserDiagnostics.h"
 
 namespace phase73e {
@@ -28,6 +32,17 @@ void CefBrowserClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   if (instance_) {
     instance_->MarkCreated(browser);
   }
+#ifdef _WIN32
+  // Ensure the embedded CEF child is above legacy IE sibling surfaces (e.g. Internet Explorer_Server)
+  // within the same content container, without destroying or modifying the IE window.
+  if (browser && browser->GetHost()) {
+    HWND cefHwnd = browser->GetHost()->GetWindowHandle();
+    if (cefHwnd && IsWindow(cefHwnd)) {
+      SetWindowPos(cefHwnd, HWND_TOP, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+  }
+#endif
   auto d = MakeDiagnostic("OnAfterCreated", instance_, browser);
   if (instance_) d.cef_browser_id = instance_->Snapshot().browser_id;
   Emit(d);
@@ -132,3 +147,5 @@ void CefBrowserClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefStr
 }
 
 }  // namespace phase73e
+
+

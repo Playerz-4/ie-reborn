@@ -101,8 +101,10 @@ Log "endpoint_pid=$($endpoint.Id) ready=$([bool]$ready)"
 
 # start host (embedded)
 $hostOut = Join-Path $ArtifactDir 'host.log'; $hostErr = Join-Path $ArtifactDir 'host.err.log'
-$hostProc = Start-Process -FilePath $HostExe -ArgumentList @('--embedded-host') -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
-Log "host_pid=$($hostProc.Id)"
+$shutdownEventName = "Local\IERebornPhase753I96HostShutdown_$PID_$([Guid]::NewGuid().ToString('N'))"
+$shutdownEvent = [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::ManualReset, $shutdownEventName)
+$hostProc = Start-Process -FilePath $HostExe -ArgumentList @('--embedded-host','--shutdown-event',$shutdownEventName) -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
+Log "host_pid=$($hostProc.Id) shutdown_event=$shutdownEventName"
 $hostReady = Wait-Pattern $hostErr 'HOST_READY' 60
 Log "host_ready=$([bool]$hostReady)"; if($hostReady){ Log $hostReady }
 
@@ -163,6 +165,7 @@ public static class W32Act {
     Save-Screenshot 'screenshot-maximized.png'
     [W32Act]::ShowWindowAsync($hwnd, 9) | Out-Null # SW_RESTORE
     Start-Sleep -Seconds 2
+    Dump-Windows (Join-Path $ArtifactDir 'windows-restored.txt')
     Save-Screenshot 'screenshot-restored.png'
   } else {
     Log "resize_skipped=no_shell_window"
@@ -194,6 +197,8 @@ $checks = [ordered]@{
   screenshot_normal = Test-Path (Join-Path $ArtifactDir 'screenshot-normal.png')
   screenshot_maximized = Test-Path (Join-Path $ArtifactDir 'screenshot-maximized.png')
   screenshot_restored = Test-Path (Join-Path $ArtifactDir 'screenshot-restored.png')
+  windows_restored_dump = Test-Path (Join-Path $ArtifactDir 'windows-restored.txt')
+  host_onbeforeclose_seen = [bool]($hostText -match 'OnBeforeClose')
   agent_heartbeat_or_session_stable = [bool](($agentText -match 'IPC_SESSION_READY') -and -not ($agentText -match 'IPC_DISCONNECTED'))
 }
 # Category verdicts: PASS/FAIL/INCONCLUSIVE. No PASS without direct evidence.
@@ -227,16 +232,33 @@ Get-Content $summary | Out-Host
 
 Log "cleanup_begin"
 $shutdownOk = $true
+$ieGraceful = $false
+$hostGraceful = $false
+$agentExited = $false
 try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch { $shutdownOk = $false }
-try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } } catch {}
-try { if($hostProc -and -not $hostProc.HasExited){ $hostProc.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch { $shutdownOk = $false }
-try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } } catch {}
-try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } } catch {}
+try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $ieGraceful = $true } } catch {}
+# Request graceful host shutdown (embedded host has no main window).
+try {
+  if ($shutdownEvent -and $hostProc -and -not $hostProc.HasExited) {
+    [void]$shutdownEvent.Set()
+    $hostProc.WaitForExit(15000) | Out-Null
+  }
+} catch { $shutdownOk = $false }
+try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $hostGraceful = $true } } catch {}
+try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } else { $agentExited = $true } } catch {}
 try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}
-Log "cleanup_done shutdown_clean=$shutdownOk"
+try { if ($shutdownEvent) { $shutdownEvent.Dispose() } } catch {}
+Log "cleanup_done shutdown_clean=$shutdownOk ie_graceful=$ieGraceful host_graceful=$hostGraceful agent_exited=$agentExited"
 Add-Content -Path $summary -Encoding UTF8 -Value ""
+Add-Content -Path $summary -Encoding UTF8 -Value "ie_graceful=$ieGraceful"
+Add-Content -Path $summary -Encoding UTF8 -Value "host_graceful=$hostGraceful"
+Add-Content -Path $summary -Encoding UTF8 -Value "agent_exited=$agentExited"
 Add-Content -Path $summary -Encoding UTF8 -Value "shutdown_clean=$shutdownOk"
 Add-Content -Path $summary -Encoding UTF8 -Value "NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps; interaction/focus/resize require explicit manual evidence. This harness does not dispatch or authorize the experiment."
+
+
+
+
 
 
 

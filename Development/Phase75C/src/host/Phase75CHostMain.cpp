@@ -24,6 +24,12 @@ bool HasArg(int argc, wchar_t** argv, const wchar_t* name) {
   for (int i = 1; i < argc; ++i) if (argv[i] && std::wcscmp(argv[i], name) == 0) return true;
   return false;
 }
+std::wstring ArgValue(int argc, wchar_t** argv, const wchar_t* name) {
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (argv[i] && std::wcscmp(argv[i], name) == 0 && argv[i + 1]) return argv[i + 1];
+  }
+  return L"";
+}
 }
 
 extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
@@ -105,6 +111,15 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
     phase75c::level2_evidence::EmitHostEvent("HOST_READY", c, std::string("sandbox=1 ipc=1 embedded=") + (embeddedHost ? "1" : "0"));
   }
 
+  HANDLE shutdownEvent = nullptr;
+  std::wstring shutdownEventName = ArgValue(argc, argv, L"--shutdown-event");
+  if (!shutdownEventName.empty()) {
+    shutdownEvent = OpenEventW(SYNCHRONIZE, FALSE, shutdownEventName.c_str());
+    if (!shutdownEvent) {
+      shutdownEvent = CreateEventW(nullptr, TRUE, FALSE, shutdownEventName.c_str());
+    }
+  }
+
   // Message loop: pump CEF work + Win32 messages.
   MSG msg;
   bool running = true;
@@ -117,14 +132,20 @@ extern "C" CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance,
       DispatchMessageW(&msg);
     }
     if (!embeddedHost && !window.IsOpen()) running = false;
+    if (shutdownEvent && WaitForSingleObject(shutdownEvent, 0) == WAIT_OBJECT_0) {
+      running = false;
+    }
     Sleep(10);
   }
 
+  if (shutdownEvent) CloseHandle(shutdownEvent);
   if (!embeddedHost) window.Destroy();
   runtime.Shutdown();
   if (argv) LocalFree(argv);
   return 0;
 }
+
+
 
 
 
