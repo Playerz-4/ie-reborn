@@ -115,6 +115,16 @@ jobs:
         with:
           name: phase75c-l3-x64
           path: build
+      - name: Apply LPAC ACLs to staged CEF runtime (Blocker B)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Artifact download does not preserve NTFS ACLs set by CEF SET_LPAC_ACLS during build.
+          # Reapply narrow RX ACL for ALL RESTRICTED APPLICATION PACKAGES (S-1-15-2-2) on the
+          # staged runtime directory only, so Chromium AppContainer sandbox can access the executable.
+          $runtimeDir = (Resolve-Path 'build\phase75c-x64\Release').Path
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Apply-CefRuntimeLpAc.ps1 -RuntimeDir $runtimeDir
+          if ($LASTEXITCODE -ne 0) { throw "Apply-CefRuntimeLpAc.ps1 failed with exit code $LASTEXITCODE" }
       - name: Run Level 3 visual experiment
         shell: pwsh
         run: |

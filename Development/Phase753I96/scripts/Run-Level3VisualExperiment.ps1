@@ -82,6 +82,16 @@ public static class W32Dump {
 Log "start test_id=$TestId url=$Url"
 Log "host_exe=$HostExe"; Log "agent_exe=$AgentExe"; Log "ie_exe=$IeExe"
 
+# Blocker B: artifact download/copy drops NTFS ACLs set by CEF SET_LPAC_ACLS at build time.
+# Reapply narrow LPAC RX ACL on the staged runtime dir before launching sandboxed CEF host.
+$lpacScript = Join-Path $PSScriptRoot 'Apply-CefRuntimeLpAc.ps1'
+if (-not (Test-Path -LiteralPath $lpacScript)) { throw "Missing LPAC ACL helper: $lpacScript" }
+$runtimeDir = Split-Path -Parent $HostExe
+Log "apply_lpac_acl_runtime_dir=$runtimeDir"
+& pwsh -NoProfile -ExecutionPolicy Bypass -File $lpacScript -RuntimeDir $runtimeDir
+if ($LASTEXITCODE -ne 0) { throw "Apply-CefRuntimeLpAc.ps1 failed with exit code $LASTEXITCODE" }
+Log "apply_lpac_acl=ok"
+
 # start loopback
 $endpointScript = Join-Path $PSScriptRoot 'Start-Level2LoopbackEndpoint.ps1'
 $servedLog = Join-Path $ArtifactDir 'level2-loopback-served.log'

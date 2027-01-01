@@ -262,3 +262,55 @@ CI green for current code (52813067438, d9aca63, x64+x86). Blocker A code-fixed/
 **LEVEL 3 PREFLIGHT PARTIAL**
 
 Blocker C root cause established and heartbeat fix CI-green, but not runtime-demonstrated. Blocker B unresolved. Blocker A preserved. No Level 3 runtime experiment dispatched. Level 3 remains NOT PROVEN.
+
+---
+
+## 16. Blocker B diagnosis + narrow LPAC ACL staging fix (2026-12-31, local working copy)
+
+### Baseline
+- HEAD: `4778bb6` (`phase75-ie-integration`, clean tracked state except pre-existing untracked artifact/build dirs). No new commits before this diagnosis.
+- Latest green normal CI before this pass: `52935977965` (`a183b1b`, Build Phase 7.5.3C CEF Host Runtime, x64+x86 PASS).
+- Constraint honored: **no** Level 3 visual runtime experiment dispatched (`test-phase753i96-level3-genuine-ie-cef-visual.yml` not run). No sandbox weakening.
+
+### Symptom (original evidence, unchanged)
+- Run `52767575467` (`d96e57b`, artifact `level3-genuine-ie-cef-visual-evidence`), host.err.log:
+  - `[2352:2540:1230/142104.874:ERROR:sandbox\policy\win\sandbox_win.cc:805] Sandbox cannot access executable D:\a\ie-reborn\ie-reborn\build\phase75c-x64\Release\Phase75CHost.exe. Check filesystem permissions are valid. See https://bit.ly/31yqMJR.: Access is denied. (0x5)`
+  - Followed by `Unexpected on_device_model service disconnect` from the same browser process.
+- Same run also logged `CefInitialize_DONE ok=1` and `HOST_READY ... sandbox=1 ipc=1 embedded=1` (initialization succeeded; warning occurred later, ~3 minutes after ready, during the run). No CEF browser was created in that run because Blocker A (LCIE PID mismatch) rejected binding before embed.
+
+### Source-path confirmation (Chromium 156.0.8078.149 / CEF 156.0.35)
+- Fetched `chromium/src` tag `156.0.8078.149`, file `sandbox/policy/win/sandbox_win.cc` (function `SandboxWin::AddAppContainerProfile`, lines ~796-812):
+  - Computes `program = command_line.GetProgram()`.
+  - Performs `config->GetAppContainer()->AccessCheck(program.value(), base::win::SecurityObjectType::kFile, GENERIC_READ | GENERIC_EXECUTE, &granted_access, &granted_access_status)`.
+  - On failure logs the exact "Sandbox cannot access executable ..." message and returns `SBOX_ERROR_CREATE_APPCONTAINER_ACCESS_CHECK`.
+- Interpretation (evidence-bounded): this is an AppContainer sandbox executable-access check for `GENERIC_READ|GENERIC_EXECUTE` on the target executable. It is not a generic "sandbox disabled" failure; it is a permission/access-check failure for an AppContainer-sandboxed process launch path. The adjacent `on_device_model` disconnect is consistent with an AppContainer-enabled sandboxed service attempt (`kOnDeviceModelExecution` is AppContainer-enabled in this source), but this diagnosis does **not** claim on-device-model is the only affected sandbox type.
+
+### Root cause (confirmed)
+- The Level 3 gated workflow (`.github/workflows/test-phase753i96-level3-genuine-ie-cef-visual.yml`) builds in job `build` and sets CEF LPAC ACLs during build (`SET_LPAC_ACLS(...)` in CMake; build log shows `Setting LPAC ACLs...`). It then uploads `build/phase75c-x64/Release/**` as an artifact and downloads it in job `level3`.
+- GitHub Actions artifact upload/download does **not** preserve NTFS ACLs. The downloaded runtime directory loses the LPAC read/execute ACE applied at build time.
+- The normal Phase75C CI (`build-phase75c-cef-host.yml`) builds and runs smoke tests in the same job; ACLs are still present. Grep of run `52935977965` logs shows `Setting LPAC ACLs...` and `CefInitialize_DONE ok=1` with **no** `Sandbox cannot access executable` / `Access is denied (0x5)` match. This matches the ACL-loss-on-artifact-transfer cause.
+
+### Fix applied (narrow, no sandbox weakening)
+- Added `Development/Phase753I96/scripts/Apply-CefRuntimeLpAc.ps1`:
+  - Grants `S-1-15-2-2:(OI)(CI)(RX)` (ALL RESTRICTED APPLICATION PACKAGES, read+execute, inherited to objects/containers) on a dedicated runtime directory only.
+  - No write/modify/full control. No broad paths/users. Accepts a runtime directory or an executable path (resolves to parent dir). Fails loudly on missing path / icacls failure.
+- Wired into staging flows:
+  - `.github/workflows/test-phase753i96-level3-genuine-ie-cef-visual.yml`: apply LPAC ACLs to `build\phase75c-x64\Release` after artifact download, before running the experiment.
+  - `Development/Phase753I96/scripts/Run-Level3VisualExperiment.ps1`: defensively apply LPAC ACLs to the host executable's runtime directory before launching the sandboxed host.
+  - `.github/workflows/build-phase75c-cef-host.yml`: defensively apply LPAC ACLs before x64/x86 smoke/probe steps (exercises helper on both architectures in normal CI).
+
+### Verification status
+- Source diagnosis: **CONFIRMED** (exact Chromium 156.0.8078.149 source line/function/access mask/error code).
+- Artifact ACL-loss cause: **CONFIRMED** by workflow structure + build logs + symptom location (cross-job artifact download) + absence in same-job CI smoke logs.
+- Fix correctness: **PLAUSIBLE / NARROW** (matches CEF LPAC ACL intent and Chromium AppContainer AccessCheck requirement: GENERIC_READ|GENERIC_EXECUTE for the sandboxed process context; uses S-1-15-2-2 RX only).
+- x64/x86 CI smoke with sandbox active after fix: **PENDING** (not run in this local pass; push/CI needed).
+- Level 3 gated workflow rerun after fix: **NOT DISPATCHED** (requires fresh explicit authorization; no prior authorization reused).
+
+### Blocker B classification
+**PARTIALLY RESOLVED (root cause confirmed; narrow LPAC RX runtime-dir ACL staging fix applied in workflow/script/CI; runtime/CI proof pending; no Level 3 dispatch).**
+
+### Remaining blockers / status (unchanged except B detail)
+- Blocker A: `CODE-FIXED / CI-GREEN / RUNTIME-UNPROVEN` (LCIE content-PID binding; no host Authenticode verification of content PID; no genuine LCIE runtime proof).
+- Blocker B: **PARTIALLY RESOLVED** as above (not classified harmless; no sandbox weakening).
+- Blocker C: `ROOT CAUSE ESTABLISHED / HEARTBEAT FIX CI-GREEN / LONG-DURATION RUNTIME-UNPROVEN`.
+- Level 3 visual embedding: **NOT PROVEN**. No new runtime experiment evidence.

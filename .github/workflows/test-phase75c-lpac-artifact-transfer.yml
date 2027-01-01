@@ -1,0 +1,335 @@
+﻿name: Test Phase75C LPAC artifact-transfer (Blocker B verification)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - phase75-ie-integration
+    paths:
+      - '.github/workflows/test-phase75c-lpac-artifact-transfer.yml'
+      - 'Development/Phase753I96/scripts/Apply-CefRuntimeLpAc.ps1'
+      - 'Development/Phase75C/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build+stage (${{ matrix.arch }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            cmake_arch: Win32
+            platform: windows32
+            expected_sha256: 0B60D60A5C1CE71BE10C08E427756F45AFA6F3E118A353973FFAF6F9F4C2167C
+          - arch: x64
+            cmake_arch: x64
+            platform: windows64
+            expected_sha256: F6D9C8254B390ADCF5747D3FDF1D09E245A435C0DBB07831D9A46979848195EE
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download approved CEF 156 standard binary distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://cef-builds.spotifycdn.com/cef_binary_156.0.35%2Bgee5e2fa%2Bchromium-156.0.8078.149_${{ matrix.platform }}.tar.xz'
+          $archive = Join-Path $env:RUNNER_TEMP 'cef-${{ matrix.platform }}.tar.xz'
+          Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 900
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          if ($hash -ne '${{ matrix.expected_sha256 }}') { throw "CEF archive SHA256 mismatch: expected ${{ matrix.expected_sha256 }}, got $hash" }
+          New-Item -ItemType Directory -Force -Path build\cef | Out-Null
+          tar -xJf $archive -C build\cef
+          if ($LASTEXITCODE -ne 0) { throw "CEF extraction failed with exit code $LASTEXITCODE" }
+          $root = "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}"
+          $version = Get-Content (Join-Path $root 'include\cef_version.h') -Raw
+          foreach ($pair in @(
+            @{Name='CEF_VERSION_MAJOR'; Value='156'},
+            @{Name='CEF_VERSION_MINOR'; Value='0'},
+            @{Name='CEF_VERSION_PATCH'; Value='35'},
+            @{Name='CHROME_VERSION_BUILD'; Value='8078'},
+            @{Name='CHROME_VERSION_PATCH'; Value='149'}
+          )) {
+            $pattern = "#define $($pair.Name)\s+$($pair.Value)\b"
+            if ($version -notmatch $pattern) { throw "CEF version mismatch: expected $($pair.Name)=$($pair.Value)" }
+          }
+
+      - name: Configure (CMake)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $root = (Resolve-Path "build\cef\cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_${{ matrix.platform }}").Path
+          cmake -S Development\Phase75C -B build\phase75c-${{ matrix.arch }} -A ${{ matrix.cmake_arch }} "-DCEF_ROOT=$root" 2>&1 | Tee-Object -FilePath build\configure-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
+
+      - name: Build (Release)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cmake --build build\phase75c-${{ matrix.arch }} --config Release --target Phase75CHost Phase75CIpcHostSmokeTests Phase75CNavigationBridgeTests Phase75CWindowBindingTests --verbose 2>&1 | Tee-Object -FilePath build\build-${{ matrix.arch }}.log
+          if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+
+      - name: Apply LPAC ACLs (producer) and verify before upload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = (Resolve-Path "build\phase75c-${{ matrix.arch }}\Release").Path
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Apply-CefRuntimeLpAc.ps1 -RuntimeDir $out
+          if ($LASTEXITCODE -ne 0) { throw "Apply-CefRuntimeLpAc.ps1 (producer) failed with exit code $LASTEXITCODE" }
+          $report = Join-Path (Get-Location) "build\producer-acl-${{ matrix.arch }}.txt"
+          "PRODUCER_ARCH=${{ matrix.arch }}" | Tee-Object -FilePath $report
+          "PRODUCER_RUNTIME_DIR=$out" | Tee-Object -FilePath $report -Append
+          foreach ($name in @('Phase75CHost.exe','Phase75CIpcHostSmokeTests.exe','libcef.dll')) {
+            $p = Join-Path $out $name
+            if (Test-Path $p) {
+              "FILE=$name" | Tee-Object -FilePath $report -Append
+              $acl = (& icacls $p | Out-String)
+              $acl | Tee-Object -FilePath $report -Append
+            $hasSid = ($acl -match 'S-1-15-2-2') -or ($acl -match '(?i)ALL RESTRICTED APPLICATION PACKAGES') -or ($acl -match '(?i)ALL RESTRICTED APP PACKAGES')
+            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)')
+            if (-not $hasSid) { throw "Producer ACL missing S-1-15-2-2/ALL RESTRICTED APPLICATION PACKAGES for $name" }
+            if (-not $hasRx) { throw "Producer ACL missing RX for $name" }
+            } else {
+              "FILE_MISSING=$name" | Tee-Object -FilePath $report -Append
+              if ($name -ne 'libcef.dll') { throw "Missing required file before upload: $name" }
+            }
+          }
+          "PRODUCER_ACL_VERIFIED=PASS" | Tee-Object -FilePath $report -Append
+
+      - name: Upload staged runtime artifact (real artifact boundary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase75c-lpac-runtime-${{ matrix.arch }}
+          path: |
+            build/phase75c-${{ matrix.arch }}/Release/**
+            build/producer-acl-${{ matrix.arch }}.txt
+          if-no-files-found: error
+
+  consume-and-smoke:
+    name: Download+restore+smoke (${{ matrix.arch }})
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+          - arch: x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download staged runtime artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: phase75c-lpac-runtime-${{ matrix.arch }}
+          path: artifact-runtime
+
+      - name: Inspect ACL before restoration (consumer)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = (Resolve-Path 'artifact-runtime\build\phase75c-${{ matrix.arch }}\Release').Path
+          $report = Join-Path (Get-Location) "consumer-acl-before-${{ matrix.arch }}.txt"
+          "CONSUMER_ARCH=${{ matrix.arch }}" | Tee-Object -FilePath $report
+          "CONSUMER_RUNTIME_DIR=$out" | Tee-Object -FilePath $report -Append
+          $anyMissing = $false
+          foreach ($name in @('Phase75CHost.exe','Phase75CIpcHostSmokeTests.exe','libcef.dll')) {
+            $p = Join-Path $out $name
+            if (-not (Test-Path $p)) { "FILE_MISSING=$name" | Tee-Object -FilePath $report -Append; continue }
+            "FILE=$name" | Tee-Object -FilePath $report -Append
+            $acl = (& icacls $p | Out-String)
+            $acl | Tee-Object -FilePath $report -Append
+            $hasSid = ($acl -match 'S-1-15-2-2') -or ($acl -match '(?i)ALL RESTRICTED APPLICATION PACKAGES') -or ($acl -match '(?i)ALL RESTRICTED APP PACKAGES')
+            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)')
+            $has = $hasSid -and $hasRx
+            "LPAC_PRESENT_BEFORE_RESTORE_${name}=$has" | Tee-Object -FilePath $report -Append
+            if (-not $has) { $anyMissing = $true }
+          }
+          "LPAC_PRESENT_BEFORE_RESTORE_ANY_MISSING=$anyMissing" | Tee-Object -FilePath $report -Append
+
+      - name: Restore LPAC ACLs on downloaded runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = (Resolve-Path 'artifact-runtime\build\phase75c-${{ matrix.arch }}\Release').Path
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Apply-CefRuntimeLpAc.ps1 -RuntimeDir $out
+          if ($LASTEXITCODE -ne 0) { throw "Apply-CefRuntimeLpAc.ps1 (consumer restore) failed with exit code $LASTEXITCODE" }
+
+      - name: Verify ACL after restoration (consumer)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = (Resolve-Path 'artifact-runtime\build\phase75c-${{ matrix.arch }}\Release').Path
+          $report = Join-Path (Get-Location) "consumer-acl-after-${{ matrix.arch }}.txt"
+          "CONSUMER_ARCH=${{ matrix.arch }}" | Tee-Object -FilePath $report
+          "CONSUMER_RUNTIME_DIR=$out" | Tee-Object -FilePath $report -Append
+          foreach ($name in @('Phase75CHost.exe','Phase75CIpcHostSmokeTests.exe','libcef.dll')) {
+            $p = Join-Path $out $name
+            if (-not (Test-Path $p)) { throw "Missing required file after download: $name ($p)" }
+            "FILE=$name" | Tee-Object -FilePath $report -Append
+            $acl = (& icacls $p | Out-String)
+            $acl | Tee-Object -FilePath $report -Append
+            $hasSid = ($acl -match 'S-1-15-2-2') -or ($acl -match '(?i)ALL RESTRICTED APPLICATION PACKAGES') -or ($acl -match '(?i)ALL RESTRICTED APP PACKAGES')
+            $hasRx = ($acl -match '\(OI\)\(CI\)\(RX\)') -or ($acl -match '\(OI\)\(CI\)\(R,X\)')
+            if (-not $hasSid) { throw "Consumer ACL missing S-1-15-2-2/ALL RESTRICTED APPLICATION PACKAGES after restore for $name" }
+            if (-not $hasRx) { throw "Consumer ACL missing RX after restore for $name" }
+            $danger = @('(F)','(M)','(W)','(OI)(CI)(F)','(OI)(CI)(M)','(OI)(CI)(W)')
+            foreach ($d in $danger) {
+              $sidPattern = "(\*?S-1-15-2-2|ALL RESTRICTED APPLICATION PACKAGES|ALL RESTRICTED APP PACKAGES):[^\r\n]*" + [regex]::Escape($d)
+              if ($acl -match ("(?i)" + $sidPattern)) {
+                throw "Consumer ACL has excessive permission for ${name}: $d"
+              }
+            }
+          }
+          "CONSUMER_ACL_VERIFIED=PASS" | Tee-Object -FilePath $report -Append
+
+      - name: Subprocess dispatch probe (downloaded runtime, sandbox ON)
+        id: subprocess_dispatch_probe
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          if (-not (Test-Path $exe)) { throw "Missing Phase75CIpcHostSmokeTests.exe in downloaded runtime" }
+          & $exe --subprocess-dispatch-probe 2>&1 | Tee-Object -FilePath "subprocess-dispatch-probe-${{ matrix.arch }}.log"
+          $code = $LASTEXITCODE
+          "SUBPROCESS_DISPATCH_PROBE_EXIT_CODE=$code" | Tee-Object -FilePath "subprocess-dispatch-probe-${{ matrix.arch }}.txt"
+          if ($code -ne 0) { throw "Subprocess dispatch probe failed with exit code $code" }
+
+      - name: Real CEF child-process dispatch (downloaded runtime, sandbox ON)
+        id: real_child_dispatch
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          & $exe --real-child-dispatch 2>&1 | Tee-Object -FilePath "real-child-dispatch-${{ matrix.arch }}.log"
+          $code = $LASTEXITCODE
+          "REAL_CHILD_DISPATCH_EXIT_CODE=$code" | Tee-Object -FilePath "real-child-dispatch-${{ matrix.arch }}.txt"
+          if ($code -ne 0) { throw "Real CEF child-process dispatch test failed with exit code $code" }
+
+      - name: Runtime regression (downloaded runtime, sandbox ON)
+        id: runtime_regression
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          & $exe --runtime-regression 2>&1 | Tee-Object -FilePath "runtime-regression-${{ matrix.arch }}.log"
+          $code = $LASTEXITCODE
+          "RUNTIME_REGRESSION_EXIT_CODE=$code" | Tee-Object -FilePath "runtime-regression-${{ matrix.arch }}.txt"
+          if ($code -ne 0) { throw "Runtime regression failed with exit code $code" }
+
+      - name: Real CEF host + authenticated IPC smoke (downloaded runtime, sandbox ON)
+        id: ipc_smoke
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $hostExe = Join-Path $out 'Phase75CHost.exe'
+          $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
+          if (-not (Test-Path $hostExe)) { throw "Missing Phase75CHost.exe in downloaded runtime" }
+          if (-not (Test-Path $exe)) { throw "Missing Phase75CIpcHostSmokeTests.exe in downloaded runtime" }
+          & $exe --ipc-host-smoke 2>&1 | Tee-Object -FilePath "ipc-host-smoke-${{ matrix.arch }}.log"
+          $code = $LASTEXITCODE
+          "RUNTIME_SMOKE_EXIT_CODE=$code" | Tee-Object -FilePath "ipc-host-smoke-${{ matrix.arch }}.txt"
+          if ($code -ne 0) { throw "Runtime smoke failed with exit code $code" }
+
+      - name: Collect diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $diag = Join-Path $out 'phase75c-runtime-diag.txt'
+          if (Test-Path $diag) { Copy-Item $diag "phase75c-runtime-diag-${{ matrix.arch }}.txt" -Force }
+          $producer = "artifact-runtime\build\producer-acl-${{ matrix.arch }}.txt"
+          if (Test-Path $producer) { Copy-Item $producer "producer-acl-${{ matrix.arch }}.txt" -Force }
+          $cefLog = Join-Path $env:LOCALAPPDATA 'IE-Reborn\Phase73E\phase73e_cef.log'
+          if (Test-Path $cefLog) { Copy-Item $cefLog "phase73e-cef-${{ matrix.arch }}.log" -Force }
+          $childDiag = Get-ChildItem $env:TEMP -Filter 'phase75c-child-dispatch-diag.txt' -Recurse -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($childDiag) { Copy-Item $childDiag.FullName "phase75c-child-dispatch-diag-${{ matrix.arch }}.txt" -Force }
+
+      - name: Warning and sandbox evidence check
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $patterns = @('Sandbox cannot access executable','SBOX_ERROR_CREATE_APPCONTAINER_ACCESS_CHECK')
+          $files = @(
+            "subprocess-dispatch-probe-${{ matrix.arch }}.log",
+            "real-child-dispatch-${{ matrix.arch }}.log",
+            "runtime-regression-${{ matrix.arch }}.log",
+            "ipc-host-smoke-${{ matrix.arch }}.log",
+            "phase75c-runtime-diag-${{ matrix.arch }}.txt",
+            "phase73e-cef-${{ matrix.arch }}.log",
+            "phase75c-child-dispatch-diag-${{ matrix.arch }}.txt"
+          )
+          $report = "warning-scan-${{ matrix.arch }}.txt"
+          $hits = @()
+          foreach ($f in $files) {
+            if (-not (Test-Path $f)) { "FILE_MISSING=$f" | Tee-Object -FilePath $report -Append; continue }
+            foreach ($p in $patterns) {
+              $m = Select-String -Path $f -Pattern $p -SimpleMatch -ErrorAction SilentlyContinue
+              if ($m) {
+                foreach ($hit in $m) { $hits += "${f}:$($hit.LineNumber):$($hit.Line)" }
+              }
+            }
+          }
+          $content = ''
+          foreach ($f in $files) { if (Test-Path $f) { $content += (Get-Content $f -Raw -ErrorAction SilentlyContinue) + "`n" } }
+          $cefInitOk = $content -match 'CefInitialize_DONE ok=1'
+          $hostReadySandbox = $content -match 'HOST_READY .*sandbox=1'
+          $realChildPass = $content -match 'REAL_CHILD_DISPATCH_RESULT=PASS'
+          $childVerified = $content -match 'CHILD_VERIFIED=1'
+          $noWarning = ($hits.Count -eq 0)
+          "CEF_INIT_OK=$cefInitOk" | Tee-Object -FilePath $report -Append
+          "HOST_READY_SANDBOX1=$hostReadySandbox" | Tee-Object -FilePath $report -Append
+          "REAL_CHILD_DISPATCH_PASS=$realChildPass" | Tee-Object -FilePath $report -Append
+          "CHILD_VERIFIED_PRESENT=$childVerified" | Tee-Object -FilePath $report -Append
+          "HISTORICAL_WARNING_HIT_COUNT=$($hits.Count)" | Tee-Object -FilePath $report -Append
+          foreach ($h in $hits) { "HIT=$h" | Tee-Object -FilePath $report -Append }
+          if ($noWarning) { "BLOCKER_B_WARNING_SCAN=PASS_NO_HISTORICAL_WARNING" | Tee-Object -FilePath $report -Append } else { "BLOCKER_B_WARNING_SCAN=FAIL_HISTORICAL_WARNING_FOUND" | Tee-Object -FilePath $report -Append }
+          if (-not $cefInitOk) { throw "CEF init evidence missing" }
+          if (-not $realChildPass) { throw "Real child dispatch PASS evidence missing" }
+          if (-not $noWarning) { throw "Historical Blocker B warning/error signature found in downloaded-runtime smoke logs" }
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blocker-b-lpac-evidence-${{ matrix.arch }}
+          path: |
+            producer-acl-${{ matrix.arch }}.txt
+            consumer-acl-before-${{ matrix.arch }}.txt
+            consumer-acl-after-${{ matrix.arch }}.txt
+            subprocess-dispatch-probe-${{ matrix.arch }}.log
+            subprocess-dispatch-probe-${{ matrix.arch }}.txt
+            real-child-dispatch-${{ matrix.arch }}.log
+            real-child-dispatch-${{ matrix.arch }}.txt
+            runtime-regression-${{ matrix.arch }}.log
+            runtime-regression-${{ matrix.arch }}.txt
+            ipc-host-smoke-${{ matrix.arch }}.log
+            ipc-host-smoke-${{ matrix.arch }}.txt
+            phase75c-runtime-diag-${{ matrix.arch }}.txt
+            phase73e-cef-${{ matrix.arch }}.log
+            phase75c-child-dispatch-diag-${{ matrix.arch }}.txt
+            warning-scan-${{ matrix.arch }}.txt
+          if-no-files-found: warn
+

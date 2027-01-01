@@ -100,6 +100,17 @@ jobs:
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "Window binding unit tests failed with exit code $LASTEXITCODE" }
 
+      - name: Apply LPAC ACLs to CEF runtime dir (Blocker B defense)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = "build\phase75c-${{ matrix.arch }}\Release"
+          if (-not (Test-Path $out)) { throw "Missing runtime dir: $out" }
+          # CEF SET_LPAC_ACLS runs at build time, but reapply defensively to make the
+          # staging requirement explicit and to exercise the helper on x64/x86 CI.
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Apply-CefRuntimeLpAc.ps1 -RuntimeDir $out
+          if ($LASTEXITCODE -ne 0) { throw "Apply-CefRuntimeLpAc.ps1 failed with exit code $LASTEXITCODE" }
+
       - name: Subprocess dispatch probe (browser-process path, sandbox ON)
         id: subprocess_dispatch_probe
         shell: pwsh
