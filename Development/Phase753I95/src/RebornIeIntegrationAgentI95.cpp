@@ -1,4 +1,4 @@
-﻿#include <windows.h>
+#include <windows.h>
 #include <objbase.h>
 #include <oleauto.h>
 #include <exdisp.h>
@@ -496,10 +496,13 @@ class IpcForwarder {
  public:
   bool Start(const std::wstring& bootstrapPath) {
     stop_ = false;
-    std::thread([this, bootstrapPath]{ Worker(bootstrapPath); }).detach();
+    worker_ = std::thread([this, bootstrapPath]{ Worker(bootstrapPath); });
     return true;
   }
-  void Stop() { stop_ = true; }
+  void Stop() {
+    stop_ = true;
+    if (worker_.joinable()) worker_.join();
+  }
   void Enqueue(uint32_t browserInstance, uint64_t seq, const std::string& type, const std::string& url, uint64_t contentHwnd = 0, uint32_t iePid = 0, uint32_t framePid = 0, uint64_t frameHwnd = 0) {
     std::lock_guard<std::mutex> l(mu_);
     if (q_.size() >= 512) { dropped_++; Log("ipc", "IPC_EVENT_DROPPED", "reason=queue_full type=" + type); return; }
@@ -520,7 +523,7 @@ class IpcForwarder {
       std::string err;
       if (!ReadBootstrapFile(bootstrapPath, &bd, &err)) {
         Log("ipc", "IPC_CONNECT_BEGIN", "state=waiting_bootstrap err=" + err);
-        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+        for (int i = 0; i < 10 && !stop_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
         continue;
       }
       Log("ipc", "IPC_CONNECT_BEGIN", "pipe=" + bd.pipe_name);
@@ -532,7 +535,7 @@ class IpcForwarder {
         [this](const std::string& reason){ Log("ipc", "IPC_DISCONNECTED", "reason=" + reason); connected_ = false; });
       if (!ok) {
         Log("ipc", "IPC_CONNECT_FAILED", "state=connect_failed");
-        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+        for (int i = 0; i < 10 && !stop_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
         continue;
       }
       connected_ = true;
@@ -586,7 +589,10 @@ class IpcForwarder {
         else { Log("ipc", "IPC_SEND_FAILED", "type=NavigationRequest"); std::lock_guard<std::mutex> l(mu_); q_.push_front(item); std::this_thread::sleep_for(std::chrono::milliseconds(300)); }
       }
       connected_ = false;
-      if (!stop_) { Log("ipc", "IPC_RECONNECT_BEGIN", ""); std::this_thread::sleep_for(std::chrono::milliseconds(1000)); }
+      if (!stop_) {
+        Log("ipc", "IPC_RECONNECT_BEGIN", "");
+        for (int i = 0; i < 10 && !stop_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
     }
   }
   std::atomic<bool> stop_{false};
@@ -595,6 +601,7 @@ class IpcForwarder {
   std::atomic<uint64_t> dropped_{0};
   std::mutex mu_;
   std::deque<Item> q_;
+  std::thread worker_;
 };
 
 static IpcForwarder g_ipc;
@@ -888,19 +895,30 @@ int wmain(int argc, wchar_t** argv) {
   std::wstring bootstrap = phase75::ipc::DefaultBootstrapPath();
   DWORD durationMs = 60000;
   DWORD scanMs = 1000;
+  std::wstring shutdownEventName;
   g_logPath = L"RebornIeIntegrationAgentI95.log";
   for (int i=1;i<argc;i++) {
     if (wcscmp(argv[i],L"--bootstrap")==0 && i+1<argc) bootstrap = argv[++i];
     else if (wcscmp(argv[i],L"--duration-ms")==0 && i+1<argc) durationMs = (DWORD)_wtoi(argv[++i]);
     else if (wcscmp(argv[i],L"--scan-ms")==0 && i+1<argc) scanMs = (DWORD)_wtoi(argv[++i]);
     else if (wcscmp(argv[i],L"--log")==0 && i+1<argc) g_logPath = argv[++i];
+    else if (wcscmp(argv[i],L"--shutdown-event")==0 && i+1<argc) shutdownEventName = argv[++i];
   }
   {
     std::lock_guard<std::mutex> lock(g_logMu);
     auto parent = std::filesystem::path(g_logPath).parent_path();
     if (!parent.empty()) std::filesystem::create_directories(parent);
   }
-  Log("agent", "AGENT_START", "version=I95 bootstrap=\"" + WideToUtf8(bootstrap) + "\" duration_ms=" + std::to_string(durationMs) + " scan_ms=" + std::to_string(scanMs));
+  Log("agent", "AGENT_START", "version=I95 bootstrap=\"" + WideToUtf8(bootstrap) + "\" duration_ms=" + std::to_string(durationMs) + " scan_ms=" + std::to_string(scanMs) + " shutdown_event=" + WideToUtf8(shutdownEventName));
+  HANDLE shutdownEvent = nullptr;
+  if (!shutdownEventName.empty()) {
+    shutdownEvent = OpenEventW(SYNCHRONIZE, FALSE, shutdownEventName.c_str());
+    if (!shutdownEvent) {
+      shutdownEvent = CreateEventW(nullptr, TRUE, FALSE, shutdownEventName.c_str());
+    }
+    if (shutdownEvent) Log("agent", "SHUTDOWN_EVENT_READY", "name=" + WideToUtf8(shutdownEventName));
+    else Log("agent", "SHUTDOWN_EVENT_OPEN_FAILED", "name=" + WideToUtf8(shutdownEventName) + " gle=" + std::to_string(GetLastError()));
+  }
   HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   if (FAILED(hr)) { Log("agent", "COM_INIT_FAILED", "hr=0x"); return 2; }
   Log("com", "COM_INITIALIZE_SUCCESS", "apartment=STA");
@@ -913,6 +931,10 @@ int wmain(int argc, wchar_t** argv) {
   uint64_t scanCount = 0;
   MSG msg;
   while ((GetTickCount() - start) < durationMs) {
+    if (shutdownEvent && WaitForSingleObject(shutdownEvent, 0) == WAIT_OBJECT_0) {
+      Log("agent", "SHUTDOWN_EVENT_SIGNALED", "reason=shutdown_event");
+      break;
+    }
     DWORD now = GetTickCount();
     if (now - lastScan >= scanMs) {
       scanCount++;
@@ -951,6 +973,7 @@ done:
   }
   g_attached.clear();
   CoUninitialize();
+  if (shutdownEvent) CloseHandle(shutdownEvent);
   return 0;
 }
 

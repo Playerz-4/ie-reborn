@@ -1,4 +1,4 @@
-﻿param(
+param(
   [string]$TestId = 'l3-visual-20261230',
   [string]$Url = 'http://127.0.0.1:31337/phase753-level2/l3-visual-20261230',
   [string]$HostExe,
@@ -160,7 +160,7 @@ Log "endpoint_pid=$($endpoint.Id) ready=$([bool]$ready)"
 
 # start host (embedded)
 $hostOut = Join-Path $ArtifactDir 'host.log'; $hostErr = Join-Path $ArtifactDir 'host.err.log'
-$shutdownEventName = "Local\IERebornPhase753I96HostShutdown_${PID}_$([Guid]::NewGuid().ToString('N'))"
+# Reuse preflight-generated shutdown event name so preflight JSON and runtime match.
 $shutdownEvent = [System.Threading.EventWaitHandle]::new($false, [System.Threading.EventResetMode]::ManualReset, $shutdownEventName)
 $hostProc = Start-Process -FilePath $HostExe -ArgumentList @('--embedded-host','--shutdown-event',$shutdownEventName) -PassThru -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr
 Log "host_pid=$($hostProc.Id) shutdown_event=$shutdownEventName"
@@ -171,7 +171,7 @@ Log "host_ready=$([bool]$hostReady)"; if($hostReady){ Log $hostReady }
 $agentOut = Join-Path $ArtifactDir 'agent.log'; $agentErr = Join-Path $ArtifactDir 'agent.err.log'
 $agentRunLog = Join-Path $ArtifactDir 'agent-run.log'
 $bootstrap = Join-Path $env:LOCALAPPDATA 'IE-Reborn\ipc_bootstrap_v1.bin'
-$agent = Start-Process -FilePath $AgentExe -ArgumentList @('--bootstrap',$bootstrap,'--duration-ms','180000','--log',$agentRunLog) -PassThru -RedirectStandardOutput $agentOut -RedirectStandardError $agentErr
+$agent = Start-Process -FilePath $AgentExe -ArgumentList @('--bootstrap',$bootstrap,'--duration-ms','180000','--log',$agentRunLog,'--shutdown-event',$shutdownEventName) -PassThru -RedirectStandardOutput $agentOut -RedirectStandardError $agentErr
 Log "agent_pid=$($agent.Id)"
 $agentReady = Wait-Pattern $agentRunLog 'IPC_SESSION_READY' 60
 Log "agent_session_ready=$([bool]$agentReady)"; if($agentReady){ Log $agentReady }
@@ -231,14 +231,134 @@ public static class W32Act {
   }
 } catch { Log "resize_error=$_" }
 
+# B2/B3: deterministic interaction/focus attempt (best effort; evidence is page-side callbacks in endpoint log).
+try {
+  Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class W32Input {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool SetFocus(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll")] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public InputUnion U; }
+  [StructLayout(LayoutKind.Explicit)] public struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+  [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public UIntPtr dwExtraInfo; }
+  [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public UIntPtr dwExtraInfo; }
+  public const uint INPUT_KEYBOARD = 1;
+  public const uint KEYEVENTF_KEYUP = 2;
+  public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+  public const uint MOUSEEVENTF_LEFTUP = 0x0004;
+  public static void ClickScreen(int x, int y) {
+    SetCursorPos(x, y);
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+  }
+  public static void Key(ushort vk) {
+    INPUT[] inputs = new INPUT[2];
+    inputs[0].type = INPUT_KEYBOARD; inputs[0].U.ki.wVk = vk;
+    inputs[1].type = INPUT_KEYBOARD; inputs[1].U.ki.wVk = vk; inputs[1].U.ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
+  }
+  public static void Text(string s) {
+    foreach (char c in s) {
+      short vk = VkKeyScan(c);
+      if (vk == -1) continue;
+      ushort key = (ushort)(vk & 0xFF);
+      bool shift = (vk & 0x100) != 0;
+      if (shift) KeyDown(0x10);
+      Key(key);
+      if (shift) KeyUp(0x10);
+    }
+  }
+  public static void KeyDown(ushort vk) { INPUT[] i = new INPUT[1]; i[0].type = INPUT_KEYBOARD; i[0].U.ki.wVk = vk; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
+  public static void KeyUp(ushort vk) { INPUT[] i = new INPUT[1]; i[0].type = INPUT_KEYBOARD; i[0].U.ki.wVk = vk; i[0].U.ki.dwFlags = KEYEVENTF_KEYUP; SendInput(1, i, Marshal.SizeOf(typeof(INPUT))); }
+  [DllImport("user32.dll")] public static extern short VkKeyScan(char ch);
+}
+"@ -ErrorAction SilentlyContinue
+
+  $dumpPath = Join-Path $ArtifactDir 'windows-before-resize.txt'
+  $cefHwnd = 0
+  if (Test-Path $dumpPath) {
+    $m = Select-String -Path $dumpPath -Pattern 'class="Chrome_RenderWidgetHostHWND".*?hwnd=0x([0-9A-Fa-f]+)' | Select-Object -First 1
+    if ($m) { $cefHwnd = [Convert]::ToInt64($m.Matches[0].Groups[1].Value, 16) }
+  }
+  Log "interaction_cef_hwnd=0x$($cefHwnd.ToString('X'))"
+  if ($cefHwnd -ne 0) {
+    $r = New-Object W32Input+RECT
+    [void][W32Input]::GetWindowRect([IntPtr]$cefHwnd, [ref]$r)
+    $inputX = $r.Left + [int](($r.Right - $r.Left) * 0.35)
+    $inputY = $r.Top + [int](($r.Bottom - $r.Top) * 0.45)
+    $btnX = $r.Left + [int](($r.Right - $r.Left) * 0.12)
+    $btnY = $r.Top + [int](($r.Bottom - $r.Top) * 0.58)
+    Log "interaction_input_point=$inputX,$inputY button_point=$btnX,$btnY rect=$($r.Left),$($r.Top),$($r.Right),$($r.Bottom)"
+    # focus IE
+    try { $shell = New-Object -ComObject Shell.Application; foreach($w in @($shell.Windows())){ try { if([int]$w.HWND -ne 0){ [W32Input]::SetForegroundWindow([IntPtr]::new([int]$w.HWND)) | Out-Null; break } } catch {} } } catch {}
+    Start-Sleep -Milliseconds 500
+    [W32Input]::ClickScreen($inputX, $inputY)
+    Start-Sleep -Milliseconds 500
+    [W32Input]::Text('L3OK')
+    Start-Sleep -Milliseconds 300
+    [W32Input]::Key(0x09) # TAB
+    Start-Sleep -Milliseconds 300
+    [W32Input]::ClickScreen($btnX, $btnY)
+    Start-Sleep -Milliseconds 1000
+    Log "interaction_actions_sent=click_input,type_L3OK,tab,click_button"
+  } else {
+    Log "interaction_skipped=no_cef_hwnd"
+  }
+} catch { Log "interaction_error=$_" }
+
+# B1: machine-readable visual proof (pixel sampling) - not a substitute for human screenshot review.
+try {
+  $visual = [ordered]@{ normal=@{}; maximized=@{}; restored=@{} }
+  Add-Type -AssemblyName System.Drawing
+  foreach($state in @('normal','maximized','restored')){
+    $img = Join-Path $ArtifactDir ("screenshot-$state.png")
+    if (-not (Test-Path $img)) { $visual[$state] = @{ exists=$false }; continue }
+    $bmp = [System.Drawing.Bitmap]::FromFile($img)
+    $blue=$false;$green=$false;$white=$false;$light=$false
+    for($y=[int]($bmp.Height*0.15); $y -lt [int]($bmp.Height*0.90); $y+=10){
+      for($x=[int]($bmp.Width*0.05); $x -lt [int]($bmp.Width*0.95); $x+=10){
+        $p=$bmp.GetPixel($x,$y); $r=$p.R;$g=$p.G;$b=$p.B
+        if([Math]::Abs($r-43) -lt 30 -and [Math]::Abs($g-108) -lt 30 -and [Math]::Abs($b-176) -lt 30){ $blue=$true }
+        if($r -lt 60 -and $g -gt 70 -and $g -lt 150 -and $b -lt 90){ $green=$true }
+        if($r -gt 245 -and $g -gt 245 -and $b -gt 245){ $white=$true }
+        if($r -gt 235 -and $g -gt 240 -and $b -gt 245 -and $r -lt 250 -and $g -lt 252 -and $b -lt 255){ $light=$true }
+      }
+    }
+    $bmp.Dispose()
+    $visual[$state] = @{ exists=$true; width=$bmp.Width; height=$bmp.Height; blueBorder=$blue; greenMarker=$green; whiteCard=$white; lightBg=$light; pagePaletteLikely=($blue -and $green -and $white -and $light) }
+  }
+  $visual | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $ArtifactDir 'visual_proof.json') -Encoding UTF8
+  Log "visual_proof_written=$(Join-Path $ArtifactDir 'visual_proof.json')"
+} catch { Log "visual_proof_error=$_" }
+
 $summary = Join-Path $ArtifactDir 'level3_evidence_summary.txt'
 $hostText = if(Test-Path $hostOut){ Get-Content $hostOut -Raw } else { '' }
 $agentText = if(Test-Path (Join-Path $ArtifactDir 'agent-run.log')){ Get-Content (Join-Path $ArtifactDir 'agent-run.log') -Raw } elseif(Test-Path $agentOut){ Get-Content $agentOut -Raw } else { '' }
 $served = if(Test-Path $servedLog){ Get-Content $servedLog -Raw } else { '' }
 $bindRejected = $hostText -match 'BROWSER_BINDING_REJECTED'
-$bindAccepted = ($hostText -match 'BROWSER_BINDING' -and -not $bindRejected)
-$embeddedEvidence = $hostText -match 'EMBEDDED_BROWSER_WINDOW'
+$bindAccepted = (($hostText -match 'BROWSER_BINDING .*validated=1') -or ($hostText -match 'BROWSER_BINDING' -and -not $bindRejected))
+$embeddedEvidence = ($hostText -match 'EMBEDDED_BROWSER_WINDOW' -or $hostText -match 'CEF_DISPATCH .*path=embedded_existing_browser')
 $cefLoad = ($hostText -match 'OnLoadEnd' -and $hostText -match 'http_status=200')
+$visualProofPath = Join-Path $ArtifactDir 'visual_proof.json'
+$visualProofOk = $false
+if (Test-Path $visualProofPath) {
+  try {
+    $vp = Get-Content $visualProofPath -Raw | ConvertFrom-Json
+    $visualProofOk = [bool]($vp.normal.pagePaletteLikely -and $vp.maximized.pagePaletteLikely -and $vp.restored.pagePaletteLikely)
+  } catch {}
+}
+$pageReady = [bool]($served -match 'EVENT .*kind=ready')
+$pageFocus = [bool]($served -match 'EVENT .*kind=focus')
+$pageInput = [bool]($served -match 'EVENT .*kind=input')
+$pageClick = [bool]($served -match 'EVENT .*kind=click')
+$pageKeydown = [bool]($served -match 'EVENT .*kind=keydown')
 $checks = [ordered]@{
   host_ready = [bool]($hostText -match 'HOST_READY')
   agent_session = [bool]($agentText -match 'IPC_SESSION_READY')
@@ -259,6 +379,12 @@ $checks = [ordered]@{
   windows_restored_dump = Test-Path (Join-Path $ArtifactDir 'windows-restored.txt')
   host_onbeforeclose_seen = [bool]($hostText -match 'OnBeforeClose')
   agent_heartbeat_or_session_stable = [bool](($agentText -match 'IPC_SESSION_READY') -and -not ($agentText -match 'IPC_DISCONNECTED'))
+  visual_proof_palette = [bool]$visualProofOk
+  page_event_ready = [bool]$pageReady
+  page_event_focus = [bool]$pageFocus
+  page_event_input = [bool]$pageInput
+  page_event_keydown = [bool]$pageKeydown
+  page_event_click = [bool]$pageClick
 }
 # Category verdicts: PASS/FAIL/INCONCLUSIVE. No PASS without direct evidence.
 $cat = [ordered]@{}
@@ -266,11 +392,11 @@ $cat.genuine_ie = if ($checks.genuine_ie_verified) { 'PASS' } else { 'FAIL' }
 $cat.lcie_binding = if ($checks.bind_accepted) { 'PASS' } elseif ($checks.bind_rejected) { 'FAIL' } elseif ($checks.bind_sent) { 'INCONCLUSIVE' } else { 'FAIL' }
 $cat.binding_validation = if ($checks.bind_accepted) { 'PASS' } elseif ($checks.bind_rejected) { 'FAIL' } else { 'INCONCLUSIVE' }
 $cat.cef_creation = if ($checks.embedded_browser_window_evidence) { 'PASS' } elseif ($checks.bind_rejected) { 'FAIL' } else { 'INCONCLUSIVE' }
-$cat.visual_embedding = 'INCONCLUSIVE' # requires screenshot + HWND parent/child proof review
+$cat.visual_embedding = if ($checks.visual_proof_palette -and $checks.screenshot_normal -and $checks.screenshot_maximized -and $checks.screenshot_restored) { 'INCONCLUSIVE' } else { 'FAIL' } # machine palette proof present but human screenshot review still required
 $cat.navigation = if ($checks.cef_on_load_end_200 -and $checks.loopback_served) { 'PASS' } elseif ($checks.loopback_served -and -not $checks.cef_on_load_end_200) { 'FAIL' } else { 'INCONCLUSIVE' }
-$cat.interaction = 'INCONCLUSIVE' # manual interaction evidence required
-$cat.focus = 'INCONCLUSIVE' # manual/explicit focus evidence required
-$cat.resize = if ($checks.screenshot_maximized -and $checks.screenshot_restored) { 'INCONCLUSIVE' } else { 'FAIL' } # geometry proof required
+$cat.interaction = if ($checks.page_event_click -and ($checks.page_event_input -or $checks.page_event_keydown)) { 'INCONCLUSIVE' } elseif ($checks.page_event_ready) { 'INCONCLUSIVE' } else { 'INCONCLUSIVE' } # page-side callbacks required for PASS; harness alone cannot PASS
+$cat.focus = if ($checks.page_event_focus -and $checks.page_event_keydown) { 'INCONCLUSIVE' } else { 'INCONCLUSIVE' } # explicit page-side focus+keyboard evidence required
+$cat.resize = if ($checks.screenshot_maximized -and $checks.screenshot_restored -and $checks.windows_restored_dump) { 'INCONCLUSIVE' } else { 'FAIL' } # geometry + human visual review required
 $cat.sandbox = if ($checks.sandbox_on) { 'PASS' } else { 'FAIL' }
 $cat.ipc = if ($checks.agent_session -and $checks.host_ready) { 'PASS' } else { 'FAIL' }
 $cat.shutdown = 'INCONCLUSIVE' # finalized after cleanup
@@ -294,26 +420,35 @@ $shutdownOk = $true
 $ieGraceful = $false
 $hostGraceful = $false
 $agentExited = $false
-try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 } } catch { $shutdownOk = $false }
+# Close IE first (gives agent a natural OnQuit/HWND-gone observation window).
+try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 5 } } catch { $shutdownOk = $false }
 try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $ieGraceful = $true } } catch {}
-# Request graceful host shutdown (embedded host has no main window).
+# Request graceful host/agent shutdown (embedded host has no main window; agent supports --shutdown-event).
 try {
-  if ($shutdownEvent -and $hostProc -and -not $hostProc.HasExited) {
-    [void]$shutdownEvent.Set()
-    $hostProc.WaitForExit(15000) | Out-Null
-  }
+  if ($shutdownEvent) { [void]$shutdownEvent.Set() }
+  if ($hostProc -and -not $hostProc.HasExited) { $hostProc.WaitForExit(15000) | Out-Null }
+  if ($agent -and -not $agent.HasExited) { $agent.WaitForExit(15000) | Out-Null }
 } catch { $shutdownOk = $false }
 try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $hostGraceful = $true } } catch {}
-try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue } else { $agentExited = $true } } catch {}
+try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $agentExited = $true } } catch {}
 try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}
 try { if ($shutdownEvent) { $shutdownEvent.Dispose() } } catch {}
 Log "cleanup_done shutdown_clean=$shutdownOk ie_graceful=$ieGraceful host_graceful=$hostGraceful agent_exited=$agentExited"
+# Re-read logs after shutdown so OnBeforeClose / AGENT_SHUTDOWN are captured.
+$hostTextFinal = if(Test-Path $hostOut){ Get-Content $hostOut -Raw } else { '' }
+$agentTextFinal = if(Test-Path (Join-Path $ArtifactDir 'agent-run.log')){ Get-Content (Join-Path $ArtifactDir 'agent-run.log') -Raw } elseif(Test-Path $agentOut){ Get-Content $agentOut -Raw } else { '' }
+$finalOnBeforeClose = [bool]($hostTextFinal -match 'OnBeforeClose')
+$finalAgentShutdown = [bool]($agentTextFinal -match 'AGENT_SHUTDOWN|SHUTDOWN_EVENT_SIGNALED')
+$shutdownCategory = if ($shutdownOk -and $ieGraceful -and $hostGraceful -and $agentExited -and $finalOnBeforeClose) { 'PASS' } else { 'INCONCLUSIVE' }
 Add-Content -Path $summary -Encoding UTF8 -Value ""
 Add-Content -Path $summary -Encoding UTF8 -Value "ie_graceful=$ieGraceful"
 Add-Content -Path $summary -Encoding UTF8 -Value "host_graceful=$hostGraceful"
 Add-Content -Path $summary -Encoding UTF8 -Value "agent_exited=$agentExited"
+Add-Content -Path $summary -Encoding UTF8 -Value "agent_shutdown_observed=$finalAgentShutdown"
+Add-Content -Path $summary -Encoding UTF8 -Value "host_onbeforeclose_seen_final=$finalOnBeforeClose"
 Add-Content -Path $summary -Encoding UTF8 -Value "shutdown_clean=$shutdownOk"
-Add-Content -Path $summary -Encoding UTF8 -Value "NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps; interaction/focus/resize require explicit manual evidence. This harness does not dispatch or authorize the experiment."
+Add-Content -Path $summary -Encoding UTF8 -Value "shutdown_category=$shutdownCategory"
+Add-Content -Path $summary -Encoding UTF8 -Value "NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps + visual_proof.json. interaction/focus require page-side EVENT callbacks in level2-loopback-served.log. This harness does not dispatch or authorize the experiment."
 
 
 
