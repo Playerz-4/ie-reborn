@@ -533,3 +533,53 @@ Evidence limit: I95 agent binary was not rebuilt by these CI workflows (Level 3 
 - Blocker B: `RESOLVED`.
 - Blocker C: `RESOLVED`.
 - Level 3 visual embedding: **NOT PROVEN**.
+
+---
+
+## 20. Authorized Level 3 controlled runtime experiment attempt (2027-01-01) — NOT PASS
+
+### Authorization
+- User provided fresh explicit authorization in-chat: `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT`.
+- Used for the controlled Level 3 workflow only. No previous authorization reused.
+
+### Runs
+1. **53109619687** (head `bc6d916`, workflow `Test Phase 7.5.3I.9.6 Level 3 - genuine IE + CEF visual integration (manual, gated)`) — **FAILURE**.
+   - Build job failed: I95 agent compile error (`GetProcessImagePath`/`VerifyGenuineIeProcess` wrong signatures in LCIE content-process verification). Experiment job skipped. No runtime experiment executed.
+   - Fix: `c09d4e6`.
+
+2. **53110308108** (head `c09d4e6`) — **FAILURE**.
+   - Build x64 CEF host + agent: **SUCCESS**.
+   - Scoped genuine IE -> embedded CEF visual experiment: **FAILURE** (script error before evidence summary/screenshots).
+   - Cause: harness bug in `Run-Level3VisualExperiment.ps1` used undefined `$agentRunLog` (`The variable '$agentRunLog' cannot be retrieved because it has not been set`). Also session-ready wait used `agent.log` instead of `agent-run.log`.
+   - Harness fix committed: `781ebcf` (no workflow rerun dispatched).
+
+### Direct evidence (run 53110308108 artifact `level3-genuine-ie-cef-visual-evidence`)
+- Host: `HOST_READY ... sandbox=1 ipc=1 embedded=1` (pid 1340). `SESSION_OPENED` for agent client pid 1480 (`RebornIeIntegrationAgentI95.exe`) session `6296880190329489005`.
+- Agent: connected/heartbeat/session ready in `agent-run.log`; `SHELLWINDOWS_COUNT count=0` across all scans (no IE window discovered by agent); no `GENUINE_IE_VERIFIED`, no `IE_WINDOW_HIERARCHY`, no `BrowserInstanceBind`, no bind accepted/rejected evidence.
+- CEF/embedding: no `BROWSER_BINDING*`, no `EMBEDDED_BROWSER_WINDOW*`, no `CEF_DISPATCH`, no `OnLoadEnd`.
+- Navigation/served: no `level2-loopback-served.log`; no loopback served evidence. Timeline shows navigate sent to ShellWindow but no follow-up evidence captured.
+- Screenshots/window dumps/summary: **missing** (script crashed before capture).
+- Sandbox: host reported `sandbox=1`.
+
+### Verdict
+**LEVEL 3 FAIL / NOT PROVEN (no visual embedding evidence).**
+
+- Genuine IE observable by agent: **FAIL/UNPROVEN** (agent saw no ShellWindows IE instance).
+- LCIE binding: **NOT PROVEN** (no bind).
+- Binding validation: **NOT PROVEN**.
+- CEF creation: **NOT PROVEN**.
+- Visual embedding: **NOT PROVEN** (no screenshots, no HWND parent/child proof).
+- Navigation: **NOT PROVEN**.
+- Interaction/focus/resize: **NOT PROVEN**.
+- Sandbox: **PASS (host startup evidence only)**.
+- IPC session open: **PASS (session opened)**.
+- Shutdown/cleanup evidence: **INCOMPLETE** (harness crashed).
+
+### Blocker status
+- Blocker A (LCIE PID mismatch): CODE-FIXED / CI-GREEN / **RUNTIME-UNPROVEN**.
+- Blocker B (artifact LPAC ACE loss): **RESOLVED**.
+- Blocker C (session idle timeout / heartbeat): **RESOLVED** (startup/session evidence only in this failed run).
+- Harness issue (new, test-only): undefined `$agentRunLog` crashed run 53110308108 before evidence collection — fixed in `781ebcf`, not rerun.
+
+### Next step (requires fresh explicit authorization)
+Fixing the harness bug is not a Level 3 proof. A new controlled run requires a fresh explicit `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT` authorization after reviewing this report.
