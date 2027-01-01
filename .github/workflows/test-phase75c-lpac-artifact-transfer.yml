@@ -135,7 +135,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $out = (Resolve-Path 'artifact-runtime\build\phase75c-${{ matrix.arch }}\Release').Path
+          $out = (Resolve-Path 'artifact-runtime\phase75c-${{ matrix.arch }}\Release').Path
           $report = Join-Path (Get-Location) "consumer-acl-before-${{ matrix.arch }}.txt"
           "CONSUMER_ARCH=${{ matrix.arch }}" | Tee-Object -FilePath $report
           "CONSUMER_RUNTIME_DIR=$out" | Tee-Object -FilePath $report -Append
@@ -158,7 +158,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $out = (Resolve-Path 'artifact-runtime\build\phase75c-${{ matrix.arch }}\Release').Path
+          $out = (Resolve-Path 'artifact-runtime\phase75c-${{ matrix.arch }}\Release').Path
           & pwsh -NoProfile -ExecutionPolicy Bypass -File Development\Phase753I96\scripts\Apply-CefRuntimeLpAc.ps1 -RuntimeDir $out
           if ($LASTEXITCODE -ne 0) { throw "Apply-CefRuntimeLpAc.ps1 (consumer restore) failed with exit code $LASTEXITCODE" }
 
@@ -166,7 +166,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $out = (Resolve-Path 'artifact-runtime\build\phase75c-${{ matrix.arch }}\Release').Path
+          $out = (Resolve-Path 'artifact-runtime\phase75c-${{ matrix.arch }}\Release').Path
           $report = Join-Path (Get-Location) "consumer-acl-after-${{ matrix.arch }}.txt"
           "CONSUMER_ARCH=${{ matrix.arch }}" | Tee-Object -FilePath $report
           "CONSUMER_RUNTIME_DIR=$out" | Tee-Object -FilePath $report -Append
@@ -197,7 +197,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $PSNativeCommandUseErrorActionPreference = $false
-          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $out = "artifact-runtime\phase75c-${{ matrix.arch }}\Release"
           $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
           if (-not (Test-Path $exe)) { throw "Missing Phase75CIpcHostSmokeTests.exe in downloaded runtime" }
           & $exe --subprocess-dispatch-probe 2>&1 | Tee-Object -FilePath "subprocess-dispatch-probe-${{ matrix.arch }}.log"
@@ -212,7 +212,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $PSNativeCommandUseErrorActionPreference = $false
-          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $out = "artifact-runtime\phase75c-${{ matrix.arch }}\Release"
           $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
           & $exe --real-child-dispatch 2>&1 | Tee-Object -FilePath "real-child-dispatch-${{ matrix.arch }}.log"
           $code = $LASTEXITCODE
@@ -226,7 +226,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $PSNativeCommandUseErrorActionPreference = $false
-          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $out = "artifact-runtime\phase75c-${{ matrix.arch }}\Release"
           $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
           & $exe --runtime-regression 2>&1 | Tee-Object -FilePath "runtime-regression-${{ matrix.arch }}.log"
           $code = $LASTEXITCODE
@@ -240,7 +240,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $PSNativeCommandUseErrorActionPreference = $false
-          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $out = "artifact-runtime\phase75c-${{ matrix.arch }}\Release"
           $hostExe = Join-Path $out 'Phase75CHost.exe'
           $exe = Join-Path $out 'Phase75CIpcHostSmokeTests.exe'
           if (-not (Test-Path $hostExe)) { throw "Missing Phase75CHost.exe in downloaded runtime" }
@@ -255,10 +255,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          $out = "artifact-runtime\build\phase75c-${{ matrix.arch }}\Release"
+          $out = "artifact-runtime\phase75c-${{ matrix.arch }}\Release"
           $diag = Join-Path $out 'phase75c-runtime-diag.txt'
           if (Test-Path $diag) { Copy-Item $diag "phase75c-runtime-diag-${{ matrix.arch }}.txt" -Force }
-          $producer = "artifact-runtime\build\producer-acl-${{ matrix.arch }}.txt"
+          $producer = "artifact-runtime\producer-acl-${{ matrix.arch }}.txt"
           if (Test-Path $producer) { Copy-Item $producer "producer-acl-${{ matrix.arch }}.txt" -Force }
           $cefLog = Join-Path $env:LOCALAPPDATA 'IE-Reborn\Phase73E\phase73e_cef.log'
           if (Test-Path $cefLog) { Copy-Item $cefLog "phase73e-cef-${{ matrix.arch }}.log" -Force }
