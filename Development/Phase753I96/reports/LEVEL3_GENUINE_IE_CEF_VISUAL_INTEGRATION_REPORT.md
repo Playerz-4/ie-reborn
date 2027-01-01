@@ -314,3 +314,74 @@ Blocker C root cause established and heartbeat fix CI-green, but not runtime-dem
 - Blocker B: **PARTIALLY RESOLVED** as above (not classified harmless; no sandbox weakening).
 - Blocker C: `ROOT CAUSE ESTABLISHED / HEARTBEAT FIX CI-GREEN / LONG-DURATION RUNTIME-UNPROVEN`.
 - Level 3 visual embedding: **NOT PROVEN**. No new runtime experiment evidence.
+
+---
+
+## 17. Blocker B artifact-transfer verification (2026-12-31, CI-verified)
+
+### Baseline / scope
+- Starting HEAD: `4778bb6` (`phase75-ie-integration`), clean tracked state; existing uncommitted Blocker B changes preserved.
+- Fix commits pushed to `phase75-ie-integration` (no force push): `b17a4fd` (helper/workflows/report section 16), `3ec47fe` (workflow RX-check fix), `b822089` (workflow artifact-path fix). Final HEAD: `b822089`.
+- **No Level 3 visual runtime experiment dispatched.** `test-phase753i96-level3-genuine-ie-cef-visual.yml` was not run. No sandbox weakening.
+
+### Helper verification (Apply-CefRuntimeLpAc.ps1)
+- Applies `*S-1-15-2-2:(OI)(CI)(RX)` via `icacls.exe /grant ... /T /C` to a dedicated runtime directory only (or exe parent). No write/modify/full control.
+- Verifies resulting ACL contains S-1-15-2-2 / ALL RESTRICTED APPLICATION PACKAGES and RX; rejects dangerous grants (F/M/W/GW/WDAC) for that SID. Fails loudly on missing path / icacls nonzero / verification failure.
+- Idempotent (reapply succeeds). Local verification on Windows: apply=PASS, reapply=PASS, nonexistent path=FAIL (exit 1). Local zip/unzip simulation (supporting, not GitHub artifact boundary): before_zip=True, after_unzip=False, after_restore=True.
+
+### Normal CI (same-job, defense-in-depth)
+- Run `53092488968` (Build Phase 7.5.3C CEF Host Runtime, head `b17a4fd`) **SUCCESS** x64+x86. Includes LPAC helper step + existing subprocess-dispatch/real-child-dispatch/runtime-regression/authenticated IPC smoke (sandbox ON).
+
+### Artifact-transfer regression (real build->upload->download boundary)
+Workflow: `.github/workflows/test-phase75c-lpac-artifact-transfer.yml` ("Test Phase75C LPAC artifact-transfer (Blocker B verification)").
+- Passing run: `53094189260` (head `b822089`) **SUCCESS**.
+- Jobs: Build+stage (x64) SUCCESS, Build+stage (x86) SUCCESS, Download+restore+smoke (x64) SUCCESS, Download+restore+smoke (x86) SUCCESS.
+- Non-passing attempts (workflow bugs, fixed before passing run): `53092489133` (`b17a4fd`) failed producer per-file ACL check (expected `(OI)(CI)(RX)` but inherited file ACE reported as `(I)(RX)`); `53093267180` (`3ec47fe`) failed consumer path assumption (`artifact-runtime/build/...` instead of artifact-runtime root layout). No product/runtime code changed for these fixes.
+
+#### Producer (before upload, both arches)
+- Producer applied helper and verified: `PRODUCER_ACL_VERIFIED=PASS` (x64/x86).
+- Producer ACL (Phase75CHost.exe, Phase75CIpcHostSmokeTests.exe, libcef.dll): included `APPLICATION PACKAGE AUTHORITY\ALL RESTRICTED APPLICATION PACKAGES:(I)(RX)` (inherited from directory grant) plus normal Admin/SYSTEM/Users ACEs.
+
+#### Consumer before restore (after artifact download, both arches) — transfer effect measured
+- x64: `LPAC_PRESENT_BEFORE_RESTORE_Phase75CHost.exe=False`, `...Phase75CIpcHostSmokeTests.exe=False`, `...libcef.dll=False`, `LPAC_PRESENT_BEFORE_RESTORE_ANY_MISSING=True`.
+- x86: same (all False, ANY_MISSING=True).
+- Observed downloaded ACEs before restore: BUILTIN\Administrators/NT AUTHORITY\SYSTEM/BUILTIN\Users (and Authenticated Users on x64) only; **no ALL RESTRICTED APPLICATION PACKAGES / S-1-15-2-2 ACE**. This confirms GitHub Actions artifact upload/download dropped the LPAC ACE.
+
+#### Consumer after restore (both arches)
+- Helper reapplied on downloaded runtime dir; `CONSUMER_ACL_VERIFIED=PASS` (x64/x86).
+- Restored ACLs show `APPLICATION PACKAGE AUTHORITY\ALL RESTRICTED APPLICATION PACKAGES:(I)(RX)` on Phase75CHost.exe, Phase75CIpcHostSmokeTests.exe, libcef.dll. No write/modify/full-control grant to LPAC SID.
+
+### Post-restoration CEF smoke (downloaded runtime, sandbox ON)
+Evidence from run `53094189260` artifacts (`blocker-b-lpac-evidence-x64/x86`):
+
+| Check | x64 | x86 |
+|---|---|---|
+| Producer ACL verified | PASS | PASS |
+| Consumer LPAC present before restore | False (missing) | False (missing) |
+| Consumer ACL restored/verified | PASS | PASS |
+| CEF init evidence (`CEF_INIT_OK`) | True | True |
+| Real child dispatch | PASS (`REAL_CHILD_DISPATCH_RESULT=PASS`) | PASS |
+| Verified child present | True (`CHILD_VERIFIED_PRESENT=True`, `VERIFIED_CHILD_COUNT=1`, `CHILD_PROCESS_COUNT=5`) | True |
+| Recursive browser init / fork storm | 0 / 0 | 0 / 0 |
+| Runtime regression (downloaded runtime) | PASS (workflow step) | PASS |
+| Authenticated IPC smoke (downloaded runtime) | PASS (workflow step) | PASS |
+| Clean shutdown | PASS (`SHUTDOWN_CLEAN=1`) | PASS |
+| Historical warning `Sandbox cannot access executable` | 0 hits | 0 hits |
+| `SBOX_ERROR_CREATE_APPCONTAINER_ACCESS_CHECK` | 0 hits | 0 hits |
+
+Additional sandbox/dispatch evidence: `sandbox_info=present` in runtime diag for smoke modes; real CEF bootstrap child processes launched/exited (child exe = Phase75CIpcHostSmokeTests.exe, early entry/return/lifecycle observed for verified child). `HOST_READY sandbox=1` string was not emitted by these smoke-test modes (warning-scan marker `HOST_READY_SANDBOX1=False`), so this is **not** used as proof; sandbox evidence is based on sandbox_info-present build/config + real bootstrap child dispatch + no AppContainer access-check failure.
+
+### Limits / honesty
+- No direct AppContainer token / LPAC capability / DACL-SACL token inspection of child processes was captured. Sandbox enforcement is evidenced indirectly (sandbox-on build, sandbox_info present, real child-process dispatch through bootstrap, clean shutdown, no SBOX_ERROR_CREATE_APPCONTAINER_ACCESS_CHECK / no "Sandbox cannot access executable").
+- The original Level 3 run where the warning was observed did not reach CEF browser creation because Blocker A rejected bind first; this verification proves the transfer-loss cause and post-restore smoke on downloaded runtime, not a full Level 3 embedded visual run.
+- `phase73e_cef.log` was not present in the collected consumer workspace (`FILE_MISSING=phase73e-cef-*.log` in warning scan); warning scan covered the smoke logs, runtime diag, and child-dispatch diag.
+
+### Blocker B verdict
+**RESOLVED** (for the diagnosed Blocker B symptom/cause: artifact-transfer NTFS ACL loss causing Chromium 156 AppContainer executable access-check failure).
+
+Justification: artifact transfer boundary exercised (x64+x86); producer ACL verified; consumer ACL measured missing before restore and restored after helper; post-restoration real CEF child-process dispatch + runtime regression + authenticated IPC smoke passed on downloaded runtimes (x64+x86); historical warning/SBOX_ERROR_CREATE_APPCONTAINER_ACCESS_CHECK absent; no sandbox weakening / no security-policy broadening. Remaining sandbox-token inspection is an evidence limit, not an observed failure.
+
+### Other blocker status (unchanged)
+- Blocker A: `CODE-FIXED / CI-GREEN / RUNTIME-UNPROVEN`.
+- Blocker C: `ROOT CAUSE ESTABLISHED / HEARTBEAT FIX CI-GREEN / LONG-DURATION RUNTIME-UNPROVEN`.
+- Level 3 visual embedding: **NOT PROVEN**. No Level 3 visual experiment dispatched.
