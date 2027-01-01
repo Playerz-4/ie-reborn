@@ -140,25 +140,87 @@ static bool IsNativeX64Process(HANDLE hProcess) {
   if (!fn || !fn(hProcess, &processMachine, &nativeMachine)) return false;
   return processMachine == IMAGE_FILE_MACHINE_UNKNOWN && nativeMachine == IMAGE_FILE_MACHINE_AMD64;
 }
-static bool IsX64PeFile(const std::wstring& path) {
+static bool GetPeMachine(const std::wstring& path, USHORT* machineOut, std::string* reasonOut) {
+  if (machineOut) *machineOut = 0;
   HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                          FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
+  if (h == INVALID_HANDLE_VALUE) {
+    if (reasonOut) *reasonOut = "pe_open_failed";
+    return false;
+  }
   BYTE dos[0x40] = {};
   DWORD read = 0;
   bool ok = ReadFile(h, dos, sizeof(dos), &read, nullptr) && read >= 0x40;
-  if (!ok || dos[0] != 'M' || dos[1] != 'Z') { CloseHandle(h); return false; }
+  if (!ok || dos[0] != 'M' || dos[1] != 'Z') { CloseHandle(h); if (reasonOut) *reasonOut = "pe_invalid_dos"; return false; }
   const DWORD peOff = (DWORD)(dos[0x3C] | (dos[0x3D] << 8) | (dos[0x3E] << 16) | (dos[0x3F] << 24));
-  if (peOff > 16 * 1024 * 1024) { CloseHandle(h); return false; }
+  if (peOff > 16 * 1024 * 1024) { CloseHandle(h); if (reasonOut) *reasonOut = "pe_offset_invalid"; return false; }
   if (SetFilePointer(h, (LONG)peOff, nullptr, FILE_BEGIN) == INVALID_SET_FILE_POINTER && GetLastError() != NO_ERROR) {
-    CloseHandle(h); return false;
+    CloseHandle(h); if (reasonOut) *reasonOut = "pe_seek_failed"; return false;
   }
   BYTE pe[8] = {};
   ok = ReadFile(h, pe, sizeof(pe), &read, nullptr) && read >= 8;
   CloseHandle(h);
-  if (!ok || pe[0] != 'P' || pe[1] != 'E' || pe[2] != 0 || pe[3] != 0) return false;
+  if (!ok || pe[0] != 'P' || pe[1] != 'E' || pe[2] != 0 || pe[3] != 0) { if (reasonOut) *reasonOut = "pe_signature_invalid"; return false; }
   const USHORT machine = (USHORT)(pe[4] | (pe[5] << 8));
-  return machine == IMAGE_FILE_MACHINE_AMD64;
+  if (machineOut) *machineOut = machine;
+  return true;
+}
+static bool IsX64PeFile(const std::wstring& path) {
+  USHORT machine = 0;
+  return GetPeMachine(path, &machine, nullptr) && machine == IMAGE_FILE_MACHINE_AMD64;
+}
+
+struct ProcessArchInfo {
+  bool known = false;
+  USHORT processMachine = 0; // IMAGE_FILE_MACHINE_UNKNOWN means native process
+  USHORT nativeMachine = 0;
+  std::string name = "unknown";
+};
+static ProcessArchInfo GetProcessArchInfo(HANDLE hProcess) {
+  ProcessArchInfo info;
+  USHORT processMachine = 0, nativeMachine = 0;
+  auto fn = (decltype(&IsWow64Process2))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2");
+  if (fn && fn(hProcess, &processMachine, &nativeMachine)) {
+    info.known = true;
+    info.processMachine = processMachine;
+    info.nativeMachine = nativeMachine;
+    const USHORT effective = (processMachine == IMAGE_FILE_MACHINE_UNKNOWN) ? nativeMachine : processMachine;
+    if (effective == IMAGE_FILE_MACHINE_AMD64) info.name = "x64";
+    else if (effective == IMAGE_FILE_MACHINE_I386) info.name = "x86";
+    else if (effective == IMAGE_FILE_MACHINE_ARM64) info.name = "arm64";
+    else info.name = "machine_" + std::to_string((unsigned)effective);
+    return info;
+  }
+  // Fallback: limited; do not guess cross-bitness content processes.
+  BOOL wow64 = FALSE;
+  if (IsWow64Process(hProcess, &wow64)) {
+    info.known = true;
+    info.processMachine = wow64 ? IMAGE_FILE_MACHINE_I386 : IMAGE_FILE_MACHINE_UNKNOWN;
+    info.nativeMachine = IMAGE_FILE_MACHINE_UNKNOWN;
+    info.name = wow64 ? "x86" : "native";
+  }
+  return info;
+}
+static std::wstring ExpectedGenuineIePathForProcessMachine(USHORT effectiveMachine, bool* supportedOut) {
+  if (supportedOut) *supportedOut = false;
+  wchar_t winDir[MAX_PATH] = {};
+  if (!GetSystemWindowsDirectoryW(winDir, MAX_PATH) || winDir[1] != L':') return {};
+  const std::wstring drive(1, winDir[0]);
+  if (effectiveMachine == IMAGE_FILE_MACHINE_AMD64) {
+    if (supportedOut) *supportedOut = true;
+    return drive + L":\\Program Files\\Internet Explorer\\iexplore.exe";
+  }
+  if (effectiveMachine == IMAGE_FILE_MACHINE_I386) {
+    // On x64 Windows, genuine x86 IE lives under Program Files (x86).
+    // On x86 Windows, genuine x86 IE lives under Program Files.
+    USHORT pm = 0, nm = 0;
+    auto fn = (decltype(&IsWow64Process2))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2");
+    const bool hostX64 = fn && fn(GetCurrentProcess(), &pm, &nm) && nm == IMAGE_FILE_MACHINE_AMD64;
+    if (supportedOut) *supportedOut = true;
+    return drive + (hostX64 ? L":\\Program Files (x86)\\Internet Explorer\\iexplore.exe"
+                            : L":\\Program Files\\Internet Explorer\\iexplore.exe");
+  }
+  return {};
 }
 static bool VerifyMicrosoftAuthenticode(const std::wstring& path, std::wstring* signer, std::string* reason) {
   WINTRUST_FILE_INFO fileInfo{};
@@ -239,6 +301,107 @@ static std::wstring Sha256FileHex(const std::wstring& path) {
   BCryptCloseAlgorithmProvider(alg, 0);
   return out;
 }
+struct IeContentProcessVerification {
+  bool ok = false;
+  std::string reason;
+  std::wstring canonicalPath;
+  std::wstring signer;
+  std::wstring sha256;
+  std::string arch = "unknown";
+  DWORD actualPid = 0;
+};
+
+// Architecture-aware verifier for a genuine IE LCIE content process.
+// Accepts genuine Microsoft-signed iexplore.exe for the process's actual architecture
+// (x64 or x86/WOW64 on supported Windows installs). Does NOT replace frame verification.
+static IeContentProcessVerification VerifyGenuineIeContentProcess(HWND contentHwnd, DWORD expectedPid,
+                                                                  HWND frameHwnd, DWORD framePid) {
+  IeContentProcessVerification r;
+  auto reject = [&](const std::string& reason) { r.reason = reason; return r; };
+  if (!contentHwnd || !IsWindow(contentHwnd)) return reject("CONTENT_HWND_INVALID");
+  if (expectedPid == 0) return reject("CONTENT_PID_MISSING");
+
+  DWORD ownerPid = 0;
+  if (!GetWindowThreadProcessId(contentHwnd, &ownerPid) || ownerPid == 0) return reject("CONTENT_HWND_OWNER_PID_UNAVAILABLE");
+  r.actualPid = ownerPid;
+  if (ownerPid != expectedPid) return reject("CONTENT_HWND_OWNER_PID_MISMATCH");
+
+  // Frame/content relationship (when frame evidence is provided).
+  if (frameHwnd || framePid != 0) {
+    if (!frameHwnd || !IsWindow(frameHwnd)) return reject("FRAME_HWND_INVALID");
+    DWORD actualFramePid = 0;
+    if (!GetWindowThreadProcessId(frameHwnd, &actualFramePid) || actualFramePid == 0) return reject("FRAME_PID_UNAVAILABLE");
+    if (framePid != 0 && actualFramePid != framePid) return reject("FRAME_PID_MISMATCH");
+    HWND contentRoot = GetAncestor(contentHwnd, GA_ROOT);
+    HWND frameRoot = GetAncestor(frameHwnd, GA_ROOT);
+    if (!contentRoot || !frameRoot) return reject("FRAME_CONTENT_ROOT_UNAVAILABLE");
+    if (contentRoot != frameRoot) return reject("CONTENT_HWND_NOT_IN_FRAME_HIERARCHY");
+    if (contentHwnd != frameRoot && !IsChild(frameRoot, contentHwnd)) return reject("CONTENT_HWND_NOT_IN_FRAME_HIERARCHY");
+  }
+
+  HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ownerPid);
+  if (!hp) return reject("CONTENT_PROCESS_OPEN_FAILED");
+
+  wchar_t procBuf[MAX_PATH * 2] = {};
+  DWORD sz = (DWORD)std::size(procBuf);
+  const bool hasPath = QueryFullProcessImageNameW(hp, 0, procBuf, &sz) != 0;
+  const ProcessArchInfo arch = GetProcessArchInfo(hp);
+  if (!hasPath) { CloseHandle(hp); return reject("CONTENT_PROCESS_PATH_UNAVAILABLE"); }
+  if (!arch.known) { CloseHandle(hp); return reject("CONTENT_PROCESS_ARCH_DETECTION_FAILED"); }
+
+  const std::wstring rawPath(procBuf, sz);
+  const std::wstring canonicalProc = CanonicalFilePath(rawPath);
+  if (canonicalProc.empty()) { CloseHandle(hp); return reject("CONTENT_PROCESS_PATH_UNAVAILABLE"); }
+  r.canonicalPath = canonicalProc;
+  r.arch = arch.name;
+
+  const USHORT effectiveMachine = (arch.processMachine == IMAGE_FILE_MACHINE_UNKNOWN) ? arch.nativeMachine : arch.processMachine;
+  bool supported = false;
+  const std::wstring expected = ExpectedGenuineIePathForProcessMachine(effectiveMachine, &supported);
+  if (!supported || expected.empty()) { CloseHandle(hp); return reject("CONTENT_PROCESS_ARCH_UNSUPPORTED"); }
+  const std::wstring canonicalExpected = CanonicalFilePath(expected);
+  if (canonicalExpected.empty()) { CloseHandle(hp); return reject("CONTENT_PROCESS_UNTRUSTED_PATH"); }
+  if (_wcsicmp(canonicalProc.c_str(), canonicalExpected.c_str()) != 0) {
+    CloseHandle(hp);
+    return reject("CONTENT_PROCESS_UNTRUSTED_PATH:" + WideToUtf8(canonicalProc));
+  }
+
+  std::string peReason;
+  USHORT peMachine = 0;
+  if (!GetPeMachine(canonicalProc, &peMachine, &peReason)) {
+    CloseHandle(hp);
+    return reject("CONTENT_PROCESS_PE_INVALID:" + peReason);
+  }
+  if (peMachine != effectiveMachine) {
+    CloseHandle(hp);
+    return reject("CONTENT_PROCESS_PE_ARCH_MISMATCH");
+  }
+
+  std::string authReason;
+  if (!VerifyMicrosoftAuthenticode(canonicalProc, &r.signer, &authReason)) {
+    CloseHandle(hp);
+    return reject("CONTENT_PROCESS_SIGNATURE_INVALID:" + authReason);
+  }
+  r.sha256 = Sha256FileHex(canonicalProc);
+
+  // TOCTOU / liveness recheck: process must still be alive and HWND must still map to same PID.
+  DWORD exitCode = STILL_ACTIVE;
+  if (!GetExitCodeProcess(hp, &exitCode) || exitCode != STILL_ACTIVE) {
+    CloseHandle(hp);
+    return reject("CONTENT_PROCESS_EXITED");
+  }
+  DWORD ownerPid2 = 0;
+  if (!GetWindowThreadProcessId(contentHwnd, &ownerPid2) || ownerPid2 != ownerPid) {
+    CloseHandle(hp);
+    return reject("CONTENT_HWND_OWNER_PID_MISMATCH");
+  }
+  CloseHandle(hp);
+
+  r.ok = true;
+  r.reason = "ok";
+  return r;
+}
+
 static bool VerifyGenuineIeTarget(HWND hwnd, DWORD pid, const std::wstring& exeFromCom,
                                   std::wstring* signerOut, std::wstring* sha256Out,
                                   std::string* reasonOut) {
@@ -601,16 +764,27 @@ class Sink : public IDispatch {
       // LCIE: content HWND may be owned by a different iexplore.exe process than the frame.
       // Verify content process identity when it differs from the verified frame process.
       if (ownerPid && ownerPid != it->second.pid) {
-        std::wstring cpath = GetProcessImagePath(ownerPid);
-        std::wstring signer;
-        std::wstring sha256;
-        std::string creason;
-        if (VerifyGenuineIeTarget(it->second.contentHwnd, ownerPid, cpath, &signer, &sha256, &creason)) {
-          Log("identity", "GENUINE_IE_CONTENT_PROCESS_VERIFIED", "frame_pid=" + std::to_string(framePid) + " content_pid=" + std::to_string(ownerPid) + " exe=\"" + WideToUtf8(cpath) + "\" signer=\"" + WideToUtf8(signer) + "\"");
+        const auto vr = VerifyGenuineIeContentProcess(it->second.contentHwnd, ownerPid, hwnd, it->second.pid);
+        if (vr.ok) {
+          Log("identity", "GENUINE_IE_CONTENT_PROCESS_VERIFIED",
+              "frame_hwnd=" + std::to_string((unsigned long long)(uintptr_t)hwnd) +
+              " frame_pid=" + std::to_string(framePid) +
+              " content_hwnd=" + std::to_string((unsigned long long)(uintptr_t)it->second.contentHwnd) +
+              " content_pid=" + std::to_string(vr.actualPid) +
+              " content_arch=" + vr.arch +
+              " exe=\"" + WideToUtf8(vr.canonicalPath) + "\" signer=\"" + WideToUtf8(vr.signer) + "\"");
         } else {
-          Log("identity", "CONTENT_PROCESS_NOT_VERIFIED", "frame_pid=" + std::to_string(framePid) + " content_pid=" + std::to_string(ownerPid) + " reason=" + creason);
+          Log("identity", "CONTENT_PROCESS_NOT_VERIFIED",
+              "frame_hwnd=" + std::to_string((unsigned long long)(uintptr_t)hwnd) +
+              " frame_pid=" + std::to_string(framePid) +
+              " content_hwnd=" + std::to_string((unsigned long long)(uintptr_t)it->second.contentHwnd) +
+              " content_pid=" + std::to_string(ownerPid) +
+              " reason=" + vr.reason);
           contentHwnd = 0; contentPid = 0; // do not bind unverified content process
         }
+      } else if (ownerPid && ownerPid == it->second.pid) {
+        // Same-PID case: frame already verified; still record explicit content association.
+        Log("identity", "CONTENT_PROCESS_SAME_AS_FRAME", "frame_pid=" + std::to_string(framePid) + " content_pid=" + std::to_string(ownerPid) + " content_hwnd=" + std::to_string((unsigned long long)(uintptr_t)it->second.contentHwnd));
       }
     }
     g_ipc.Enqueue(BrowserInstanceIdFromHwnd(hwnd ? hwnd : (HWND)(uintptr_t)pid), seq, WideToUtf8(event), WideToUtf8(url), contentHwnd, contentPid, framePid, (uint64_t)(uintptr_t)hwnd);
@@ -779,6 +953,8 @@ done:
   CoUninitialize();
   return 0;
 }
+
+
 
 
 

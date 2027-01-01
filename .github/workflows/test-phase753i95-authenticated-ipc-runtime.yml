@@ -45,6 +45,7 @@ jobs:
           ./build/p75-x64/Release/Phase75IpcNavigationTests.exe
           ./build/p75-x64/Release/Phase75ExternalAgentIpcTests.exe
           ./build/p75-x64/Release/Phase75ExternalAgentIpcRegressionTests.exe
+          ./build/i95-x64/Release/Phase753I95IeContentProcessVerificationTests.exe
       - name: Run unit tests (x86)
         shell: pwsh
         run: |
@@ -53,6 +54,7 @@ jobs:
           ./build/p75-x86/Release/Phase75IpcNavigationTests.exe
           ./build/p75-x86/Release/Phase75ExternalAgentIpcTests.exe
           ./build/p75-x86/Release/Phase75ExternalAgentIpcRegressionTests.exe
+          ./build/i95-x86/Release/Phase753I95IeContentProcessVerificationTests.exe
       - name: Hash artifacts
         shell: pwsh
         run: |
@@ -255,4 +257,5 @@ jobs:
         with:
           name: phase753i95-runtime
           path: artifact
+
 

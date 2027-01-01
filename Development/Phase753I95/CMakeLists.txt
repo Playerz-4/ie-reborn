@@ -38,6 +38,11 @@ target_link_libraries(Phase753I95ExternalAgentIpcTests PRIVATE Phase753I95IpcCor
 add_executable(Phase753I95ExternalAgentIpcRegressionTests ../Phase75/tests/external_agent_ipc_regression_tests.cpp)
 target_link_libraries(Phase753I95ExternalAgentIpcRegressionTests PRIVATE Phase753I95IpcCore)
 
-message(STATUS "Phase753I95 targets: RebornIeIpcHostSmoke, Phase753I95ExternalAgentIpcTests")
+add_executable(Phase753I95IeContentProcessVerificationTests src/ie_content_process_verification_tests.cpp)
+target_include_directories(Phase753I95IeContentProcessVerificationTests PRIVATE ${P75} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(Phase753I95IeContentProcessVerificationTests PRIVATE user32)
+
+message(STATUS "Phase753I95 targets: RebornIeIpcHostSmoke, Phase753I95ExternalAgentIpcTests, Phase753I95IeContentProcessVerificationTests")
+
 
 
