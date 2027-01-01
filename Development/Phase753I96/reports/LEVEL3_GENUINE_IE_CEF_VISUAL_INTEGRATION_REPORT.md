@@ -583,3 +583,49 @@ Evidence limit: I95 agent binary was not rebuilt by these CI workflows (Level 3 
 
 ### Next step (requires fresh explicit authorization)
 Fixing the harness bug is not a Level 3 proof. A new controlled run requires a fresh explicit `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT` authorization after reviewing this report.
+
+---
+
+## 21. Authorized Level 3 controlled runtime experiment (2027-01-01) — FAIL / NOT PROVEN
+
+### Authorization
+- User provided fresh explicit authorization: `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT`.
+- Single controlled run dispatched: **53121655497** (head `818d578`, workflow `Test Phase 7.5.3I.9.6 Level 3 - genuine IE + CEF visual integration (manual, gated)`, ref `phase75-ie-integration`).
+- URL: https://github.com/Playerz-4/ie-reborn/actions/runs/53121655497
+- Workflow result: build SUCCESS, experiment job SUCCESS (script completed) — **workflow success is not Level 3 PASS**.
+
+### Direct artifact evidence (`level3-genuine-ie-cef-visual-evidence`)
+- Host: `HOST_READY ... sandbox=1 ipc=1 embedded=1` (pid 7560). `SESSION_OPENED` for agent pid 5888, session `5876043148623606636`.
+- Agent: genuine IE frame discovered/verified: HWND `131502` (0x201AE, `IEFrame`), PID `4484`, exe `C:\Program Files\Internet Explorer\iexplore.exe`, x64, Microsoft Authenticode, `checks=canonical_path,native_x64,pe_x64,authenticode_microsoft,hwnd_pid`.
+- Window hierarchy: `IE_WINDOW_HIERARCHY ie_hwnd=131502 ie_pid=4484 content_hwnd=131804 reason=selected=Shell DocObject View(parent of Internet Explorer_Server)`.
+- LCIE observation (real): content HWND `0x202DC` (`Shell DocObject View`) owner PID `6916` (`Internet Explorer_Server` child same PID) is a different process than frame PID 4484. Content process image: `C:\Program Files (x86)\Internet Explorer\iexplore.exe` (x86 LCIE content process).
+- Binding decision: agent logged `CONTENT_PROCESS_NOT_VERIFIED frame_pid=4484 content_pid=6916 reason=process_image_mismatch:C:\Program Files (x86)\Internet Explorer\iexplore.exe` for BeforeNavigate2/NavigateComplete2/DocumentComplete. **No `BrowserInstanceBind` sent** (`bind_sent=False`).
+- Host: received `REQUEST_VALIDATION` for `http://127.0.0.1:31337/phase753-level2/l3-visual-20261230` (external_browser_id=131502, ticket=1, url_valid=1, session_ownership=verified, duplicate=0). No `BROWSER_BINDING*`, no `NAVIGATION_DISPATCH*`, no `EMBEDDED_BROWSER_WINDOW*`, no `CEF_DISPATCH`, no `OnLoadEnd`.
+- Loopback: served `GET /phase753-level2/l3-visual-20261230` status 200 (request_count=1). This confirms IE navigated in its own engine; CEF did not render.
+- Screenshots/window dumps: present (normal/maximized/restored + windows-before-resize/maximized). Window dumps show IE frame/content hierarchy with `Shell DocObject View`/`Internet Explorer_Server` (pid 6916) inside IEFrame (pid 4484); no CEF child window evidence.
+- Summary verdict from harness: `OVERALL=LEVEL 3 FAIL` (genuine_ie=PASS, lcie_binding=FAIL, cef_creation=INCONCLUSIVE, visual_embedding=INCONCLUSIVE, navigation=FAIL, sandbox=PASS, ipc=PASS).
+
+### Root cause (new runtime blocker, honest)
+Agent reuses `VerifyGenuineIeTarget()` for LCIE content-process verification. That function requires canonical x64 IE path (`Program Files\Internet Explorer\iexplore.exe`) and x64 PE/Auth checks; it rejects genuine LCIE x86 content process `C:\Program Files (x86)\Internet Explorer\iexplore.exe` as `process_image_mismatch`. This prevents binding in real LCIE mode.
+
+This is a **real runtime-discovered blocker** (not a PASS). It is stricter than needed for genuine signed x86 LCIE content processes.
+
+### Verdict
+**LEVEL 3 FAIL / NOT PROVEN.**
+- Genuine IE: PASS (frame verified).
+- LCIE content association/binding: FAIL (genuine x86 LCIE content process rejected by agent verifier; no bind sent).
+- CEF creation/embedding: NOT PROVEN.
+- Visual embedding: NOT PROVEN.
+- Navigation via CEF: NOT PROVEN (IE served page in its own engine; no CEF dispatch).
+- Interaction/focus/resize: NOT PROVEN.
+- Sandbox: PASS (startup evidence).
+- IPC: PASS.
+
+### Blocker status
+- Blocker A (LCIE PID mismatch): CODE-FIXED for PID mismatch transport/host validation, but **runtime still blocked** by agent-side x64-only content-process verifier rejecting genuine x86 LCIE `iexplore.exe`.
+- Blocker B: RESOLVED.
+- Blocker C: RESOLVED.
+- Level 3 visual embedding: **NOT PROVEN**.
+
+### Required next fix (no runtime run dispatched)
+Adjust agent content-process verification to accept genuine Microsoft-signed `iexplore.exe` content processes in both canonical IE locations/architectures as appropriate for LCIE (x86 content under x64 frame), while preserving Authenticode/Microsoft signer/path legitimacy/identity checks. Then rerun CI; Level 3 runtime rerun requires fresh explicit authorization.
