@@ -691,3 +691,81 @@ Adjust agent content-process verification to accept genuine Microsoft-signed `ie
 **LCIE VERIFICATION FIXED — RUNTIME UNPROVEN**
 
 Blockers: A = code-fixed for mixed-arch LCIE verification, CI-green, runtime-unproven; B = RESOLVED; C = RESOLVED. Level 3 visual embedding remains NOT PROVEN.
+
+---
+
+## 23. Controlled Level 3 genuine IE + CEF visual runtime experiment (2027-01-01) — NOT PROVEN (major progress)
+
+### Authorization / run
+- Fresh explicit authorization supplied in current task: `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT` (single controlled run only; no previous authorization reused).
+- Workflow: `Test Phase 7.5.3I.9.6 Level 3 - genuine IE + CEF visual integration (manual, gated)` (`.github/workflows/test-phase753i96-level3-genuine-ie-cef-visual.yml`).
+- Run: **53130470671** — https://github.com/Playerz-4/ie-reborn/actions/runs/53130470671
+- Head/branch: `9e3d9a296988ced96447cadcf9cd14c35e6c72bd` / `phase75-ie-integration`.
+- Workflow conclusion: SUCCESS (build + experiment jobs). Workflow success is not Level 3 PASS.
+
+### Preflight (confirmed before dispatch)
+- `VerifyGenuineIeTarget()` strict frame verifier present/unchanged; `VerifyGenuineIeContentProcess()` present.
+- `IsWow64Process2` used; unknown/unsupported arch rejected; canonical arch-specific IE paths enforced; PE machine must match effective process arch; Microsoft Authenticode mandatory.
+- HWND owner PID, frame/content hierarchy, process liveness/HWND ownership revalidation present.
+- Host `EmbeddedWindowBinding` independent validation present (HWND/PID/process name/frame hierarchy/TOCTOU). No host Authenticode claim.
+- CEF sandbox enabled (`sandbox=1`), authenticated named-pipe IPC enabled, LPAC ACL helper applied (`apply_lpac_acl=ok`), heartbeat code unchanged.
+
+### Genuine frame / LCIE content process evidence (agent-run.log)
+- Genuine IE frame: HWND `66194` (0x10292), PID `2476`, exe `C:\Program Files\Internet Explorer\iexplore.exe`, arch x64, signer `Microsoft Corporation`, `GENUINE_IE_VERIFIED ... checks=canonical_path,native_x64,pe_x64,authenticode_microsoft,hwnd_pid`.
+- Content HWND selected: `66304` (0x10300) reason `selected=Shell DocObject View(parent of Internet Explorer_Server)`.
+- LCIE content process (verified by new mixed-arch verifier): `frame_hwnd=66194 frame_pid=2476 content_hwnd=66304 content_pid=2288 content_arch=x86 exe="C:\Program Files (x86)\Internet Explorer\iexplore.exe" signer="Microsoft Corporation"` (`GENUINE_IE_CONTENT_PROCESS_VERIFIED`). Same verification repeated on NavigateComplete2/DocumentComplete/OnQuit.
+- This is the exact failing case from run 53121655497 (x64 frame + x86 LCIE content process) and is now accepted.
+
+### IPC / binding / CEF evidence (host.log)
+- `HOST_READY ... sandbox=1 ipc=1 embedded=1` (pid 5176).
+- `SESSION_OPENED ... session_id=3492207939143957065 client_pid=2872 ... RebornIeIntegrationAgentI95.exe`.
+- Agent sent `BrowserInstanceBind browser=66194 content_hwnd=66304 content_pid=2288 frame_pid=2476 frame_hwnd=66194` then `NavigationRequest ... ticket=1 url=http://127.0.0.1:31337/phase753-level2/l3-visual-20261230`.
+- Host: `BROWSER_BINDING ... content_hwnd=66304 ie_pid=2288 frame_pid=2476 frame_hwnd=66194 validated=1 lcie_association=frame_validated`.
+- Host: `REQUEST_VALIDATION ... url_valid=1 session_ownership=verified duplicate=0` -> `EMBEDDED_BROWSER_WINDOW_PENDING ... expected_parent=66304` -> `BROWSER_MAPPING ... created_new=1` -> `TICKET_OWNERSHIP_COMMIT` -> `NAVIGATION_ACCEPTED`.
+- CEF: `OnAfterCreated manager_instance_id=1 cef_browser_id=1`; `CEF_DISPATCH ... path=queued_after_async_create`; `OnBeforeBrowse`/`OnLoadStart`/`OnLoadEnd`/`OnTitleChange` for the controlled URL.
+- CEF load proof: `OnTitleChange ... title=IE Reborn Level 3 Visual Test`; `OnLoadEnd ... url=http://127.0.0.1:31337/phase753-level2/l3-visual-20261230 http_status=200`; `OnLoadingStateChange ... is_loading=0`.
+- CEF closed: `OnBeforeClose ... cef_browser_id=1` during cleanup.
+
+### HWND / embedding / resize evidence (window dumps)
+- Before resize: `Shell DocObject View` HWND `0x10300` (66304, PID 2288) visible, client 784x514, child of IE frame hierarchy. Inside it: `Chrome_WidgetWin_1` HWND `0x40350` (PID 5176, CEF host process) visible 784x514, child of 0x10300; `Chrome_RenderWidgetHostHWND` HWND `0x10354` (PID 5176) visible 784x514, child of Chrome widget. `Internet Explorer_Server` HWND `0x50334` (PID 2288) also visible in same Shell DocObject View.
+- Maximized: same CEF child chain resized to client 1024x650 (`Shell DocObject View`, `Chrome_WidgetWin_1`, `Chrome_RenderWidgetHostHWND` all 1024x650). This is objective parent-child/resize evidence for the embedded CEF window.
+- No visible top-level CEF browser window used for content; top-level `Chrome_WidgetWin_0` windows observed were invisible/0x0.
+
+### Navigation / endpoint evidence
+- Loopback served 200 for `http://127.0.0.1:31337/phase753-level2/l3-visual-20261230` (two requests logged; second consistent with normal browser fetch/follow-up within controlled origin).
+- CEF OnLoadEnd http_status=200 and title prove Chromium loaded the controlled page (not merely HTTP served).
+
+### Visual / interaction / focus / shutdown evidence
+- Screenshots captured: `screenshot-normal.png`, `screenshot-maximized.png`, `screenshot-restored.png` (artifacts present). I cannot visually inspect image contents in this environment; screenshots must be treated as artifact evidence requiring human review for "visibly renders inside IE content area".
+- Mouse interaction: no automated click/input result captured. NOT PROVEN.
+- Keyboard interaction/focus: no automated keyboard/focus transition evidence captured. NOT PROVEN.
+- Resize: objective HWND geometry resize evidence present (CEF child chain 784x514 -> 1024x650 on maximize). Restore screenshot exists but no separate restored window dump.
+- Shutdown: CEF `OnBeforeClose` observed; timeline shows `cleanup_done shutdown_clean=False` (harness cleanup ended with forced-kill/unclean flag). Shutdown not fully clean.
+
+### Verdict (strict)
+**LEVEL 3 NOT PROVEN** (major integration progress; not PASS).
+
+- Genuine IE frame: PASS.
+- LCIE content (genuine x86, mixed arch): PASS.
+- Architecture detection: PASS.
+- HWND hierarchy / binding validation: PASS.
+- Authenticated BrowserInstanceBind accepted: PASS.
+- CEF creation (embedded): PASS.
+- CEF navigation/load to controlled page (Chromium): PASS.
+- Visible rendering inside IE content area: **NOT PROVEN** (CEF child HWND in bound content HWND + CEF 200/title evidence strong; screenshot visual confirmation not machine-verified here).
+- Trident exclusion: **STRONG but not formally screenshot-proven** (CEF child HWND loaded URL/title 200; IE_Server also present in same container).
+- Mouse interaction: **NOT PROVEN**.
+- Keyboard interaction/focus: **NOT PROVEN**.
+- Resize: **PARTIAL PASS / evidence present** (CEF child resized with content area on maximize; restore not dump-proven).
+- Sandbox: PASS.
+- IPC: PASS.
+- Shutdown: **NOT CLEANLY PROVEN** (`OnBeforeClose` seen; harness reported shutdown_clean=False).
+
+### Why not PASS
+PASS requires all critical Level 3 requirements to have objective evidence. Missing/not fully objective: visual screenshot confirmation reviewed as showing Chromium page inside IE content area, mouse interaction, keyboard/focus, and clean shutdown. Also IE_Server remained visible in the same Shell DocObject View alongside the CEF child; z-order/visual dominance is not proven by dumps alone.
+
+### Blocker status after run
+- Mixed-arch LCIE content verification (old blocker from 53121655497): **RESOLVED in runtime evidence** (genuine x86 LCIE content process accepted, bind sent/accepted).
+- Blocker B: RESOLVED.
+- Blocker C: RESOLVED.
+- Level 3: **NOT PROVEN** (not FAIL on integration path; remaining evidence gaps are visual/interaction/focus/clean-shutdown proof).
