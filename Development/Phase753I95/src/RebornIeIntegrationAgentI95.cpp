@@ -601,9 +601,12 @@ class Sink : public IDispatch {
       // LCIE: content HWND may be owned by a different iexplore.exe process than the frame.
       // Verify content process identity when it differs from the verified frame process.
       if (ownerPid && ownerPid != it->second.pid) {
-        std::wstring cpath; std::wstring carch; std::string creason;
-        if (GetProcessImagePath(ownerPid, cpath) && VerifyGenuineIeProcess(ownerPid, cpath, &carch, &creason)) {
-          Log("identity", "GENUINE_IE_CONTENT_PROCESS_VERIFIED", "frame_pid=" + std::to_string(framePid) + " content_pid=" + std::to_string(ownerPid) + " arch=" + WideToUtf8(carch) + " exe=\"" + WideToUtf8(cpath) + "\"");
+        std::wstring cpath = GetProcessImagePath(ownerPid);
+        std::wstring signer;
+        std::wstring sha256;
+        std::string creason;
+        if (VerifyGenuineIeTarget(it->second.contentHwnd, ownerPid, cpath, &signer, &sha256, &creason)) {
+          Log("identity", "GENUINE_IE_CONTENT_PROCESS_VERIFIED", "frame_pid=" + std::to_string(framePid) + " content_pid=" + std::to_string(ownerPid) + " exe=\"" + WideToUtf8(cpath) + "\" signer=\"" + WideToUtf8(signer) + "\"");
         } else {
           Log("identity", "CONTENT_PROCESS_NOT_VERIFIED", "frame_pid=" + std::to_string(framePid) + " content_pid=" + std::to_string(ownerPid) + " reason=" + creason);
           contentHwnd = 0; contentPid = 0; // do not bind unverified content process
