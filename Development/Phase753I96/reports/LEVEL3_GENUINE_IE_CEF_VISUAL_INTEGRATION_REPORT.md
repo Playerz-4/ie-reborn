@@ -1031,3 +1031,61 @@ Proven: genuine x64 IE + genuine x86 LCIE verification, authenticated bind, CEF 
 Not proven: human-reviewed visible Chromium screenshot content (required), mouse interaction, keyboard/focus, IE graceful shutdown (and therefore overall clean shutdown).
 
 No I9.7/I9.8. No Phase 7.6 until genuine Level 3 PASS.
+
+---
+
+## 30. B1-B4 gap closure (non-runtime engineering/evidence validation, 2027-01-01)
+
+### Baseline / scope
+- Starting HEAD: `176d8b0` (Section 29, run 53161234962, runtime commit `5c7dc38`, verdict `LEVEL 3 NOT PROVEN`).
+- This pass: **NO** Level 3 runtime workflow dispatch. **NO** genuine IE + Integration Agent + embedded CEF host launched together. No runtime authorization requested/reused.
+- Successful integration evidence from 53161234962 preserved (not downgraded): genuine x64 IE frame, genuine x86 LCIE, authenticated bind/provenance/session ownership, CEF embedded in bound HWND, CEF topmost over IE_Server, HTTP 200 navigation, Chromium 156 UA ready callback with correct marker, normal/maximized/restored bounds, sandbox+authenticated IPC stable, host/agent graceful shutdown, CEF OnBeforeClose.
+
+### B1 — Visual screenshot verification (existing artifact inspection)
+- Artifact inspected: `level3-genuine-ie-cef-visual-evidence` from run 53161234962 (screenshots normal/maximized/restored, `visual_proof.json`, window dumps, host/agent/endpoint logs).
+- Window dumps confirm CEF render widget (`Chrome_RenderWidgetHostHWND` 0x20302 pid 5812) is child of `Chrome_WidgetWin_1` (0x400C2) child of `Shell DocObject View` (0x202A0 pid 1868), visible, bounds matching content area in all states; IE_Server sibling visible but below CEF in EnumChildWindows order.
+- Pixel sampling inside exact CEF content rects (read-only local analysis of downloaded screenshots):
+  - normal (44,114,828,628, 784x514): samples=25284 blue=395 green=212 white=17519 light=3004
+  - maximized (0,78,1024,728, 1024x650): samples=41728 blue=411 green=213 white=22674 light=13567
+  - restored (44,114,828,628, 784x514): samples=25284 blue=395 green=212 white=17519 light=3004
+- Matches controlled page palette (white card, light bg, blue border, green marker). Chromium page-side ready callback also confirms live Chromium page (`Chrome/156.0.0.0`, marker `IE-REBORN-LEVEL3 VISUAL OK id=l3-visual-20261230`).
+- **B1 verdict: NOT PROVEN.** Machine evidence is strong/consistent, but no independent human review of rendered screenshot text/content was performed; palette/z-order/JS callback do not by themselves satisfy "actual visible Chromium-painted content" human-review requirement.
+
+### B2 — Mouse HWND detection regression
+- Root cause (confirmed): harness regex expected `class=...Chrome_RenderWidgetHostHWND...hwnd=...` but actual dumps emit `hwnd=... class="Chrome_RenderWidgetHostHWND"`. Result was `interaction_cef_hwnd=0x0`.
+- Fix: added `Development/Phase753I96/scripts/Find-CefRenderWidgetHwnd.ps1` (field-order independent; selects render widget under verified `Chrome_WidgetWin_1` parent; de-dupes; rejects missing/ambiguous/malformed/zero/no-host cases; does not select IE_Server). Harness uses helper.
+- Regression tests: `Development/Phase753I96/scripts/Test-FindCefRenderWidgetHwnd.ps1` + fixture `Development/Phase753I96/tests/fixtures/windows-53161234962-before-resize.txt` (actual dump). Cases: actual dump, reordered fields, lower-case hex, missing HWND, ambiguous candidates, trident-only, malformed hex, duplicate same HWND. **PASS locally.**
+
+### B3 — Keyboard/focus instrumentation
+- Existing controlled page/endpoint already extended in `5c7dc38` to emit/report page-side `ready/focus/keydown/input/click/window_focus` callbacks (machine-readable endpoint log). Harness records checks and distinguishes attempted dispatch from page-side receipt.
+- Added `Development/Phase753I96/scripts/Test-Level3EventEvidence.ps1` for event correlation/parsing (ready/focus/keydown/input/click/marker/value present; missing click/keydown fails interaction/focus evidence). **PASS locally.**
+- Runtime keyboard/focus behavior remains pending (no runtime experiment). No global keyboard hooks added.
+
+### B4 — Genuine IE graceful shutdown investigation
+- Observed: `host_graceful=True`, `agent_exited=True`, `agent_shutdown_observed=True`, `host_onbeforeclose_seen_final=True`, but `ie_graceful=False`, `shutdown_clean=False` (IE force-killed after 5s).
+- Likely root cause (evidence-based): harness cleanup closed IE first (`CloseMainWindow`, wait 5s, force-kill) and only then signaled shutdown event for host/agent. Agent still held DWebBrowserEvents2 connection point / COM references during IE close window, which can keep IE frame alive.
+- Fix (not runtime-proven): reorder cleanup to signal shutdown event first, wait for agent to detach/exit, wait for host exit, then request IE close and wait; force-kill remains classified as not clean.
+- IE graceful exit still requires runtime proof.
+
+### Files changed
+- `.github/workflows/test-phase753i96-harness-validation.yml` (adds HWND parser + event evidence tests)
+- `Development/Phase753I96/scripts/Run-Level3VisualExperiment.ps1` (use HWND helper; cleanup order for B4; visual_proof width/height fix)
+- `Development/Phase753I96/scripts/Find-CefRenderWidgetHwnd.ps1` (new)
+- `Development/Phase753I96/scripts/Test-FindCefRenderWidgetHwnd.ps1` (new)
+- `Development/Phase753I96/scripts/Test-Level3EventEvidence.ps1` (new)
+- `Development/Phase753I96/tests/fixtures/windows-53161234962-before-resize.txt` (new)
+- `Development/Phase753I96/reports/LEVEL3_GENUINE_IE_CEF_VISUAL_INTEGRATION_REPORT.md`
+
+### CI / tests
+- Local PowerShell parse: PASS (7 scripts, 0 errors).
+- Local HWND parser regression: PASS.
+- Local event evidence correlation: PASS.
+- GitHub-hosted CI: see workflow run recorded in final handoff (harness validation workflow triggered by push; no Level 3 runtime workflow dispatched).
+
+### Security / constraints
+- No DLL injection/BHO/ActiveX/unprotected IPC/`--no-sandbox`/policy weakening/registry changes/fake IE/standalone CEF substitution. Authenticode/LPAC/IPC auth/heartbeat/IE verification unchanged. `IE-Reborn/Original/` untouched.
+
+### Final engineering verdict
+**READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B2 fixed+tested, B3 instrumentation/tests added, B1 existing screenshots inspected with findings recorded, B4 likely root cause addressed in harness order; runtime proof still required).
+
+Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.

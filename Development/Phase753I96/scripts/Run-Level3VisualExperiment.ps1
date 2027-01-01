@@ -283,11 +283,23 @@ public static class W32Input {
 
   $dumpPath = Join-Path $ArtifactDir 'windows-before-resize.txt'
   $cefHwnd = 0
+  $cefHwndInfo = $null
   if (Test-Path $dumpPath) {
-    $m = Select-String -Path $dumpPath -Pattern 'hwnd=0x([0-9A-Fa-f]+).*?class="Chrome_RenderWidgetHostHWND"' | Select-Object -First 1
-    if ($m) { $cefHwnd = [Convert]::ToInt64($m.Matches[0].Groups[1].Value, 16) }
+    $finder = Join-Path $PSScriptRoot 'Find-CefRenderWidgetHwnd.ps1'
+    if (Test-Path $finder) {
+      try {
+        $cefHwndInfo = & $finder -DumpPath $dumpPath | ConvertFrom-Json
+        $cefHwnd = [int64]$cefHwndInfo.hwnd
+        Log "interaction_cef_hwnd=$($cefHwndInfo.hwndHex) class=$($cefHwndInfo.class) pid=$($cefHwndInfo.pid) host=$($cefHwndInfo.hostHwnd)"
+      } catch { Log "interaction_cef_hwnd_error=$($_.Exception.Message)" }
+    } else {
+      $m = Select-String -Path $dumpPath -Pattern 'hwnd=0x([0-9A-Fa-f]+).*?class="Chrome_RenderWidgetHostHWND"' | Select-Object -First 1
+      if ($m) { $cefHwnd = [Convert]::ToInt64($m.Matches[0].Groups[1].Value, 16) }
+      Log "interaction_cef_hwnd=0x$($cefHwnd.ToString('X'))"
+    }
+  } else {
+    Log "interaction_cef_hwnd=0x0"
   }
-  Log "interaction_cef_hwnd=0x$($cefHwnd.ToString('X'))"
   if ($cefHwnd -ne 0) {
     $r = New-Object W32Input+RECT
     [void][W32Input]::GetWindowRect([IntPtr]$cefHwnd, [ref]$r)
@@ -421,15 +433,15 @@ $shutdownOk = $true
 $ieGraceful = $false
 $hostGraceful = $false
 $agentExited = $false
-# Close IE first (gives agent a natural OnQuit/HWND-gone observation window).
-try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 5 } } catch { $shutdownOk = $false }
-try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $ieGraceful = $true } } catch {}
-# Request graceful host/agent shutdown (embedded host has no main window; agent supports --shutdown-event).
+# Request graceful host/agent shutdown first so agent releases COM/connection-point refs before IE close.
 try {
   if ($shutdownEvent) { [void]$shutdownEvent.Set() }
+  if ($agent -and -not $agent.HasExited) { $agent.WaitForExit(10000) | Out-Null }
   if ($hostProc -and -not $hostProc.HasExited) { $hostProc.WaitForExit(15000) | Out-Null }
-  if ($agent -and -not $agent.HasExited) { $agent.WaitForExit(15000) | Out-Null }
 } catch { $shutdownOk = $false }
+# Close IE after agent has detached (avoids COM ref holding frame alive).
+try { if($ie -and -not $ie.HasExited){ $ie.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 5 } } catch { $shutdownOk = $false }
+try { if($ie -and -not $ie.HasExited){ Stop-Process -Id $ie.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $ieGraceful = $true } } catch {}
 try { if($hostProc -and -not $hostProc.HasExited){ Stop-Process -Id $hostProc.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $hostGraceful = $true } } catch {}
 try { if($agent -and -not $agent.HasExited){ Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue; $shutdownOk = $false } else { $agentExited = $true } } catch {}
 try { if($endpoint -and -not $endpoint.HasExited){ Stop-Process -Id $endpoint.Id -Force -ErrorAction SilentlyContinue } } catch {}

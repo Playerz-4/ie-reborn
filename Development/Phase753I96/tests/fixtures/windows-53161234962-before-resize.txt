@@ -1,0 +1,178 @@
+TOP hwnd=0x10162 pid=6620 class="ForegroundStaging" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x10120 pid=6620 class="ForegroundStaging" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x100B0 pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000001
+TOP hwnd=0x100AC pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000001
+TOP hwnd=0x100A6 pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000003
+TOP hwnd=0x100A2 pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000003
+TOP hwnd=0x1008C pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000003
+TOP hwnd=0x10084 pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000001
+TOP hwnd=0x3004C pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000001
+TOP hwnd=0x40056 pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000001
+TOP hwnd=0x30044 pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000001
+TOP hwnd=0x10236 pid=6620 class="Windows.UI.Core.CoreWindow" visible=0 wr=0,0,1024,728 client=1024x728 parent=0x0 style=0x84000000
+TOP hwnd=0x101DC pid=6620 class="ATL:00007FFC4FB51230" visible=0 wr=0,0,0,0 client=0x0 parent=0x301CA style=0x84800000
+TOP hwnd=0x100FE pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000102
+TOP hwnd=0x100CC pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x60058 style=0x84000003
+TOP hwnd=0x100BA pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x60058 style=0x84000001
+TOP hwnd=0x100BE pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x60058 style=0x84000001
+TOP hwnd=0x60058 pid=6620 class="Shell_TrayWnd" visible=1 wr=0,728,1024,768 client=1024x40 parent=0x0 style=0x96000000
+  CHILD hwnd=0x3005A pid=6620 class="Start" visible=1 wr=0,728,48,768 client=48x40 parent=0x60058 is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x30068 pid=6620 class="TrayButton" visible=0 wr=0,768,0,808 client=0x40 parent=0x60058 is_child_of_top=1 style=0x44000000
+  CHILD hwnd=0x30018 pid=6620 class="TrayDummySearchControl" visible=1 wr=48,728,368,768 client=320x40 parent=0x60058 is_child_of_top=1 style=0x50010000
+  CHILD hwnd=0x30016 pid=6620 class="Button" visible=1 wr=48,728,368,768 client=320x40 parent=0x30018 is_child_of_top=1 style=0x50000000
+  CHILD hwnd=0x30070 pid=6620 class="Static" visible=1 wr=88,738,366,758 client=278x20 parent=0x30018 is_child_of_top=1 style=0x50010880
+  CHILD hwnd=0x10080 pid=6620 class="ToolbarWindow32" visible=0 wr=368,728,368,768 client=0x40 parent=0x30018 is_child_of_top=1 style=0x4001994D
+  CHILD hwnd=0x30072 pid=6620 class="TrayButton" visible=0 wr=368,728,416,768 client=48x40 parent=0x60058 is_child_of_top=1 style=0x44000000
+  CHILD hwnd=0x20082 pid=6620 class="TrayButton" visible=1 wr=368,728,416,768 client=48x40 parent=0x60058 is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x100C6 pid=6620 class="ReBarWindow32" visible=1 wr=414,728,835,768 client=421x40 parent=0x60058 is_child_of_top=1 style=0x5600B25D
+  CHILD hwnd=0x200C8 pid=6620 class="MSTaskSwWClass" visible=1 wr=416,728,835,768 client=419x40 parent=0x100C6 is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x200CA pid=6620 class="MSTaskListWClass" visible=1 wr=416,728,835,768 client=419x40 parent=0x200C8 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x10086 pid=6620 class="TrayNotifyWnd" visible=1 wr=835,728,1024,768 client=189x40 parent=0x60058 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x10088 pid=6620 class="Button" visible=1 wr=835,728,859,768 client=24x40 parent=0x10086 is_child_of_top=1 style=0x52000000
+  CHILD hwnd=0x1008A pid=6620 class="Button" visible=0 wr=835,728,835,728 client=0x0 parent=0x10088 is_child_of_top=1 style=0x40000000
+  CHILD hwnd=0x10098 pid=6620 class="ToolbarWindow32" visible=1 wr=859,728,859,728 client=0x0 parent=0x10086 is_child_of_top=1 style=0x56008B4D
+  CHILD hwnd=0x1009A pid=6620 class="SysPager" visible=1 wr=859,728,907,768 client=48x40 parent=0x10086 is_child_of_top=1 style=0x56010001
+  CHILD hwnd=0x1009C pid=6620 class="ToolbarWindow32" visible=1 wr=859,728,907,768 client=48x40 parent=0x1009A is_child_of_top=1 style=0x56008B4D
+  CHILD hwnd=0x1009E pid=6620 class="TrayInputIndicatorWClass" visible=0 wr=907,728,907,768 client=0x40 parent=0x10086 is_child_of_top=1 style=0x44000000
+  CHILD hwnd=0x100A0 pid=6620 class="IMEModeButton" visible=0 wr=907,728,907,768 client=0x40 parent=0x1009E is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x100A4 pid=6620 class="InputIndicatorButton" visible=0 wr=907,728,943,768 client=36x40 parent=0x1009E is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x200AA pid=6620 class="TrayClockWClass" visible=1 wr=907,728,971,768 client=64x40 parent=0x10086 is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x100AE pid=6620 class="TrayButton" visible=1 wr=971,728,1019,768 client=48x40 parent=0x10086 is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x100B2 pid=6620 class="TrayShowDesktopButtonWClass" visible=1 wr=1019,728,1024,768 client=5x40 parent=0x10086 is_child_of_top=1 style=0x54000000
+TOP hwnd=0x100CE pid=6620 class="TaskListThumbnailWnd" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x86000000
+TOP hwnd=0x202A8 pid=1868 class="VSyncHelper-058E65D0-de6a2ad0" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x302FA pid=1868 class="TabThumbnailWindow" visible=0 wr=0,0,300,300 client=284x261 parent=0x0 style=0x04CF0000
+TOP hwnd=0x202B4 pid=1868 class="Alternate Owner" visible=1 wr=0,0,0,0 client=0x0 parent=0x0 style=0x94000000
+TOP hwnd=0x10308 pid=5812 class="Chrome_WidgetWin_0" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x8C000000
+TOP hwnd=0x10294 pid=1868 class="Alternate Owner" visible=1 wr=0,0,0,0 client=0x0 parent=0x0 style=0x94000000
+TOP hwnd=0x10290 pid=604 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x20198 style=0x84000000
+TOP hwnd=0x10264 pid=604 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x20198 style=0x84000001
+TOP hwnd=0x10262 pid=604 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x20198 style=0x84000001
+TOP hwnd=0x10252 pid=604 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x20198 style=0x84000001
+TOP hwnd=0x10250 pid=604 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x20198 style=0x84000001
+TOP hwnd=0x20198 pid=604 class="IEFrame" visible=1 wr=36,36,836,636 client=784x592 parent=0x0 style=0x16CF0000
+  CHILD hwnd=0x2023A pid=604 class="BrowserFrameGripperClass" visible=0 wr=811,628,828,628 client=17x0 parent=0x20198 is_child_of_top=1 style=0x40000000
+  CHILD hwnd=0x402D6 pid=604 class="Frame Notification Bar" visible=1 wr=144,575,728,628 client=584x53 parent=0x20198 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x402D4 pid=604 class="DirectUIHWND" visible=1 wr=144,575,728,628 client=584x53 parent=0x402D6 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x4003C pid=604 class="Client Caption" visible=1 wr=44,36,828,56 client=784x20 parent=0x20198 is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x1023C pid=604 class="WorkerW" visible=1 wr=44,56,828,114 client=784x58 parent=0x20198 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x1023E pid=604 class="ReBarWindow32" visible=1 wr=44,56,828,114 client=784x58 parent=0x1023C is_child_of_top=1 style=0x56027249
+  CHILD hwnd=0x10240 pid=604 class="TravelBand" visible=1 wr=44,56,114,90 client=70x34 parent=0x1023E is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x10242 pid=604 class="ToolbarWindow32" visible=1 wr=44,55,114,93 client=70x38 parent=0x10240 is_child_of_top=1 style=0x5601994D
+  CHILD hwnd=0x10244 pid=604 class="Address Band Root" visible=1 wr=114,62,511,88 client=397x26 parent=0x1023E is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x1024E pid=604 class="AddressDisplay Control" visible=1 wr=140,68,470,83 client=330x15 parent=0x10244 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x1024A pid=604 class="Edit" visible=1 wr=140,68,470,83 client=330x15 parent=0x10244 is_child_of_top=1 style=0x56010080
+  CHILD hwnd=0x10246 pid=604 class="ToolbarWindow32" visible=1 wr=116,63,490,87 client=374x24 parent=0x10244 is_child_of_top=1 style=0x5600B94D
+  CHILD hwnd=0x10248 pid=604 class="ToolbarWindow32" visible=1 wr=490,63,509,87 client=19x24 parent=0x10244 is_child_of_top=1 style=0x5600B94D
+  CHILD hwnd=0x10256 pid=604 class="Address Band Root" visible=1 wr=515,62,719,88 client=204x26 parent=0x1023E is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x10260 pid=604 class="AddressDisplay Control" visible=0 wr=524,68,677,83 client=153x15 parent=0x10256 is_child_of_top=1 style=0x46000000
+  CHILD hwnd=0x1025C pid=604 class="Edit" visible=1 wr=524,68,677,83 client=153x15 parent=0x10256 is_child_of_top=1 style=0x56010080
+  CHILD hwnd=0x10258 pid=604 class="ToolbarWindow32" visible=1 wr=521,63,713,87 client=192x24 parent=0x10256 is_child_of_top=1 style=0x5600B94D
+  CHILD hwnd=0x1025A pid=604 class="ToolbarWindow32" visible=0 wr=515,62,515,62 client=0x0 parent=0x10256 is_child_of_top=1 style=0x4600B94D
+  CHILD hwnd=0x10268 pid=604 class="ControlBandClass" visible=1 wr=723,60,828,87 client=105x27 parent=0x1023E is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x1026A pid=604 class="ToolbarWindow32" visible=1 wr=728,64,824,86 client=96x22 parent=0x10268 is_child_of_top=1 style=0x5600894D
+  CHILD hwnd=0x1026C pid=604 class="TabBandClass" visible=1 wr=44,90,828,113 client=784x23 parent=0x1023E is_child_of_top=1 style=0x52010000
+  CHILD hwnd=0x1026E pid=604 class="DirectUIHWND" visible=1 wr=44,90,828,113 client=784x23 parent=0x1026C is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x10270 pid=604 class="CommandBarClass" visible=1 wr=44,114,828,114 client=784x0 parent=0x20198 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x10272 pid=604 class="ReBarWindow32" visible=1 wr=44,114,828,114 client=784x0 parent=0x10270 is_child_of_top=1 style=0x5600B349
+  CHILD hwnd=0x1027E pid=604 class="Frame Tab" visible=1 wr=44,114,828,628 client=784x514 parent=0x20198 is_child_of_top=1 style=0x54000000
+  CHILD hwnd=0x10298 pid=1868 class="TabWindowClass" visible=1 wr=44,114,828,628 client=784x514 parent=0x1027E is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x202A0 pid=1868 class="Shell DocObject View" visible=1 wr=44,114,828,628 client=784x514 parent=0x10298 is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x400C2 pid=5812 class="Chrome_WidgetWin_1" visible=1 wr=44,114,828,628 client=784x514 parent=0x202A0 is_child_of_top=1 style=0x56070000
+  CHILD hwnd=0x20302 pid=5812 class="Chrome_RenderWidgetHostHWND" visible=1 wr=44,114,828,628 client=784x514 parent=0x400C2 is_child_of_top=1 style=0x56300000
+  CHILD hwnd=0x202A2 pid=1868 class="Internet Explorer_Server" visible=1 wr=44,114,828,628 client=784x514 parent=0x202A0 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x202B0 pid=604 class="Frame Tab" visible=0 wr=44,114,828,628 client=784x514 parent=0x20198 is_child_of_top=1 style=0x4C000000
+  CHILD hwnd=0x202B8 pid=1868 class="TabWindowClass" visible=0 wr=44,114,828,628 client=784x514 parent=0x202B0 is_child_of_top=1 style=0x56000000
+  CHILD hwnd=0x302FE pid=1868 class="Shell DocObject View" visible=0 wr=44,114,828,628 client=784x514 parent=0x202B8 is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x302BE pid=1868 class="Internet Explorer_Server" visible=0 wr=44,114,828,628 client=784x514 parent=0x302FE is_child_of_top=1 style=0x56000000
+TOP hwnd=0x102E4 pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x102E0 pid=1868 class="VSyncHelper-05870450-dda025de" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x2029E pid=1868 class="TabThumbnailWindow" visible=0 wr=0,0,300,300 client=284x261 parent=0x0 style=0x04CF0000
+TOP hwnd=0x1028A pid=1868 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x1027C pid=604 class="OleDdeWndClass" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x10266 pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x1025E pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x10254 pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x1024C pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x50136 pid=604 class="DDEMLEvent" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0xC4000000
+TOP hwnd=0x20180 pid=604 class="DDEMLMom" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x20190 pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x3018E pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x501D2 pid=604 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x30208 pid=6640 class="ConsoleWindowClass" visible=1 wr=31,130,1024,649 client=960x480 parent=0x0 style=0x14EF0000
+TOP hwnd=0x20114 pid=5812 class="Chrome_WidgetWin_0" visible=0 wr=104,104,872,629 client=752x486 parent=0x0 style=0x06CF0000
+TOP hwnd=0x401BA pid=5812 class="Base_PowerMessageWindow" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x501FA pid=6220 class="ConsoleWindowClass" visible=1 wr=0,0,1024,728 client=991x689 parent=0x0 style=0x14EF0000
+TOP hwnd=0x200C4 pid=7916 class="ConsoleWindowClass" visible=1 wr=31,52,1024,571 client=960x480 parent=0x0 style=0x14EF0000
+TOP hwnd=0x1021E pid=8020 class="WindowsForms10.Window.0.app.0.141b42a_r7_ad1" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x1021A pid=8020 class="GDI+ Hook Window Class" visible=0 wr=0,0,1,1 client=1x1 parent=0x0 style=0x84000000
+TOP hwnd=0x400E8 pid=8020 class=".NET-BroadcastEventWindow.4.0.0.0.141b42a.0" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x3020E pid=7940 class="ATL:00007FF64A353DE0" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x901E6 pid=6620 class="BluetoothNotificationAreaIconWindowClass" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x501E8 pid=6620 class="MS_WebcheckMonitor" visible=0 wr=26,26,794,551 client=752x486 parent=0x0 style=0x04CF0000
+TOP hwnd=0x301CA pid=6620 class="PNIHiddenWnd" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x101CC pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x101C0 pid=6620 class="ATL:00007FFC784A7160" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x101AE pid=6620 class="SystemTray_Main" visible=0 wr=0,0,14,14 client=0x0 parent=0x0 style=0x84040000
+TOP hwnd=0x101A4 pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x10182 pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x2013C pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x1015A pid=6620 class="DummyDWMListenerWindow" visible=1 wr=0,0,0,0 client=0x0 parent=0x0 style=0x94000000
+TOP hwnd=0x10158 pid=6620 class="TabletModeCoverWindow" visible=0 wr=0,0,1024,728 client=1024x728 parent=0x0 style=0x84000000
+TOP hwnd=0x10154 pid=6620 class="EdgeUiInputTopWndClass" visible=1 wr=15,0,1024,4 client=1009x4 parent=0x0 style=0x94000000
+TOP hwnd=0x10128 pid=6620 class="DummyDWMListenerWindow" visible=1 wr=0,0,0,0 client=0x0 parent=0x0 style=0x94000000
+TOP hwnd=0x10126 pid=6620 class="DummyDWMListenerWindow" visible=1 wr=0,0,0,0 client=0x0 parent=0x0 style=0x94000000
+TOP hwnd=0x10108 pid=6620 class="ApplicationManager_DesktopShellWindow" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x10104 pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x4002E pid=6620 class="WorkerW" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x100F0 pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x100BC pid=6620 class="tooltips_class32" visible=0 wr=0,0,0,0 client=0x0 parent=0x1008E style=0x84000001
+TOP hwnd=0x1008E pid=6620 class="NotifyIconOverflowWindow" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84020000
+  CHILD hwnd=0x10090 pid=6620 class="ToolbarWindow32" visible=0 wr=0,0,0,0 client=0x0 parent=0x1008E is_child_of_top=1 style=0x56008B4D
+TOP hwnd=0x30042 pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x3001C pid=6620 class="WorkerW" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x20034 pid=6620 class="DDEMLEvent" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0xC4000000
+TOP hwnd=0x20074 pid=6620 class="DDEMLMom" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x2007A pid=2728 class="PushNotificationsPowerManagement" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x20022 pid=3308 class="COMTASKSWINDOWCLASS" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x2004A pid=1180 class="COMTASKSWINDOWCLASS" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x04C00000
+TOP hwnd=0x10026 pid=6888 class="Dwm" visible=0 wr=0,744,160,768 client=0x0 parent=0x0 style=0xA4000000
+TOP hwnd=0x2006A pid=6124 class="CicLoaderWndClass" visible=0 wr=0,0,136,39 client=120x0 parent=0x0 style=0x0CC00000
+TOP hwnd=0x101A2 pid=6620 class="OleDdeWndClass" visible=0 wr=0,0,0,0 client=0x0 parent=0x0 style=0x84000000
+TOP hwnd=0x300D2 pid=5984 class="Windows.UI.Core.CoreWindow" visible=1 wr=0,0,1024,768 client=1024x768 parent=0x0 style=0x94000000
+TOP hwnd=0x102C0 pid=1868 class="Internet Explorer_Hidden" visible=1 wr=0,0,0,0 client=0x0 parent=0x0 style=0x94000000
+TOP hwnd=0x402FC pid=1868 class="Internet Explorer_Hidden" visible=1 wr=0,0,0,0 client=0x0 parent=0x0 style=0x94000000
+TOP hwnd=0x100F2 pid=6620 class="Progman" visible=1 wr=0,0,1024,768 client=1024x768 parent=0x0 style=0x96000000
+  CHILD hwnd=0x200F8 pid=6620 class="SHELLDLL_DefView" visible=1 wr=0,0,1024,768 client=1024x768 parent=0x100F2 is_child_of_top=1 style=0x56010000
+  CHILD hwnd=0x200FC pid=6620 class="SysListView32" visible=1 wr=0,0,1024,768 client=1024x768 parent=0x200F8 is_child_of_top=1 style=0x56003A40
+  CHILD hwnd=0x10100 pid=6620 class="SysHeader32" visible=0 wr=0,0,0,0 client=0x0 parent=0x200FC is_child_of_top=1 style=0x400108C2
+TOP hwnd=0x10164 pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x10162 style=0x8C000000
+TOP hwnd=0x10238 pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x10236 style=0x8C000000
+TOP hwnd=0x100E4 pid=6620 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x4005E style=0x8C000000
+TOP hwnd=0x4005E pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x60058 style=0x8C000000
+TOP hwnd=0x202B6 pid=1868 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x202B4 style=0x8C000000
+TOP hwnd=0x30300 pid=1868 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x10296 style=0x8C000000
+TOP hwnd=0x10296 pid=1868 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x10294 style=0x8C000000
+TOP hwnd=0x10304 pid=5812 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x301FC style=0x8C000000
+TOP hwnd=0x301FC pid=5812 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x20198 style=0x8C000000
+TOP hwnd=0x10278 pid=604 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x20178 style=0x8C000000
+TOP hwnd=0x20178 pid=604 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x20198 style=0x8C000000
+TOP hwnd=0x1028C pid=1868 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x1028A style=0x8C000000
+TOP hwnd=0x30196 pid=3976 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x6003E style=0x8C000000
+TOP hwnd=0x6003E pid=3976 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x30208 style=0x8C000000
+TOP hwnd=0x50176 pid=5780 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x60040 style=0x8C000000
+TOP hwnd=0x60040 pid=5780 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x501FA style=0x8C000000
+TOP hwnd=0x2019A pid=6592 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x2017A style=0x8C000000
+TOP hwnd=0x2017A pid=6592 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x200C4 style=0x8C000000
+TOP hwnd=0x1021C pid=8020 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x1021A style=0x8C000000
+TOP hwnd=0x10216 pid=8020 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x400E8 style=0x8C000000
+TOP hwnd=0x10210 pid=7940 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x3020E style=0x8C000000
+TOP hwnd=0x101CE pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x101CC style=0x8C000000
+TOP hwnd=0x101C2 pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x101C0 style=0x8C000000
+TOP hwnd=0x101A6 pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x101A4 style=0x8C000000
+TOP hwnd=0x10106 pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x10104 style=0x8C000000
+TOP hwnd=0x20052 pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x30042 style=0x8C000000
+TOP hwnd=0x20078 pid=2728 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x2007A style=0x8C000000
+TOP hwnd=0x20036 pid=6620 class="MSCTFIME UI" visible=0 wr=0,0,0,0 client=0x0 parent=0x3005C style=0x8C000000
+TOP hwnd=0x3005C pid=6620 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x100F2 style=0x8C000000
+TOP hwnd=0x200DA pid=5984 class="IME" visible=0 wr=0,0,0,0 client=0x0 parent=0x300D2 style=0x8C000000

@@ -10,6 +10,10 @@ on:
       - 'Development/Phase753I96/scripts/Test-Level3HarnessPreflight.ps1'
       - 'Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1'
       - 'Development/Phase753I96/scripts/Apply-CefRuntimeLpAc.ps1'
+      - 'Development/Phase753I96/scripts/Find-CefRenderWidgetHwnd.ps1'
+      - 'Development/Phase753I96/scripts/Test-FindCefRenderWidgetHwnd.ps1'
+      - 'Development/Phase753I96/scripts/Test-Level3EventEvidence.ps1'
+      - 'Development/Phase753I96/tests/fixtures/**'
   pull_request:
     branches:
       - phase75-ie-integration
@@ -19,6 +23,10 @@ on:
       - 'Development/Phase753I96/scripts/Test-Level3HarnessPreflight.ps1'
       - 'Development/Phase753I96/scripts/Start-Level2LoopbackEndpoint.ps1'
       - 'Development/Phase753I96/scripts/Apply-CefRuntimeLpAc.ps1'
+      - 'Development/Phase753I96/scripts/Find-CefRenderWidgetHwnd.ps1'
+      - 'Development/Phase753I96/scripts/Test-FindCefRenderWidgetHwnd.ps1'
+      - 'Development/Phase753I96/scripts/Test-Level3EventEvidence.ps1'
+      - 'Development/Phase753I96/tests/fixtures/**'
   workflow_dispatch:
 
 jobs:
@@ -31,9 +39,19 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./Development/Phase753I96/scripts/Test-Level3HarnessPreflight.ps1 -ArtifactRoot ./artifacts/phase753i96-harness-validation
+      - name: HWND parser regression tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./Development/Phase753I96/scripts/Test-FindCefRenderWidgetHwnd.ps1 -ArtifactRoot ./artifacts/phase753i96-hwnd-parser
+      - name: Event evidence correlation tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./Development/Phase753I96/scripts/Test-Level3EventEvidence.ps1 -ArtifactRoot ./artifacts/phase753i96-event-evidence
       - name: Upload validation artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: phase753i96-harness-validation
-          path: artifacts/phase753i96-harness-validation/**
+          path: artifacts/phase753i96-*/**
