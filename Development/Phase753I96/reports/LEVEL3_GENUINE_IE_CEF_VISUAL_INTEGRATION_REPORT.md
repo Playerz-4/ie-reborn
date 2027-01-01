@@ -893,3 +893,40 @@ PASS requires all critical Level 3 requirements to have objective evidence. Miss
 ### Verdict
 **HARNESS VALIDATION FAIL — NOT READY** (local parse/event-name/static checks pass, but required preflight-only subprocess + failure-path execution evidence was not obtained on a runnable runner in this session; workflow wired for CI execution).
 Actual Level 3 verdict remains **LEVEL 3 NOT PROVEN**.
+
+---
+
+## 27. Harness validation PASS on GitHub-hosted Windows (2027-01-01, NON-RUNTIME)
+
+### Baseline
+- Starting HEAD for this pass: `e708f3a` (section 26; local AMSI-limited validation).
+- Commits: `479d351` (preflight-only mode + validation script + workflow), `1e74a89` (workflow push trigger + hardened checks), this report commit.
+- **No Level 3 runtime workflow dispatched.** **No genuine IE + Integration Agent + embedded CEF host launched together.** No runtime authorization requested/used.
+
+### GitHub-hosted validation workflow
+- Workflow: `Test Phase 7.5.3I.9.6 Harness Preflight Validation (no runtime)` (`.github/workflows/test-phase753i96-harness-validation.yml`)
+- Run: **53139878546** — https://github.com/Playerz-4/ie-reborn/actions/runs/53139878546
+- Head: `1e74a89fe068c3f10aada195473ac27acacc6c23` (`phase75-ie-integration`)
+- Trigger: push (path-filtered; workflow_dispatch also available)
+- Runner: GitHub-hosted Windows (`windows-latest`)
+- Conclusion: **SUCCESS**
+
+### Actual test results (artifact `phase753i96-harness-validation`)
+- Parse (System.Management.Automation.Language.Parser): `Run-Level3VisualExperiment.ps1` PASS; `Start-Level2LoopbackEndpoint.ps1` PASS; `Apply-CefRuntimeLpAc.ps1` PASS; `Test-Level3HarnessPreflight.ps1` PASS.
+- Shutdown-event name regression: format `^Local\\IERebornPhase753I96HostShutdown_\d+_[a-f0-9]{32}$` PASS, PID/underscore/non-empty/unique PASS.
+- Preflight-only missing executable: FAIL as expected (exit=1), `harness_preflight.json` written, no runtime launch markers. PASS.
+- Preflight-only missing helper script (harness copied without helpers): FAIL as expected (exit=1), preflight JSON written, no runtime launch. PASS.
+- Preflight-only invalid artifact directory: FAIL as expected (exit=1), no runtime launch. PASS.
+- Preflight-only dummy pass (valid dummy exes/scripts present): exit=0, `harness_preflight.json` ok=true/preflightOnly=true/shutdownEventNameFormat=true/shutdownEventNameHasPid=true/lpacScriptPresent=true/endpointScriptPresent=true, output contains `PREFLIGHT_ONLY_EXIT` + `HARNESS_PREFLIGHT_OK`, no `RUNTIME_LAUNCHED`/endpoint/host/agent pid markers. PASS.
+- No runtime launch markers: PASS.
+- OVERALL=PASS.
+
+### Safety boundary confirmation
+- Validation tests used only parser, string generation, and harness `-PreflightOnly` subprocesses with dummy/nonexistent inputs.
+- No LPAC modification in preflight-only pass, no endpoint started, no Integration Agent launched, no embedded CEF host launched, no genuine IE launched.
+- Gated Level 3 runtime workflow was not dispatched.
+
+### Verdict
+**HARNESS VALIDATION PASS — READY FOR FRESH AUTHORIZATION**
+
+Actual Level 3 verdict remains **LEVEL 3 NOT PROVEN**.
