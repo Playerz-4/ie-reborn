@@ -629,3 +629,65 @@ This is a **real runtime-discovered blocker** (not a PASS). It is stricter than 
 
 ### Required next fix (no runtime run dispatched)
 Adjust agent content-process verification to accept genuine Microsoft-signed `iexplore.exe` content processes in both canonical IE locations/architectures as appropriate for LCIE (x86 content under x64 frame), while preserving Authenticode/Microsoft signer/path legitimacy/identity checks. Then rerun CI; Level 3 runtime rerun requires fresh explicit authorization.
+
+---
+
+## 22. Mixed-architecture LCIE content-process verification fix (2027-01-01, no runtime experiment)
+
+### Baseline
+- Starting HEAD: `2f75202` (`phase75-ie-integration`).
+- Fix commits: `3f9d67c` (code+tests+CI wiring), `6137062` (test suffix fix), `906d1cb` (test WOW64 PE assertion fix), `91ea151` (test effective-machine assertion fix).
+- Final HEAD: see section 22 commit / final response.
+- **No Level 3 visual runtime experiment dispatched.** `.github/workflows/test-phase753i96-level3-genuine-ie-cef-visual.yml` was not run. No genuine IE + Integration Agent + embedded CEF host launch. No previous authorization reused.
+
+### Historical failure (from section 21 / run 53121655497)
+- Genuine x64 IE frame verified: HWND `131502` / PID `4484` / `C:\Program Files\Internet Explorer\iexplore.exe` / x64 / Microsoft Authenticode.
+- Genuine LCIE content process (same frame hierarchy): content HWND `131804` (`0x202DC`, Shell DocObject View / Internet Explorer_Server), PID `6916`, `C:\Program Files (x86)\Internet Explorer\iexplore.exe` (x86 WOW64 LCIE content).
+- Agent rejected content process with `CONTENT_PROCESS_NOT_VERIFIED ... reason=process_image_mismatch:C:\Program Files (x86)\Internet Explorer\iexplore.exe` because it reused `VerifyGenuineIeTarget()` (x64-frame-only verifier: canonical x64 path + native x64 process + x64 PE required).
+- Result: no `BrowserInstanceBind` sent, no CEF browser created, no CEF navigation/embedding; IE/Trident served the loopback page. Level 3 NOT PROVEN.
+
+### Implementation (architecture-aware, security-preserving)
+- Preserved `VerifyGenuineIeTarget()` unchanged for strict genuine x64 IE frame verification (canonical path, native x64, x64 PE, Microsoft Authenticode, HWND/PID checks).
+- Added `VerifyGenuineIeContentProcess()` (agent-side) for LCIE content-process verification:
+  - requires valid content HWND and owner PID match (`GetWindowThreadProcessId`).
+  - verifies frame/content relationship when frame evidence provided: frame HWND/PID valid, `GA_ROOT` match, content is frame root or descendant.
+  - opens actual owner process (`PROCESS_QUERY_LIMITED_INFORMATION`), reads actual image path (`QueryFullProcessImageNameW`), canonicalizes (`GetFinalPathNameByHandleW`).
+  - determines actual process architecture via `IsWow64Process2` (no assumption from frame/agent/host/name); unsupported/unknown arch => reject (`CONTENT_PROCESS_ARCH_DETECTION_FAILED` / `CONTENT_PROCESS_ARCH_UNSUPPORTED`).
+  - selects trusted expected IE path by effective process machine: x64 => `\Program Files\Internet Explorer\iexplore.exe`; x86 on x64 host => `\Program Files (x86)\Internet Explorer\iexplore.exe`; x86 on x86 host => `\Program Files\Internet Explorer\iexplore.exe`. Canonical exact-path comparison; arbitrary `iexplore.exe` names/dirs rejected.
+  - validates PE machine from actual file and requires PE machine == effective process machine (`CONTENT_PROCESS_PE_ARCH_MISMATCH` / `CONTENT_PROCESS_PE_INVALID`).
+  - verifies Microsoft Authenticode on canonical content executable (`CONTENT_PROCESS_SIGNATURE_INVALID` on failure) using existing WinVerifyTrust/cert-chain/signer checks; no filename/publisher-string-only trust.
+  - TOCTOU/liveness: rechecks process exit code and HWND owner PID after verification (`CONTENT_PROCESS_EXITED`, `CONTENT_HWND_OWNER_PID_MISMATCH`).
+  - emits structured diagnostics (`frame_hwnd/pid`, `content_hwnd/pid`, `content_arch`, canonical path, signer) on accept; explicit reason codes on reject.
+- Agent event path now uses content verifier for LCIE content PID != frame PID; bind is withheld when verification fails. Same-PID case logs explicit same-as-frame association.
+- Host-side `EmbeddedWindowBinding` unchanged except prior section-19 hardening already present: HWND existence, actual owner PID retrieval/match, process image name `iexplore.exe`, frame/content root+descendant relationship when frame evidence supplied, TOCTOU revalidation before embed, no agent-PID trust. Host does **not** perform Authenticode verification (not claimed).
+
+### Tests
+- New Phase753I95 pure/Win32 classification test: `Development/Phase753I95/src/ie_content_process_verification_tests.cpp` + `IeContentProcessVerification.h` (CMake target `Phase753I95IeContentProcessVerificationTests`).
+  - x64 expected path classification.
+  - x86 expected path classification (Program Files (x86) on x64 host).
+  - unsupported arch rejected.
+  - untrusted path / wrong-dir same filename rejected.
+  - missing path rejected.
+  - canonical genuine x86/x64 IE path accepted when present on runner (skip if not present).
+  - PE machine read for known system binary.
+  - real cross-bitness process inspection: x64 test spawns WOW64 x86 `SysWOW64\cmd.exe`, verifies arch detected as x86/WOW64, path query + canonicalization, PE machine x86.
+  - missing PE file rejected.
+- Existing host window-binding tests remain (null/pid mismatch/missing pid/destroyed/bogus/TOCTOU/owner PID/wrong process name/empty-name test mode/frame-content hierarchy/stale frame/frame PID mismatch/frame name mismatch). Built/run by Phase75C workflow.
+- Existing Phase75 IPC auth/navigation/external-agent regression tests and heartbeat tests remain in CI workflows.
+
+### CI (no Level 3 workflow dispatched)
+- `53124296400` **Build Phase 7.5.3C CEF Host Runtime** (head `3f9d67c`) — **SUCCESS** (x64+x86). Includes Phase75C window binding tests, navigation bridge tests, IPC smoke tests, runtime/subprocess tests, sandbox checks.
+- `53125062550` Phase 7.5.3I.9.5 Authenticated IPC Integration (gated), authorization=NO (head `6137062`) — **FAILURE** due to brittle test assertion (`cmd.exe PE machine matches native machine` under WOW64); fixed by `906d1cb`/`91ea151`.
+- `53125539380` Phase 7.5.3I.9.5 Authenticated IPC Integration (gated), authorization=NO (head `906d1cb`) — **FAILURE** due same assertion on x86/WOW64 path semantics; fixed by `91ea151`.
+- `53125959962` **Phase 7.5.3I.9.5 Authenticated IPC Integration (gated)**, authorization=NO (head `91ea151`) — **SUCCESS**. x64+x86 build + Phase75 IPC auth/navigation/external-agent regression tests + `Phase753I95IeContentProcessVerificationTests` PASS.
+- `53124304263` Build Phase 7.5 IE Integration (compile/unit tests) (head `3f9d67c`) — **FAILURE** in unrelated Phase75 IPC navigation test (`TestServerShutdownDisconnectAndTimeout`), not caused by this change; the same IPC test suite passed in `53125959962`.
+
+### Limitations / not proven
+- No genuine Microsoft-signed x86 `iexplore.exe` content-process Authenticode path was exercised in CI (unit tests cover classification/arch/PE/path/cross-bitness inspection; Authenticode requires real signed IE binary on Windows).
+- Agent x64/x86 build was exercised by I95 workflow; runtime agent was not launched against genuine IE.
+- No genuine IE Level 3 runtime rerun performed; no CEF-inside-IE visual evidence.
+
+### Verdict
+**LCIE VERIFICATION FIXED — RUNTIME UNPROVEN**
+
+Blockers: A = code-fixed for mixed-arch LCIE verification, CI-green, runtime-unproven; B = RESOLVED; C = RESOLVED. Level 3 visual embedding remains NOT PROVEN.
