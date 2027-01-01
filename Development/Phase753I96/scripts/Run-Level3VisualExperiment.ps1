@@ -108,10 +108,11 @@ Log "host_ready=$([bool]$hostReady)"; if($hostReady){ Log $hostReady }
 
 # start agent
 $agentOut = Join-Path $ArtifactDir 'agent.log'; $agentErr = Join-Path $ArtifactDir 'agent.err.log'
+$agentRunLog = Join-Path $ArtifactDir 'agent-run.log'
 $bootstrap = Join-Path $env:LOCALAPPDATA 'IE-Reborn\ipc_bootstrap_v1.bin'
-$agent = Start-Process -FilePath $AgentExe -ArgumentList @('--bootstrap',$bootstrap,'--duration-ms','180000','--log',(Join-Path $ArtifactDir 'agent-run.log')) -PassThru -RedirectStandardOutput $agentOut -RedirectStandardError $agentErr
+$agent = Start-Process -FilePath $AgentExe -ArgumentList @('--bootstrap',$bootstrap,'--duration-ms','180000','--log',$agentRunLog) -PassThru -RedirectStandardOutput $agentOut -RedirectStandardError $agentErr
 Log "agent_pid=$($agent.Id)"
-$agentReady = Wait-Pattern $agentOut 'IPC_SESSION_READY' 60
+$agentReady = Wait-Pattern $agentRunLog 'IPC_SESSION_READY' 60
 Log "agent_session_ready=$([bool]$agentReady)"; if($agentReady){ Log $agentReady }
 
 # launch IE
@@ -236,6 +237,7 @@ Log "cleanup_done shutdown_clean=$shutdownOk"
 Add-Content -Path $summary -Encoding UTF8 -Value ""
 Add-Content -Path $summary -Encoding UTF8 -Value "shutdown_clean=$shutdownOk"
 Add-Content -Path $summary -Encoding UTF8 -Value "NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps; interaction/focus/resize require explicit manual evidence. This harness does not dispatch or authorize the experiment."
+
 
 
 
