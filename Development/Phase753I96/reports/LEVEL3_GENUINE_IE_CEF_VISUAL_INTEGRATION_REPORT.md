@@ -460,3 +460,76 @@ Justification: heartbeat protocol verified; real authenticated named-pipe IPC co
 - Blocker C — IPC heartbeat/session stability: `RESOLVED` (real 90s named-pipe x64+x86 evidence).
 
 **Not Level 3 ready.** Blocker A still requires genuine IE LCIE runtime verification with direct visual/screenshot + HWND/PID + input/focus/resize/shutdown evidence. Level 3 embedding remains NOT PROVEN. No Level 3 visual experiment dispatched.
+
+---
+
+## 19. Final Level 3 runtime experiment preparation (2027-01-01, no runtime experiment)
+
+### Baseline / scope
+- Starting HEAD: `7f28a18` (`phase75-ie-integration`, clean tracked state).
+- Preparation commit: `b379366` (`fix(phase75c): strengthen LCIE frame/content binding validation`) pushed to `phase75-ie-integration`.
+- **No Level 3 visual runtime experiment dispatched.** `.github/workflows/test-phase753i96-level3-genuine-ie-cef-visual.yml` was not run. No genuine IE + Integration Agent + embedded CEF host controlled visual attempt was launched. No previous authorization reused.
+- `IE-Reborn/Original/` untouched.
+
+### Files inspected
+- `Development/Phase753I95/src/RebornIeIntegrationAgentI95.cpp` (LCIE content HWND selection, genuine IE verification, bind payload)
+- `Development/Phase75C/src/runtime/EmbeddedWindowBinding.h` (host-side HWND/PID/process validation)
+- `Development/Phase75C/src/runtime/RebornCefHostRuntime.cpp` / `.h` (bind parsing, bind storage, embed/revalidation)
+- `Development/Phase75C/tests/window_binding_tests.cpp`
+- `Development/Phase753I96/scripts/Run-Level3VisualExperiment.ps1`
+- `.github/workflows/test-phase753i96-level3-genuine-ie-cef-visual.yml`
+- `Development/Phase753I96/reports/LEVEL3_GENUINE_IE_CEF_VISUAL_INTEGRATION_REPORT.md`
+
+### LCIE frame/content association findings
+- Agent already selects content HWND via `Shell DocObject View` (parent of `Internet Explorer_Server`) with fallback chain; logs window hierarchy; verifies genuine IE frame (canonical path + native x64 + PE x64 + Microsoft Authenticode + HWND/PID) and verifies content process when LCIE PID differs.
+- Previous bind payload carried `content_hwnd`, content owner PID (`ie_pid`), and `frame_pid` but not frame HWND; host validated only content HWND owner PID + process image name.
+- This was sufficient to fix the original LCIE PID mismatch rejection but left host-side frame/content relationship under-specified.
+
+### Host-side validation changes (backward compatible)
+- Agent bind payload now includes `frame_hwnd` in addition to `content_hwnd`, content owner PID (`ie_pid`), and `frame_pid`.
+- Host parses new payload (`content_hwnd;ie_pid;frame_pid;frame_hwnd`) and legacy payload (`content_hwnd;ie_pid`).
+- `EmbeddedWindowBinding` now optionally validates frame association when frame evidence is present: frame HWND exists, frame PID matches frame HWND owner, frame owner process image is `iexplore.exe` (same required-name policy), content root == frame root (`GetAncestor(...,GA_ROOT)`), and content HWND is frame root or a descendant (`IsChild`). This accepts LCIE frame/content PID separation while requiring same top-level IE frame hierarchy.
+- Host stores frame HWND/PID in binding and revalidates with frame evidence before embedded browser creation. Legacy payloads still validate content HWND+PID+process name as before.
+
+### Regression tests added/updated (Phase75C window binding)
+Added real Win32 window-hierarchy cases:
+- valid content child inside frame root (same-process association accepted; frame pid reported)
+- stale frame/content association rejected after destroy
+- missing frame HWND rejected
+- missing frame PID rejected
+- frame PID mismatch rejected
+- frame owner process name mismatch rejected
+- unrelated top-level windows rejected (`frame_content_root_mismatch` / hierarchy rejection)
+- destroyed frame HWND rejected
+
+Existing cases retained: valid hwnd+pid, null, pid mismatch, missing pid, destroyed hwnd, bogus handle, TOCTOU destroy/revalidate, owner pid reported, wrong process name rejected, empty process-name test mode.
+
+### Runtime evidence / harness improvements
+`Run-Level3VisualExperiment.ps1`:
+- Keeps genuine-IE launch + hierarchy + bind + load + screenshots + window dumps flow.
+- Adds `bind_rejected` / `bind_accepted` distinction, restored screenshot check, and structured category verdicts (`PASS`/`FAIL`/`INCONCLUSIVE`) for genuine IE, LCIE binding, binding validation, CEF creation, visual embedding, navigation, interaction, focus, resize, sandbox, IPC, shutdown.
+- Defaults visual embedding/interaction/focus/resize to `INCONCLUSIVE` unless direct evidence is reviewed (no auto-PASS from screenshots alone).
+- Records cleanup/shutdown status and an explicit manual-review note.
+
+Still required for a future authorized run (not executed): actual CEF child HWND/parent-child proof correlated to screenshots, genuine user interaction evidence (pointer/keyboard/focus), measured resize geometry before/after maximize/restore, and full shutdown/process lifecycle proof from the run artifact.
+
+### CI
+- `53108156114` Build Phase 7.5.3C CEF Host Runtime, head `b379366` — **SUCCESS** (x64 PASS, x86 PASS). Includes window-binding tests, navigation bridge tests, subprocess/real-child dispatch, runtime regression, authenticated IPC smoke (sandbox ON).
+- `53108156159` Test Phase75C LPAC artifact-transfer (Blocker B verification), head `b379366` — **SUCCESS** (x64/x86 build+stage+download+restore+smoke). Blocker B remains intact.
+
+Evidence limit: I95 agent binary was not rebuilt by these CI workflows (Level 3 workflow is manual-dispatch only and was not dispatched). Host-side validator/runtime changes are CI-built/tested in Phase75C x64/x86.
+
+### Remaining uncertainties
+- Genuine IE LCIE runtime binding still not proven on a real IE run (Blocker A remains runtime-unproven).
+- Host does not independently perform full Authenticode verification of content/frame processes (agent does; host does process image name + HWND/PID/frame-hierarchy checks).
+- Frame/content relationship check is top-level-root/hierarchy based; not a full MSAA/UIA/COM object identity proof.
+- No new visual embedding evidence; Level 3 still NOT PROVEN.
+
+### Preparation verdict
+**READY FOR AUTHORIZATION TO RUN A SINGLE CONTROLLED LEVEL 3 VISUAL RUNTIME EXPERIMENT** (code/harness/CI prepared), with explicit remaining runtime unknowns (genuine LCIE binding, actual CEF-in-IE visual embedding, real interaction/focus/resize/shutdown proof). No experiment dispatched.
+
+### Blocker status (unchanged)
+- Blocker A: `CODE-FIXED / CI-GREEN / RUNTIME-UNPROVEN`.
+- Blocker B: `RESOLVED`.
+- Blocker C: `RESOLVED`.
+- Level 3 visual embedding: **NOT PROVEN**.
