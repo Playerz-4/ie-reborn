@@ -1242,3 +1242,34 @@ Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
 **NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human visual confirmation pending; B3 runtime keydown/input/value proof missing; B4 IE graceful-exit runtime proof missing).
 
 Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
+
+---
+
+## 35. Final Level 3 preflight (non-runtime, 2027-01-02)
+
+### Baseline
+- HEAD: `8f227e4ae07cf387531462353a057ab9fdfcf3da` (`phase75-ie-integration`), working tree clean (tracked). 
+- Latest harness CI: 53192415823 (SUCCESS, same HEAD). Latest runtime: 53173701048.
+
+### B1 — Screenshot review
+- Package verified intact: `Development/Phase753I96/artifacts/b1-review-53173701048/` (normal/maximized/restored PNGs 1024x768, visual_proof.json, window dumps, review.html, README.md).
+- Machine checks: files exist/openable, dimensions consistent, CEF bounds match dumps (normal/restored 784x514, maximized 1024x650), CEF topmost under Shell DocObject View, Chromium ready/click callbacks present.
+- **Human visual confirmation: PENDING. B1 remains NOT PROVEN.** No historical screenshots modified.
+
+### B3 — Keyboard/text-input readiness
+- Present: HWND helper (`Find-CefRenderWidgetHwnd.ps1`), preflight checks, explicit Win32 focus + SendInput unicode + WM_CHAR/WM_KEY fallback, page-side ready/focus/keydown/input/click callbacks, event-correlation tests.
+- Regression tests PASS locally: `Test-FindCefRenderWidgetHwnd.ps1`, `Test-Level3EventEvidence.ps1`. Harness validation CI PASS.
+- Runtime gap: no page-side keydown/input/value evidence yet (53173701048 showed focus/click only). **B3 runtime-unproven.**
+
+### B4 — IE shutdown readiness
+- Sequence in harness: shutdown event -> agent detach/exit wait -> host exit wait -> WM_CLOSE specific IE frame HWND + 10s wait -> force-kill only that PID (classified non-clean). Host/agent/IE recorded separately.
+- 53173701048 (pre-WM_CLOSE fix) still showed `ie_graceful=False`; WM_CLOSE-specific-frame fix not runtime-tested. Root cause not conclusively proven.
+- **B4 runtime-unproven.**
+
+### Security/harness preflight
+- Parser/preflight/HWND/event-evidence checks present; `${PID}_` interpolation present; sandbox/IPC/LPAC/CEF SHA-256/Auth/heartbeat/LCIE verification unchanged. No global hooks/injection/policy weakening. `IE-Reborn/Original/` untouched.
+
+### Final engineering verdict
+**NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human visual confirmation pending; B3 keydown/input/value runtime proof missing; B4 IE graceful-exit runtime proof/root cause unresolved).
+
+Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**. No runtime workflow dispatched.
