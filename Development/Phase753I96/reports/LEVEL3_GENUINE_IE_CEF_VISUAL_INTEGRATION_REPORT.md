@@ -930,3 +930,53 @@ Actual Level 3 verdict remains **LEVEL 3 NOT PROVEN**.
 **HARNESS VALIDATION PASS — READY FOR FRESH AUTHORIZATION**
 
 Actual Level 3 verdict remains **LEVEL 3 NOT PROVEN**.
+
+---
+
+## 28. Final authorized Level 3 runtime verification (2027-01-01) — NOT PROVEN
+
+### Authorization / run (single run only)
+- Fresh explicit authorization supplied in this task: `YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT`. No previous authorization reused. Exactly one run dispatched; no retry.
+- Workflow: `Phase 7.5.3I.9.6 Level 3 genuine IE + CEF visual integration (gated)` (`test-phase753i96-level3-genuine-ie-cef-visual.yml`)
+- Run: **53140517017** — https://github.com/Playerz-4/ie-reborn/actions/runs/53140517017
+- Branch/head: `phase75-ie-integration` / `738fb80d5522bdf03820c8161b21dc635ab71be3`
+- Jobs: build SUCCESS; scoped experiment SUCCESS (workflow success is **not** Level 3 PASS).
+- Artifacts: `level3-genuine-ie-cef-visual-evidence` (206808 bytes), `phase75c-l3-x64`.
+
+### Preflight
+- Harness preflight PASS (artifact `harness_preflight.json`, `preflightOnly=false`, all checks true incl. shutdownEventNameHasPid/Format). Local in-process parse PASS for all 4 Level 3 scripts (0 errors). Harness validation CI 53139878546 (head 1e74a89, windows-latest) PASS.
+- Minor harness inconsistency observed (non-fatal): preflight logged shutdown event name `..._1348_81381c...` then runtime regenerated/passed a different name `..._1348_2b5bdc...` to host; host received the runtime name and exited gracefully.
+
+### Genuine IE frame (PASS)
+- `GENUINE_IE_VERIFIED` hwnd=66158 pid=3332 arch=x64 exe=`C:\Program Files\Internet Explorer\iexplore.exe` signer="Microsoft Corporation" checks=`canonical_path,native_x64,pe_x64,authenticode_microsoft,hwnd_pid` (agent-run.log).
+- `EVENT_ADVISE_SUCCESS` cookie=4 key=`punk=0x2999ef1d978;hwnd=66158;pid=3332`.
+
+### Genuine x86 LCIE content process (PASS)
+- `GENUINE_IE_CONTENT_PROCESS_VERIFIED` frame_hwnd=66158 frame_pid=3332 content_hwnd=131810 content_pid=5904 content_arch=x86 exe=`C:\Program Files (x86)\Internet Explorer\iexplore.exe` signer="Microsoft Corporation".
+- Host binding accepted: `BROWSER_BINDING ... external_browser_id=66158 ... content_hwnd=131810 ie_pid=5904 frame_pid=3332 frame_hwnd=66158 validated=1 lcie_association=frame_validated`.
+
+### Authenticated binding / CEF creation / navigation (PASS)
+- IPC session ready (session_id=8786735772313295675). `SESSION_OPENED`, `REQUEST_VALIDATION ... session_ownership=verified`, `NAVIGATION_ACCEPTED`, `TICKET_OWNERSHIP_COMMIT` (host-owned router ticket/provenance=external_agent_correlation).
+- CEF: `OnAfterCreated cef_browser_id=1`, `OnBeforeBrowse`, `OnLoadStart`, title `IE Reborn Level 3 Visual Test`, `OnLoadEnd ... url=http://127.0.0.1:31337/phase753-level2/l3-visual-20261230 http_status=200`, `OnLoadingStateChange is_loading=0`.
+- Loopback served controlled page twice (200). Sandbox on (`HOST_READY ... sandbox=1`).
+
+### Window hierarchy / resize evidence (objective embedding evidence; visual paint NOT PROVEN)
+- Dumps (normal/maximized/restored): `Shell DocObject View` (0x202E2, pid 5904, visible) contains `Chrome_WidgetWin_1` (0x20332, pid 3112, visible, child of 0x202E2) -> `Chrome_RenderWidgetHostHWND` (0x10336, pid 3112, visible); `Internet Explorer_Server` (0x202F6, pid 5904, visible) also child of 0x202E2 (EnumChildWindows order shows CEF before IE_Server).
+- Bounds followed content area: normal 784x514 (wr 44,114,828,628) -> maximized 1024x650 (wr 0,78,1024,728) -> restored 784x514. CEF host/render widget matched in all states.
+- Screenshots captured (`screenshot-normal/maximized/restored.png`) but **not visually inspectable by this agent**. Instruction requires human-reviewable proof of actual painted Chromium content inside IE; HWND/z-order/navigation/HTTP 200 are insufficient. **Visual rendering: NOT PROVEN**.
+
+### Mouse / keyboard / focus (NOT PROVEN)
+- No automated mouse click/keyboard/focus interaction test or page-side result evidence captured by harness. **Interaction: NOT PROVEN. Focus: NOT PROVEN.**
+
+### Shutdown (PARTIAL / NOT PROVEN clean)
+- CEF `OnBeforeClose` observed in host.log (`ts=2027-01-01T12:51:23.141Z`, browser_id=1). Host graceful exit true (shutdown-event path worked; `host_graceful=True`).
+- IE: `ie_graceful=False` (CloseMainWindow did not exit within grace period; harness force-killed). Agent: `agent_exited=False` (after IE quit/host disconnect agent entered reconnect loop; harness force-killed). Overall `shutdown_clean=False`.
+- Required per-component clean graceful shutdown not fully proven.
+
+### Verdict
+**LEVEL 3 NOT PROVEN**
+
+Passed/proven: genuine x64 IE frame verification, genuine x86 LCIE content verification, authenticated embedded binding, CEF browser creation, controlled-page HTTP 200 navigation, CEF child HWND/bounds/resize/restored embedding evidence, sandbox+authenticated IPC preserved.
+Not proven: actual visible Chromium painted content (screenshot review required), mouse interaction, keyboard/focus, clean graceful shutdown of IE/agent/overall.
+
+No I9.7/I9.8. No Phase 7.6 until genuine Level 3 PASS.
