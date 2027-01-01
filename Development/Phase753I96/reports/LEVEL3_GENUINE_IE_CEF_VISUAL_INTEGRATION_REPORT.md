@@ -769,3 +769,51 @@ PASS requires all critical Level 3 requirements to have objective evidence. Miss
 - Blocker B: RESOLVED.
 - Blocker C: RESOLVED.
 - Level 3: **NOT PROVEN** (not FAIL on integration path; remaining evidence gaps are visual/interaction/focus/clean-shutdown proof).
+
+---
+
+## 24. Level 3 verification-gap closure pass (2027-01-01, no runtime experiment)
+
+### Baseline
+- Starting HEAD: `6002f7f` (section 23, run 53130470671, verdict `LEVEL 3 NOT PROVEN`).
+- Changes commit: `c35a8cf` (`fix(phase75): improve embedded CEF z-order and graceful host shutdown`).
+- **No Level 3 runtime experiment dispatched.** `test-phase753i96-level3-genuine-ie-cef-visual.yml` not run. No genuine IE + Integration Agent + embedded CEF host launched.
+
+### Window hierarchy / z-order findings (from run 53130470671 artifacts)
+- Bound content container: `Shell DocObject View` HWND `0x10300` (PID 2288, LCIE x86 content process), child of `TabWindowClass` 0x102F8.
+- Children (EnumChildWindows dump order, topmost-first among siblings): `Chrome_WidgetWin_1` 0x40350 (PID 5176, CEF host) -> `Chrome_RenderWidgetHostHWND` 0x10354 (PID 5176, child of 0x40350) -> `Internet Explorer_Server` 0x50334 (PID 2288). Both direct siblings of 0x10300 (`Chrome_WidgetWin_1` and `Internet Explorer_Server`) were visible and same bounds (784x514 normal, 1024x650 maximized).
+- Finding: CEF child was already ahead of `Internet Explorer_Server` in EnumChildWindows/z-order at capture time. This supports (but does not by itself screenshot-prove) CEF visual dominance. The remaining risk is that screenshots/human review were not captured as explicit visual-confirmation evidence.
+
+### Code changes
+- `Development/Phase73E/src/browser/CefBrowserClient.cpp`: on `OnAfterCreated`, bring CEF browser HWND to top of sibling z-order (`SetWindowPos(HWND_TOP, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_SHOWWINDOW)`) inside the IE content container. No Trident window hide/destroy; defensive only.
+- `Development/Phase75C/src/host/Phase75CHostMain.cpp`: added `--shutdown-event <name>`; embedded host waits for named event, then exits message loop and runs normal `runtime.Shutdown()` path (no forced termination as clean proof).
+
+### Harness / diagnostics improvements
+- `Development/Phase753I96/scripts/Run-Level3VisualExperiment.ps1`:
+  - starts host with per-run shutdown event; on cleanup signals event and waits for host exit (graceful) before fallback kill.
+  - records `ie_graceful`, `host_graceful`, `agent_exited`, `shutdown_clean`.
+  - captures `windows-restored.txt` in addition to normal/maximized dumps.
+  - records `host_onbeforeclose_seen` and `windows_restored_dump` checks.
+- Visual proof procedure prepared (not executed): use existing screenshots + normal/maximized/restored window dumps to confirm CEF child parent=z-bound content HWND, bounds match, and CEF above IE_Server sibling; manual human review of screenshots required for actual painted content.
+
+### Shutdown investigation
+- Run 53130470671: CEF `OnBeforeClose` observed (`cef_browser_id=1`) at 11:19:21.743Z; harness cleanup began 11:19:21.647Z and ended 11:19:25.663Z with `shutdown_clean=False`.
+- Root cause: embedded host has no Win32 main window; harness called `CloseMainWindow()` (ineffective) and force-killed host after timeout. This is a harness/host-shutdown signaling gap, not evidence of CEF browser-close failure. Browser close callback (`OnBeforeClose`) was observed.
+- Fix: explicit shutdown event for graceful host exit. Runtime shutdown path already performs browser close/CEF shutdown.
+
+### Mouse / keyboard / focus / resize status
+- Mouse/keyboard/focus: **not automated in CI/runtime harness** in this pass. Existing controlled test page contains identifiable interactive elements; harness still lacks deterministic automated input injection + result capture. Remains runtime-evidence gap.
+- Resize: objective evidence already exists from run 53130470671 (CEF child chain 784x514 normal -> 1024x650 maximized). Harness now also captures restored dump. Still needs runtime confirmation after code changes.
+
+### Regression / CI
+- `53133258753` **Build Phase 7.5.3C CEF Host Runtime** (head `c35a8cf`) — **SUCCESS** (x64+x86). Confirms host/main + Phase73E/Phase75C compile and existing window-binding/runtime tests pass after z-order and shutdown-event changes.
+- Existing I95 mixed-arch verification CI remains green on `91ea151` (`53125959962`, x64+x86). No I95 code changed in this pass.
+
+### Remaining limitations (runtime proof required)
+- Human-reviewed screenshot confirmation that Chromium content is visibly painted over/inside IE content area (not just child HWND present).
+- Automated/deterministic mouse click and keyboard/focus evidence delivered to embedded CEF page.
+- Clean graceful shutdown proof with new shutdown-event path in a real run (`host_graceful=true`, CEF close + host exit + agent exit).
+- Confirmation IE_Server does not visually dominate despite z-order/bounds.
+
+### Readiness
+**READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (engineering/instrumentation complete for known z-order + shutdown gaps; visual/interaction/focus/clean-shutdown still require the authorized runtime experiment). Actual Level 3 verdict remains **LEVEL 3 NOT PROVEN** until that run proves all required behavior.
