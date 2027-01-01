@@ -89,11 +89,13 @@ int wmain() {
     CHECK("cmd.exe PE machine is recognized", machine == IMAGE_FILE_MACHINE_AMD64 || machine == IMAGE_FILE_MACHINE_I386 || machine == IMAGE_FILE_MACHINE_ARM64);
     USHORT pm=0,nm=0; auto fn=(decltype(&IsWow64Process2))GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"IsWow64Process2");
     if (fn && fn(GetCurrentProcess(), &pm, &nm)) {
-      // System32 cmd.exe should match native OS machine.
-      if (nm == IMAGE_FILE_MACHINE_AMD64 || nm == IMAGE_FILE_MACHINE_I386 || nm == IMAGE_FILE_MACHINE_ARM64) {
-        CHECK("cmd.exe PE machine matches native machine", machine == nm);
+      // For a WOW64 process, GetSystemDirectoryW returns SysWOW64 (x86 binaries).
+      // For a native process, it returns System32 (native binaries).
+      const USHORT effective = (pm == IMAGE_FILE_MACHINE_UNKNOWN) ? nm : pm;
+      if (effective == IMAGE_FILE_MACHINE_AMD64 || effective == IMAGE_FILE_MACHINE_I386 || effective == IMAGE_FILE_MACHINE_ARM64) {
+        CHECK("cmd.exe PE machine matches process effective machine", machine == effective);
       } else {
-        std::cout << "SKIP: native machine id not recognized (" << nm << ")\n";
+        std::cout << "SKIP: effective machine id not recognized (" << effective << ")\n";
       }
     }
   }
@@ -151,5 +153,6 @@ int wmain() {
   std::cout << "FAILURES=" << g_fail << "\n";
   return 1;
 }
+
 
 
