@@ -385,3 +385,78 @@ Justification: artifact transfer boundary exercised (x64+x86); producer ACL veri
 - Blocker A: `CODE-FIXED / CI-GREEN / RUNTIME-UNPROVEN`.
 - Blocker C: `ROOT CAUSE ESTABLISHED / HEARTBEAT FIX CI-GREEN / LONG-DURATION RUNTIME-UNPROVEN`.
 - Level 3 visual embedding: **NOT PROVEN**. No Level 3 visual experiment dispatched.
+
+---
+
+## 18. Blocker C heartbeat/session stability verification (2027-01-01, CI-verified)
+
+### Baseline / scope
+- Starting HEAD: `1865c4a` (`phase75-ie-integration`), clean tracked state.
+- Verification commit: `8ce2418` (`test(phase75): prove IPC heartbeat keeps authenticated session alive`) pushed to `phase75-ie-integration`.
+- **No Level 3 visual runtime experiment dispatched.** `test-phase753i96-level3-genuine-ie-cef-visual.yml` was not run. No genuine IE / Integration Agent / embedded host controlled visual attempt launched. No previous authorization reused.
+- Blocker B fix preserved (LPAC helper/workflows unchanged by this pass).
+
+### Heartbeat implementation (code-inspected)
+- Production policy (`IpcSecurityPolicy`): `idle_timeout_ms=60000`, `session_ttl_ms=300000`, `auth_timeout_ms=10000`, `io_timeout_ms=5000`. Unchanged.
+- Client (`IpcClient::WriterLoop`): sends `kHeartbeat` when idle (wait-until 15s idle window), with `NewMessageId()` and current authenticated `session_id`. After normal application traffic is sent, the idle-heartbeat timer is reset (small correctness fix in `8ce2418`; previously only reset after heartbeat send).
+- Server (`IpcServer::ConnectionLoop`): receives frames in 1s slices; updates `last_activity_ms` on any received valid frame; rejects mismatched session/type/seen-message/expired session before heartbeat handling; for `kHeartbeat` increments `heartbeats_received`, sends `kHeartbeatAck` (same `message_id`, same `session_id`), increments `heartbeat_acks_sent`; heartbeat is not counted as navigation and does not create/open a session.
+- Protocol: `kHeartbeat` is client->server only; `kHeartbeatAck` is server->client only. `ValidateMessage` requires `message_id!=0`, `session_id!=0`, empty payload, no ticket/browser fields. Malformed/invalid messages rejected by deserialize/validation.
+- Auth/session ownership: unchanged. Heartbeat is processed only inside an already-authenticated session loop and is subject to same session-id, type, dedupe (`MarkMessageSeen`), and expiry checks.
+
+### Real 90-second authenticated named-pipe idle test (principal evidence)
+Test: `Development/Phase75/tests/ipc_heartbeat_tests.cpp` (`Phase75IpcHeartbeatTests`), real `IpcServer` + real `IpcClient` over Win32 named pipe, normal handshake, default policy (60s idle timeout), no application messages during idle window.
+
+| Arch (run 53098148348, head 8ce2418) | x64 | x86 |
+|---|---:|---:|
+| Result | PASS (90 checks, 0 failures) | PASS (90 checks, 0 failures) |
+| Elapsed idle window | 95425 ms | 95651 ms |
+| Initial/final session ID | 1132768188873288124 / same | 12968932581773660435 / same |
+| SESSION_OPENED count | 1 | 1 |
+| SESSION_CLOSED during idle | 0 | 0 |
+| Client heartbeat acks observed | 6 | 6 |
+| Server heartbeats received | 6 | 6 |
+| Server heartbeat acks sent | 6 | 6 |
+| Expired rejections | 0 | 0 |
+| Unexpected disconnects | 0 | 0 |
+| Active session after idle | 1 (same session) | 1 (same session) |
+| Graceful disconnect cleanup | original session closed, active sessions=0 | original session closed, active sessions=0 |
+
+### Reconnect test (controlled disconnect, same test binary)
+| Arch | x64 | x86 |
+|---|---:|---:|
+| Original session ID | 4836956789833714989 | 5526666918526831111 |
+| Replacement session ID | 1452621171499524481 | 7285237442450973892 |
+| New session != old session | yes | yes |
+| SESSION_OPENED count | 2 | 2 |
+| SESSION_CLOSED count | 2 | 2 |
+| Active session after recovery | 1 | 1 |
+| Old session invalidated before replacement active | yes (disconnect observed, active sessions=0 before reconnect) | yes |
+| New session authenticated/usable | yes (post-reconnect message accepted; client connected) | yes |
+
+### Edge/failure cases (same test binary, deterministic)
+- Heartbeat protocol validation: kHeartbeat client->server only, kHeartbeatAck server->client only; malformed payload/ticket/browser/session_id/message_id rejected; serialize/deserialize round-trip OK.
+- Wrong session ID heartbeat on authenticated raw peer: rejected (`protocol_rejections` incremented), session cleaned up.
+- Malformed heartbeat payload (raw frame): rejected by server validation/deserialize path.
+- Heartbeat after explicit SessionTerminate: session inactive; follow-up heartbeat not accepted as active session (no new session).
+- Duplicate heartbeat message_id: first accepted/acked, duplicate rejected (`protocol_rejections` incremented).
+- Host shutdown during connected idle client: client disconnects/cleanup without hang.
+- Client shutdown during heartbeat window: server cleans up active session.
+
+Not fault-injected in this pass: delayed/lost heartbeat ack on the wire (would require transport fault injection). Real 95s run exercised normal scheduling/ack path with 6 successful heartbeat/ack exchanges over 4x the original 60s timeout margin.
+
+### CI
+- `53098148348` Build Phase 7.5 IE Integration (compile/unit tests), head `8ce2418` — **SUCCESS** (Phase75 x64 PASS, Phase75 x86 PASS). Includes new `Phase75IpcHeartbeatTests` (90s real idle) plus existing protocol/named-pipe/auth/navigation/BHO tests.
+- `53098148381` Build Phase 7.5.3C CEF Host Runtime, head `8ce2418` — **SUCCESS** (x64+x86). Blocker B unaffected.
+- `53098148343` Build Phase 7.5.3I ATL IE Integration (no registry writes), head `8ce2418` — **SUCCESS**.
+
+### Blocker C verdict
+**RESOLVED**.
+
+Justification: heartbeat protocol verified; real authenticated named-pipe IPC connection survived 95.4s/95.6s idle (>60s original timeout) on x64 and x86 with same session ID, exactly 1 SESSION_OPENED, 0 disconnects, 0 expired rejections, and 6/6/6 heartbeat-ack exchanges; intentional reconnect produced a new session ID after old-session cleanup and left one active session; invalid/malformed/duplicate/wrong-session/terminated-session heartbeat cases rejected; x64/x86 CI green; auth/HMAC/session-ownership/timeout validation unchanged (no timeout relaxation). Evidence limit: long-run stability proven by real in-process named-pipe integration test, not a separate agent.exe+host.exe 24h run.
+
+### Overall preflight verdict (updated)
+- Blocker A — LCIE/content HWND/PID binding: `CODE-FIXED / CI-GREEN / RUNTIME-UNPROVEN` (unchanged).
+- Blocker B — LPAC artifact permissions: `RESOLVED`.
+- Blocker C — IPC heartbeat/session stability: `RESOLVED` (real 90s named-pipe x64+x86 evidence).
+
+**Not Level 3 ready.** Blocker A still requires genuine IE LCIE runtime verification with direct visual/screenshot + HWND/PID + input/focus/resize/shutdown evidence. Level 3 embedding remains NOT PROVEN. No Level 3 visual experiment dispatched.
