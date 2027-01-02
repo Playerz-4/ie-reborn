@@ -1379,3 +1379,50 @@ No I9.7/I9.8. No Phase 7.6 before genuine Level 3 PASS.
 **LEVEL 3 NOT PROVEN**
 
 B1 is human-confirmed for run 53261053559. B3/B4 have source-level hardening but no new runtime proof.
+
+---
+
+## 38. Harness validation for B3/B4 fixes (non-runtime, 2027-01-02)
+
+### Baseline
+- HEAD: 42ffdab16c227b10533b4ef5655c29e7a2a0cbd1 (phase75-ie-integration). Section 37 reviewed. Working tree clean (tracked). IE-Reborn/Original/ untouched.
+- No runtime workflow dispatched. No genuine IE + Integration Agent + embedded CEF host launched together. No authorization reused/requested.
+
+### Static / source validation (B3)
+- Confirmed in Run-Level3VisualExperiment.ps1: single deterministic input method (SendInput Unicode for L3OK, SendInput VK_TAB for Tab). No PostText/PostKey call sites in the normal path (unused C# helper definitions remain only; no ambiguous mixed dispatch).
+- Sequence present: identify/validate CEF render-widget HWND; foreground specific IE frame; click input; poll endpoint log for kind=focus&target=inp; send L3OK; poll for kind=input&target=inp.*value=L3OK; send Tab; poll for kind=keydown&target=inp&key=Tab; click button; poll for kind=click&target=btn; refocus input; poll for second focus callback (minCount 2). Actual event lines logged.
+- Tests distinguish dispatch from page-side processing via endpoint-log event correlation (Test-Level3EventEvidence.ps1).
+
+### Static / source validation (B4)
+- Confirmed: shutdown event signaled; waits for agent/host; then targets only specific test IE frame (match stored $win.HWND or launched IE PID via GetWindowThreadProcessId); prefers IWebBrowser2.Quit(); fallback WM_CLOSE to that specific HWND; fallback CloseMainWindow() on specific launched process object only; waits 10s ($ie.WaitForExit(10000) unchanged); force-kills only specific $ie.Id and classifies non-clean (shutdownOk=False, ieGraceful remains false). No first-arbitrary-Shell.Windows selection. No unrelated process targeting.
+
+### PowerShell AST parse (local, ParseInput to avoid local AV file-read block)
+- PASS: Run-Level3VisualExperiment.ps1, Find-CefRenderWidgetHwnd.ps1, Test-FindCefRenderWidgetHwnd.ps1, Test-Level3EventEvidence.ps1, Test-Level3HarnessPreflight.ps1, Start-Level2LoopbackEndpoint.ps1, Apply-CefRuntimeLpAc.ps1, Download-Cef156.ps1.
+
+### GitHub-hosted Windows validation (actual execution)
+- Workflow: Test Phase 7.5.3I.9.6 Harness Preflight Validation (no runtime) (.github/workflows/test-phase753i96-harness-validation.yml)
+- Run: **53297520389** — SUCCESS — https://github.com/Playerz-4/ie-reborn/actions/runs/53297520389
+- Exact tested commit: 42ffdab16c227b10533b4ef5655c29e7a2a0cbd1 (job 165055712394, windows-latest)
+- Steps executed: checkout; harness syntax + preflight-only validation; HWND parser regression tests; event evidence correlation tests; artifact upload.
+- Artifact: phase753i96-harness-validation (downloaded/inspected).
+
+### CI artifact results (actual)
+- Preflight summary: parse PASS (Run-Level3VisualExperiment/Start-Level2LoopbackEndpoint/Apply-CefRuntimeLpAc/Test-Level3HarnessPreflight); shutdown_event_name_format PASS; preflight_missing_exe_fails PASS (exit=1, preflight_json=True); preflight_missing_helper_fails PASS (exit=1, preflight_json=True); preflight_invalid_artifact_dir_fails PASS (exit=1); preflight_only_dummy_passes PASS (exit=0, json_ok=True, no_launch=True); no_runtime_launch_markers PASS. OVERALL PASS.
+- HWND parser: actual_dump/reordered_fields/hex_case PASS; missing/ambiguous/trident_only/malformed_hex rejected PASS; duplicate deduped PASS. OVERALL PASS.
+- Event evidence correlation: ready/focus/keydown/input/click/marker_changed/clicked_value PASS; no_click_fails_interaction PASS; no_keydown_fails_focus PASS. OVERALL PASS.
+
+### Coverage / gaps (non-runtime)
+- Workflow is x64 windows-latest only; no dedicated x86 job in this workflow. No dedicated B4 shutdown-ordering/process-identification script test exists (B4 validated by source inspection + existing preflight/harness parse). Keyboard instrumentation is covered by event-correlation tests and source inspection, not by a runtime keyboard path.
+
+### Security preserved
+- Genuine IE/LCIE/Auth/arch/HWND/TOCTOU/authenticated IPC/DPAPI/HMAC/session IDs/ticket provenance/CEF sandbox/LPAC/heartbeat unchanged. No injection/BHO/ActiveX/unauthenticated IPC/--no-sandbox/policy weakening. IE-Reborn/Original/ untouched.
+
+### Remaining runtime-only requirements
+- One fresh-authorized Level 3 runtime experiment (exact authorization for this task only).
+- Prove actual page-side L3OK value, keydown/input callbacks, focus return, and genuine IE graceful process exit.
+- Reconfirm preserved embed/mouse/sandbox/IPC behavior.
+
+### Final verdict
+**HARNESS VALIDATION PASS — READY FOR FRESH AUTHORIZATION**
+
+Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
