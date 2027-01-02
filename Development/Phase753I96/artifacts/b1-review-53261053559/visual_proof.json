@@ -1,0 +1,32 @@
+{
+  "normal": {
+    "height": 768,
+    "width": 1024,
+    "pagePaletteLikely": true,
+    "lightBg": true,
+    "whiteCard": true,
+    "blueBorder": true,
+    "greenMarker": true,
+    "exists": true
+  },
+  "maximized": {
+    "height": 768,
+    "width": 1024,
+    "pagePaletteLikely": true,
+    "lightBg": true,
+    "whiteCard": true,
+    "blueBorder": true,
+    "greenMarker": true,
+    "exists": true
+  },
+  "restored": {
+    "height": 768,
+    "width": 1024,
+    "pagePaletteLikely": true,
+    "lightBg": true,
+    "whiteCard": true,
+    "blueBorder": true,
+    "greenMarker": true,
+    "exists": true
+  }
+}

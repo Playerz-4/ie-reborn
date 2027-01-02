@@ -1,0 +1,51 @@
+OVERALL=LEVEL 3 INCONCLUSIVE
+
+== checks ==
+host_ready=True
+agent_session=True
+genuine_ie_verified=True
+event_advise=True
+window_hierarchy_logged=True
+bind_sent=True
+bind_rejected=False
+bind_accepted=True
+embedded_browser_window_evidence=True
+cef_dispatch=True
+cef_on_load_end_200=True
+loopback_served=True
+sandbox_on=True
+screenshot_normal=True
+screenshot_maximized=True
+screenshot_restored=True
+windows_restored_dump=True
+host_onbeforeclose_seen=False
+agent_heartbeat_or_session_stable=True
+visual_proof_palette=True
+page_event_ready=True
+page_event_focus=True
+page_event_input=True
+page_event_keydown=True
+page_event_click=True
+
+== categories ==
+genuine_ie=PASS
+lcie_binding=PASS
+binding_validation=PASS
+cef_creation=PASS
+visual_embedding=INCONCLUSIVE
+navigation=PASS
+interaction=INCONCLUSIVE
+focus=INCONCLUSIVE
+resize=INCONCLUSIVE
+sandbox=PASS
+ipc=PASS
+shutdown=INCONCLUSIVE
+
+ie_graceful=False
+host_graceful=True
+agent_exited=True
+agent_shutdown_observed=True
+host_onbeforeclose_seen_final=True
+shutdown_clean=False
+shutdown_category=INCONCLUSIVE
+NOTE: visual_embedding requires manual review of screenshots + HWND parent/child dumps + visual_proof.json. interaction/focus require page-side EVENT callbacks in level2-loopback-served.log. This harness does not dispatch or authorize the experiment.

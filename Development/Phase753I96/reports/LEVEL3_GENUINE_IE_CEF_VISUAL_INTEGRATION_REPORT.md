@@ -1273,3 +1273,62 @@ Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**.
 **NOT READY FOR FINAL LEVEL 3 RUNTIME VERIFICATION** (B1 human visual confirmation pending; B3 keydown/input/value runtime proof missing; B4 IE graceful-exit runtime proof/root cause unresolved).
 
 Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**. No runtime workflow dispatched.
+
+---
+
+## 36. Final controlled Level 3 runtime verification (single authorized run, 2026-12-30 / recorded 2027-01-02)
+
+### Baseline / gates
+- Branch/HEAD at dispatch: phase75-ie-integration / 756794f9633c453901ca6309f5291098d2fd6d6 (expected 756794). Working tree clean (tracked); untracked artifact/build dirs preserved. IE-Reborn/Original/ untouched.
+- Gate A: user explicitly confirmed they personally inspected Development/Phase753I96/artifacts/b1-review-53173701048/review.html and that screenshots visibly show Chromium webpage content inside the original IE content area ("gate a is comfirmed").
+- Gate B: fresh exact authorization supplied for this execution task: YES_AUTHORIZE_PHASE753I96_LEVEL3_GENUINE_IE_CEF_VISUAL_RUNTIME_EXPERIMENT. No reuse. Exactly one run dispatched; no retry.
+
+### Preflight / non-runtime checks
+- Harness validation (non-runtime, workflow_dispatch): run **53260990490** on 756794 = **SUCCESS** (syntax + preflight-only + HWND parser + event-evidence tests). https://github.com/Playerz-4/ie-reborn/actions/runs/53260990490
+- Local full harness preflight execution blocked by machine AV (environmental); scripts unchanged from CI-validated state.
+
+### Runtime workflow (single run)
+- Workflow: 	est-phase753i96-level3-genuine-ie-cef-visual.yml
+- Run: **53261053559** (SUCCESS workflow jobs) — https://github.com/Playerz-4/ie-reborn/actions/runs/53261053559
+- Build job 164939939684: PASS (CEF 156 SHA256 gate PASS, Phase75CHost x64 built sandbox ON, RebornIeIntegrationAgentI95 x64 built).
+- Level3 job 164940916231: PASS (LPAC ACL applied, experiment completed, evidence uploaded).
+- Evidence artifact: level3-genuine-ie-cef-visual-evidence (artifact 18450956488).
+
+### Genuine IE / LCIE verification (PASS)
+- Frame: genuine x64 iexplore.exe discovered/verified (C:\Program Files\Internet Explorer\iexplore.exe, hwnd 66156, pid 4644, arch x64, Authenticode Microsoft, canonical/native/PE/HWND-PID checks).
+- Content/LCIE: genuine x86 content process verified (C:\Program Files (x86)\Internet Explorer\iexplore.exe, content_hwnd 131808, content_pid 4592, content_arch x86, frame_pid 4644, Authenticode Microsoft). Hierarchy selected Shell DocObject View (parent of Internet Explorer_Server).
+
+### Binding / CEF embedding / navigation (PASS)
+- Authenticated IPC session: session_id 7136544523565149217, client agent pid 8176. BrowserInstanceBind sent/validated (frame/content HWND+PID, lcie_association=frame_validated). Host-owned router ticket/provenance/session ownership committed (client_corr_ticket=1, router_ticket=1, external_browser_id=66156).
+- Embedded CEF browser created (manager_instance_id=1, cef_browser_id=1). CEF dispatch + OnBeforeBrowse/OnLoadStart/OnLoadEnd http_status=200 for controlled page http://127.0.0.1:31337/phase753-level2/l3-visual-20261230 (title IE Reborn Level 3 Visual Test).
+- Window dumps: CEF Chrome_WidgetWin_1 (pid 5996, 0x20332) + Chrome_RenderWidgetHostHWND (0x10336) are children of Shell DocObject View (pid 4592, 0x202E0) with same bounds as visible Internet Explorer_Server sibling (0x202E2) in normal/maximized/restored dumps (normal/restored 44,114,828,628 784x514; maximized bounds per dump). No separate CEF top-level window evidenced.
+
+### B1 — Visible Chromium rendering (NOT PROVEN)
+- Screenshots captured: normal/maximized/restored (1024x768). Machine visual_proof: page palette likely true for all states (blue/white/green/light present). Chromium ready callback confirms live page: Chrome/156.0.0.0, marker IE-REBORN-LEVEL3 VISUAL OK id=l3-visual-20261230.
+- **Human visual confirmation for this run's screenshots: NOT OBTAINED.** (Gate A confirmation was for prior run 53173701048 package.) Actual rendered content must be visually reviewed. B1 remains NOT PROVEN.
+
+### B2 — Mouse interaction (PASS, evidence-supported)
+- Render-widget HWND selected (0x10336). Page-side focus/click callbacks received. Click state change observed: kind=click target=btn ... marker=IE-REBORN-LEVEL3 CLICKED out=CLICKED:\t (state changed). No regression observed.
+
+### B3 — Keyboard/text input (NOT PROVEN / PARTIAL)
+- Target HWND identified/validated (0x10336). Focus request issued; page-side focus callback received (kind=focus target=inp).
+- Keyboard events dispatched (Unicode SendInput + WM_CHAR/WM_KEY fallback). Page-side keydown/input callbacks received: keydown target=inp key=Tab, input target=inp len=1 value=\t.
+- **Not proven:** intended Unicode text L3OK was not observed as page input value; observed value became tab character. No evidence of L3OK text entry, no actual L3OK field-value verification, and no explicit focus-leave/return transition evidence beyond tab event. B3 not fully satisfied.
+
+### Resize/restore (evidence captured; visual NOT PROVEN)
+- Normal/maximized/restored screenshots and HWND dumps captured; bounds changed/restored per harness logs. Visual rendering still requires human confirmation.
+
+### B4 — Shutdown (NOT PROVEN)
+- Agent shutdown observed (SHUTDOWN_EVENT_SIGNALED, agent exited). Host graceful shutdown true. CEF OnBeforeClose observed (host_onbeforeclose_seen_final=True). IPC closed after agent exit.
+- IE frame WM_CLOSE sent to specific HWND (66156); IE did **not** exit gracefully within wait (ie_graceful=False, shutdown_clean=False, forced termination classified non-clean). No unrelated IE windows targeted by harness logic.
+- B4 remains NOT PROVEN.
+
+### Security (preserved)
+- Genuine IE/LCIE Authenticode + architecture/path/HWND-PID/TOCTOU checks preserved. Authenticated named-pipe IPC + DPAPI bootstrap + HMAC-SHA256 + host-issued session IDs + ticket provenance preserved. CEF sandbox ON (sandbox=1), embedded host, no --no-sandbox. LPAC ACL applied. No injection/BHO/ActiveX/unauthenticated IPC/policy weakening. IE-Reborn/Original/ untouched.
+
+### Final verdict
+**LEVEL 3 NOT PROVEN**
+
+Rationale: genuine x64 IE + genuine x86 LCIE, authenticated bind/provenance/session ownership, embedded CEF browser, HTTP 200 + Chromium 156 ready callback, mouse click state change, resize dumps/screenshots, sandbox+IPC, and graceful host/agent/CEF OnBeforeClose are evidenced. However PASS criteria not fully met: B1 human visual confirmation for this run's screenshots not obtained; B3 lacks proven L3OK Unicode text entry/actual field value and focus leave/return proof (only tab keydown/input observed); B4 IE did not exit gracefully (force-killed, non-clean).
+
+No I9.7/I9.8. No Phase 7.6 before genuine Level 3 PASS.
