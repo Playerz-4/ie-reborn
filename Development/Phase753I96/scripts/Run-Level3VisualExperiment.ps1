@@ -319,25 +319,47 @@ public static class W32Input {
     $btnX = $r.Left + [int](($r.Right - $r.Left) * 0.12)
     $btnY = $r.Top + [int](($r.Bottom - $r.Top) * 0.58)
     Log "interaction_input_point=$inputX,$inputY button_point=$btnX,$btnY rect=$($r.Left),$($r.Top),$($r.Right),$($r.Bottom)"
-    # focus IE frame then CEF render widget (explicit Win32 focus)
-    try { $shell = New-Object -ComObject Shell.Application; foreach($w in @($shell.Windows())){ try { if([int]$w.HWND -ne 0){ [W32Input]::SetForegroundWindow([IntPtr]::new([int]$w.HWND)) | Out-Null; break } } catch {} } } catch {}
-    Start-Sleep -Milliseconds 500
-    [void][W32Input]::SetFocus([IntPtr]$cefHwnd)
-    Log "interaction_setfocus_cef_hwnd=0x$($cefHwnd.ToString('X'))"
-    [W32Input]::ClickScreen($inputX, $inputY)
-    Start-Sleep -Milliseconds 700
-    [void][W32Input]::SetFocus([IntPtr]$cefHwnd)
-    # Try Win32 SendInput (foreground) and also PostMessage WM_CHAR/KEY to render widget for CEF windowed mode.
-    [W32Input]::Text('L3OK')
+    function Wait-Level3Event([string]$pattern, [int]$timeoutMs = 5000, [int]$minCount = 1) {
+      $deadline = (Get-Date).AddMilliseconds($timeoutMs)
+      while ((Get-Date) -lt $deadline) {
+        if (Test-Path $servedLog) {
+          $m = @(Select-String -Path $servedLog -Pattern $pattern)
+          if ($m.Count -ge $minCount) { return $m[$m.Count - 1].Line }
+        }
+        Start-Sleep -Milliseconds 200
+      }
+      return $null
+    }
+    # Focus IE frame (foreground) then click the CEF input. Use a single input method (SendInput) to avoid double-delivery.
+    try { $shell = New-Object -ComObject Shell.Application; foreach($w in @($shell.Windows())){ try { if([int]$w.HWND -eq [int]$ie.HWND){ [W32Input]::SetForegroundWindow([IntPtr]::new([int]$w.HWND)) | Out-Null; break } } catch {} } } catch {}
     Start-Sleep -Milliseconds 300
-    [W32Input]::PostText([IntPtr]$cefHwnd, 'L3OK')
-    Start-Sleep -Milliseconds 500
+    Log "interaction_focus_requested=ie_frame_then_cef_input hwnd=0x$($cefHwnd.ToString('X'))"
+    [W32Input]::ClickScreen($inputX, $inputY)
+    $focusLine = Wait-Level3Event -pattern 'kind=focus&target=inp' -timeoutMs 5000
+    Log "interaction_focus_acquired=$([bool]$focusLine)"
+    if ($focusLine) { Log "interaction_focus_event=$focusLine" }
+    # Type L3OK using SendInput KEYEVENTF_UNICODE only (do not mix with WM_CHAR posting).
+    [W32Input]::Text('L3OK')
+    $inputLine = Wait-Level3Event -pattern 'kind=input&target=inp.*value=L3OK' -timeoutMs 5000
+    Log "interaction_text_dispatched=L3OK"
+    Log "interaction_input_observed=$([bool]$inputLine)"
+    if ($inputLine) { Log "interaction_input_event=$inputLine" }
+    # Tab navigation (single SendInput VK_TAB) - verify keydown/focus transition.
     [W32Input]::Key(0x09) # TAB
-    [W32Input]::PostKey([IntPtr]$cefHwnd, 0x09)
-    Start-Sleep -Milliseconds 400
+    $tabLine = Wait-Level3Event -pattern 'kind=keydown&target=inp&key=Tab' -timeoutMs 3000
+    Log "interaction_tab_dispatched=True"
+    Log "interaction_tab_keydown_observed=$([bool]$tabLine)"
+    if ($tabLine) { Log "interaction_tab_event=$tabLine" }
+    # Click button to capture resulting value/marker (evidence of actual field value).
     [W32Input]::ClickScreen($btnX, $btnY)
-    Start-Sleep -Milliseconds 1000
-    Log "interaction_actions_sent=click_input,unicode_type_L3OK,post_text_L3OK,tab,post_tab,click_button"
+    $clickLine = Wait-Level3Event -pattern 'kind=click&target=btn' -timeoutMs 5000
+    Log "interaction_click_observed=$([bool]$clickLine)"
+    if ($clickLine) { Log "interaction_click_event=$clickLine" }
+    # Focus return: click input again and verify focus callback.
+    [W32Input]::ClickScreen($inputX, $inputY)
+    $focusReturn = Wait-Level3Event -pattern 'kind=focus&target=inp' -timeoutMs 5000 -minCount 2
+    Log "interaction_focus_return_observed=$([bool]$focusReturn)"
+    Log "interaction_actions_sent=click_input,unicode_type_L3OK,tab,click_button,click_input_return"
   } else {
     Log "interaction_skipped=no_cef_hwnd"
   }
@@ -460,19 +482,40 @@ try {
 # Close IE after agent has detached (avoids COM ref holding frame alive).
 try {
   if ($ie -and -not $ie.HasExited) {
-    # Prefer WM_CLOSE to the specific IE frame HWND (more reliable than CloseMainWindow for IE frame).
+    # Close only the specific test IE frame. Prefer IWebBrowser2.Quit() (documented graceful close) then WM_CLOSE fallback.
     $ieFrameHwnd = [IntPtr]::Zero
+    $ieQuitCalled = $false
     try {
       $shell = New-Object -ComObject Shell.Application
-      foreach($w in @($shell.Windows())){ try { if([int]$w.HWND -ne 0){ $ieFrameHwnd = [IntPtr]::new([int]$w.HWND); break } } catch {} }
-    } catch {}
-    if ($ieFrameHwnd -ne [IntPtr]::Zero) {
-      Add-Type -Namespace W32IE -Name Close -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);' -ErrorAction SilentlyContinue
-      [W32IE.Close]::PostMessage($ieFrameHwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-      Log "ie_wm_close_sent hwnd=$ieFrameHwnd"
-    } else {
-      $ie.CloseMainWindow() | Out-Null
-      Log "ie_close_main_window_sent"
+      foreach($w in @($shell.Windows())){
+        try {
+          $hwnd = [int]$w.HWND
+          if ($hwnd -eq 0) { continue }
+          # Match specific test window by stored $win HWND or by process id from window.
+          $match = $false
+          if ($win -and $hwnd -eq [int]$win.HWND) { $match = $true }
+          if (-not $match -and $ie) {
+            try { [uint32]$wpid = 0; [void][W32Input]::GetWindowThreadProcessId([IntPtr]::new($hwnd), [ref]$wpid); if ([int]$wpid -eq [int]$ie.Id) { $match = $true } } catch {}
+          }
+          if ($match) {
+            $ieFrameHwnd = [IntPtr]::new($hwnd)
+            try { $w.Quit(); $ieQuitCalled = $true; Log "ie_quit_called hwnd=$hwnd pid=$($ie.Id)" } catch { Log "ie_quit_error=$($_.Exception.Message)" }
+            break
+          }
+        } catch {}
+      }
+    } catch { Log "ie_quit_enum_error=$($_.Exception.Message)" }
+    if (-not $ieQuitCalled) {
+      if ($ieFrameHwnd -eq [IntPtr]::Zero -and $win) { try { $ieFrameHwnd = [IntPtr]::new([int]$win.HWND) } catch {} }
+      if ($ieFrameHwnd -ne [IntPtr]::Zero) {
+        Add-Type -Namespace W32IE -Name Close -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);' -ErrorAction SilentlyContinue
+        [W32IE.Close]::PostMessage($ieFrameHwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        Log "ie_wm_close_sent hwnd=$ieFrameHwnd"
+      } else {
+        # Last resort: CloseMainWindow targets only the specific process object we launched.
+        $ie.CloseMainWindow() | Out-Null
+        Log "ie_close_main_window_sent pid=$($ie.Id)"
+      }
     }
     $ie.WaitForExit(10000) | Out-Null
   }

@@ -1332,3 +1332,50 @@ Actual Level 3 verdict remains: **LEVEL 3 NOT PROVEN**. No runtime workflow disp
 Rationale: genuine x64 IE + genuine x86 LCIE, authenticated bind/provenance/session ownership, embedded CEF browser, HTTP 200 + Chromium 156 ready callback, mouse click state change, resize dumps/screenshots, sandbox+IPC, and graceful host/agent/CEF OnBeforeClose are evidenced. However PASS criteria not fully met: B1 human visual confirmation for this run's screenshots not obtained; B3 lacks proven L3OK Unicode text entry/actual field value and focus leave/return proof (only tab keydown/input observed); B4 IE did not exit gracefully (force-killed, non-clean).
 
 No I9.7/I9.8. No Phase 7.6 before genuine Level 3 PASS.
+
+---
+
+## 37. B3/B4 investigation + harness hardening (non-runtime, 2027-01-02)
+
+### Baseline
+- HEAD at start: dba882c45629d27941e072a49bb61618ca8a4ab0 (phase75-ie-integration). Report Section 36 reviewed. Working tree clean (tracked).
+- No new runtime workflow dispatched. No genuine IE + Integration Agent + embedded CEF host launched together. **No fresh runtime authorization supplied for this execution task** (string not provided as explicit authorization; prior authorization not reused).
+
+### B1 status (human confirmation recorded)
+- User explicitly confirmed: screenshots from run **53261053559** show Chromium content inside the original IE content area. **B1 recorded as human-confirmed for run 53261053559.** (No runtime re-review performed.)
+
+### B3 — Keyboard/text input root-cause investigation
+- Run 53261053559 evidence (level2-loopback-served.log): focus callback on inp received; keydown Tab received; input callback received with alue=\t (len 1); click callback showed CLICKED:\t. No L3OK text observed.
+- Harness (before): mixed methods in one sequence — SendInput Unicode (Text('L3OK')), then PostMessage WM_CHAR L3OK, then SendInput VK_TAB, then PostMessage WM_KEYDOWN/WM_KEYUP TAB. This violated "do not blindly send all input methods simultaneously" and made attribution ambiguous.
+- Diagnosis (source evidence): SendInput VK_TAB clearly reached the page (keydown Tab + input \t observed), proving the foreground/focus path worked at least at Tab time. L3OK likely was not committed as page value before tab (timing/focus/method mixing; possible focus not yet established when L3OK was sent). The double-post WM_CHAR fallback could not be confirmed helpful and risked duplicate/confusing delivery.
+- Fix (harness): single deterministic method (SendInput only). Sequence now: foreground IE frame, click input, **poll endpoint log for kind=focus&target=inp**, send Unicode L3OK via SendInput KEYEVENTF_UNICODE only, **poll for kind=input&target=inp.*value=L3OK**, send VK_TAB via SendInput only, **poll for keydown Tab**, click button and **poll for click callback** (captures actual resulting value/marker), click input again and **poll for second focus callback** (focus return). Logs actual event lines/observed booleans. No WM_CHAR/WM_KEY posting in normal path. No global keyboard hooks.
+- Limitation: this is instrumentation/readiness hardening only; no runtime proof obtained in this pass. Tab-vs-text-entry semantics remain to be proven by runtime evidence showing actual input.value === "L3OK".
+
+### B4 — IE graceful shutdown investigation
+- Run 53261053559: agent/host/CEF OnBeforeClose graceful; IE force-killed after 10s (ie_graceful=False, shutdown_clean=False). WM_CLOSE was sent to HWND 66156.
+- Harness issue found (source): cleanup selected the first non-zero Shell.Windows() HWND (not necessarily the specific test IE frame) and used only WM_CLOSE. This was not strictly specific-window selection by test PID/HWND.
+- Fix (harness): target only the specific test IE window by matching stored $win.HWND or the launched IE PID (GetWindowThreadProcessId check). Prefer IWebBrowser2.Quit() (documented COM graceful close) first; fallback to WM_CLOSE on that specific HWND only; final fallback CloseMainWindow() only on the specific launched process object. Keep 10s wait; force-kill remains only that specific PID and is still classified non-clean. No unrelated IE windows/processes targeted.
+- Root cause still not runtime-proven: IE may be blocked by UI prompt/lifecycle state after close request on CI desktop; Quit() is evidence-supported but requires runtime confirmation. No timeout increase; no hidden lifecycle defect.
+
+### Regression tests (local)
+- Harness syntax (ParseInput): PASS.
+- Test-FindCefRenderWidgetHwnd.ps1: PASS.
+- Test-Level3EventEvidence.ps1: PASS.
+
+### Files changed (this pass)
+- Development/Phase753I96/scripts/Run-Level3VisualExperiment.ps1 (B3 single-method input + event polling; B4 specific-window Quit()/WM_CLOSE handling)
+- Development/Phase753I96/reports/LEVEL3_GENUINE_IE_CEF_VISUAL_INTEGRATION_REPORT.md (this section)
+
+### Security
+- No sandbox/LPAC/IPC/auth/Authenticode/TOCTOU/provenance changes. No global hooks, no injection/BHO/ActiveX, no --no-sandbox, no policy weakening. IE-Reborn/Original/ untouched.
+
+### Runtime-only requirements remaining
+- Fresh explicit authorization for one combined runtime experiment.
+- B3 runtime proof: page-side keydown/input callbacks and actual input.value === "L3OK" (and focus return) in served event log/timeline.
+- B4 runtime proof: specific test IE process exits gracefully after Quit/close request; no force-kill.
+- Reconfirm no regression in already-passing embed/navigation/click/sandbox/IPC.
+
+### Final verdict
+**LEVEL 3 NOT PROVEN**
+
+B1 is human-confirmed for run 53261053559. B3/B4 have source-level hardening but no new runtime proof.
